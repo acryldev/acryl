@@ -128,12 +128,12 @@ test('gtd_board is registered alongside the other tools', async () => {
   })
 })
 
-test('the board page is served at /gtd as HTML, not gated by the mutating-style same-origin check', async () => {
+test('the board page is served at root as HTML, not gated by the mutating-style same-origin check', async () => {
   await withCtx(async ctx => {
-    const handler = ctx.routes.get('/gtd')
+    const handler = ctx.routes.get('/')
     // No Origin header at all: a pasted or bookmarked URL is a top-level navigation, never a fetch() call, and
     // never carries one - the API routes' strict same-origin check is right for them and wrong for this page.
-    const req = fakeReq({ url: '/gtd' })
+    const req = fakeReq({ url: '/' })
     delete req.headers.origin
     delete req.headers['sec-fetch-site']
     const res = fakeRes()
@@ -146,12 +146,12 @@ test('the board page is served at /gtd as HTML, not gated by the mutating-style 
 })
 
 test('the board page refuses a request whose socket is not on the loopback interface', async () => {
-  // /gtd deliberately skips the same-origin check (see above) - it must not fall through to no check at all.
+  // Root deliberately skips the same-origin check (see above) - it must not fall through to no check at all.
   // Caught live: an early version served the page to a bare `curl` from a non-loopback remote address with
   // zero gate. This is the floor, not defense in depth.
   await withCtx(async ctx => {
-    const handler = ctx.routes.get('/gtd')
-    const req = fakeReq({ url: '/gtd' })
+    const handler = ctx.routes.get('/')
+    const req = fakeReq({ url: '/' })
     req.socket = { remoteAddress: '203.0.113.5' }
     const res = fakeRes()
     await handler(req, res)
