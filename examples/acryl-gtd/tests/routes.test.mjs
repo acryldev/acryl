@@ -88,6 +88,23 @@ test('a cross-origin request is refused even with the right host header', async 
   })
 })
 
+test('opening the board via localhost instead of 127.0.0.1 still works - both are loopback', async () => {
+  // Caught live: a real browser at http://localhost:<port>/ got "forbidden" on every API call, including the
+  // read-only state load, because the check only recognized the literal 127.0.0.1 string the server's own
+  // `origin` constant is built from. Host/Origin here both say localhost - same port, still loopback.
+  await withCtx(async (ctx, dir) => {
+    const state = ctx.routes.get('/api/acryl-gtd/state')
+    const capture = ctx.routes.get('/api/acryl-gtd/capture')
+    const read = fakeRes()
+    await state(fakeReq({ url: `/api/acryl-gtd/state?cwd=${encodeURIComponent(dir)}`, host: `localhost:${PORT}`, origin: `http://localhost:${PORT}` }), read)
+    assert.equal(read.statusCode, 200)
+    const captured = fakeRes()
+    await capture(fakeReq({ method: 'POST', url: '/api/acryl-gtd/capture', host: `localhost:${PORT}`, origin: `http://localhost:${PORT}`, body: { cwd: dir, title: 'from localhost' } }), captured)
+    assert.equal(captured.statusCode, 200)
+    assert.equal(captured.body.items[0].title, 'from localhost')
+  })
+})
+
 test('capture then triage round-trips through the same file the tools read', async () => {
   await withCtx(async (ctx, dir) => {
     const capture = ctx.routes.get('/api/acryl-gtd/capture')
