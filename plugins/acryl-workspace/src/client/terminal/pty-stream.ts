@@ -40,9 +40,20 @@ const MAX_QUEUED_INPUT_CHARS = 64 * 1024
 const BACKOFF_START_MS = 250
 const BACKOFF_MAX_MS = 5_000
 
+/**
+ * WebSocket URL of a host path. A shell that loads the page from a custom origin (Desktop's `dsh-app://app/`, where `location.host` is not the host) names the
+ * real host in `__DSH_TRANSPORT__.streamBaseUrl`; the served web app has none and the page origin is the host. Same rule as the harness's own stream client
+ * (`@deepseek-ai/dsh-api-gateway`, `stream-client.ts`), so this plugin works in any shell that composes the harness page.
+ */
+function hostWebSocketUrl(pathAndQuery: string): string {
+  const base = (globalThis as { __DSH_TRANSPORT__?: { streamBaseUrl?: string } }).__DSH_TRANSPORT__?.streamBaseUrl
+  const url = new URL(pathAndQuery, base ?? window.location.href)
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  return url.toString()
+}
+
 export function browserStreamUrl(id: string, cursor: number): string {
-  const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws'
-  return `${scheme}://${window.location.host}${WORKSPACE_PTY_STREAM_PATH}?id=${encodeURIComponent(id)}&since=${String(cursor)}`
+  return hostWebSocketUrl(`${WORKSPACE_PTY_STREAM_PATH}?id=${encodeURIComponent(id)}&since=${String(cursor)}`)
 }
 
 export class PtyStream {
