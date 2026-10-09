@@ -876,3 +876,25 @@ A headless gate cannot see any of these (the loader smoke prints the same three 
 - T056's commit hash fixed (`7ebafbe`). T053 and T054 are one pass: both need the page-less loopback listener and the TUI profile to mount `acrAgentControl`; plan them together after S3.
 - Ledger cell 4 (R30/R33) stays closed; no GUI cell was re-run this round.
 
+
+## Finding R36 - tracer bullet: DeepSeek's own Electron shell (`apps/desktop`, `dsh-v0.2.0-rc.2`) hosts an ACRYL plugin (2026-10-10)
+
+**Owner decision (2026-10-09, again):** the Electron shell is to come from the DeepSeek Harness team, not from the Anywhere Labs derived `apps/acryl-desktop`. This closes the open question of R16's correction ("which shell hosts the re-attached UI") in favour of upstream's shell, pending the remaining risks below. Method: a separate worktree (`electron-deepseek-shell`), the submodule at the pinned `dsh-v0.2.0-rc.2`, upstream's own scripts only, throwaway home inside the worktree (their dev launcher keeps `DSH_HOME` and user data under `apps/desktop/.desktop-build/development`), a dummy model key.
+
+**What was done and measured**
+1. Install their workspace: `pnpm install --frozen-lockfile` fails in a worktree because their `postinstall` (`scripts/install-lefthook.mjs`) refuses `extensions.worktreeConfig` while `core.worktree` is in the common config. `--ignore-scripts` plus `pnpm rebuild electron node-pty esbuild` works.
+2. Build: `pnpm run build:lib` (host and client faces) finishes without errors.
+3. Boot: `pnpm --filter @deepseek-ai/dsh-desktop run dev` starts a Welcome window (`file://.../renderer/welcome.html`, "Sign in / Add API Key"), the main window at `dsh-app://app/` ("DSH Local Build 0.2.0-rc.2-639ed01"), and the shared profile runner serving the web app at `127.0.0.1:19387`.
+4. **Tracer:** the stock profile is `<home>/profiles/desktop` with a `package.json` (`dsh.profile.bundles: [@deepseek-ai/dsh-base, @deepseek-ai/dsh-web-app]`) and an empty `cordis.patch.yml`: the same architecture as ACRYL's. ACRYL's example client plugin (`client-slot-header-action`) was added with `pnpm add file:<dir>` and listed in `dsh.profile.bundles`; after a relaunch its client loaded from `dsh-app://app/plugins/??acryl-example-client-notes/client.js` and registered its header action. **Its "Notes" button rendered in the conversation header** inside an open conversation (not on the empty new-session screen), in upstream's shell.
+
+**Findings about upstream's shell (it is a product shell, not a neutral wrapper)**
+- The UI loads from the custom protocol `dsh-app://app/`, not from `http://127.0.0.1`. The Web server is separate (`:19387`, token in the URL).
+- Product features to resolve for ACRYL: DeepSeek account sign-in and a Welcome window (`renderer/welcome.html`), product analytics, a mandatory-update flow and DeepSeek update endpoints, a "Manage dsh Command" menu, the DeepSeek name, icon and tray.
+- It starts the Host through an Electron RunAsNode child (the same mechanism as R-note on `ELECTRON_RUN_AS_NODE`), so the packaged-app runner fix is probably unnecessary there.
+
+**Still open (each needs its own measurement)**
+1. ACRYL's WebSocket routes (workspace terminal, Agent Control) check the page Origin strictly; the page origin here is `dsh-app://app`.
+2. The agent's own install path (`acryl_install_plugin`: bundled pnpm, staged copy, live activation) inside upstream's shell; `desktopPnpm` and `livePluginActivation` are provided by ACRYL's shell today.
+3. Branding, product name, update channel, signing and notarization identity.
+4. Composing the rest of ACRYL's rows (acryl-workspace, acryl-ui, the agent plugins) into their `desktop` profile and what in `apps/acryl-desktop` is then still needed.
+5. Patches: ACRYL's pnpm patches against `@deepseek-ai/dsh-*` would have to be re-applied in their packaging path.
