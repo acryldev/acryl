@@ -316,7 +316,7 @@ export function Welcome({ api }: { api: AcrylWelcomeApi }) {
     return found === undefined ? [] : [{ ...item, provider: found }]
   })
   const featuredKeys = new Set(featured.map(item => item.provider.key))
-  const others = (providers ?? []).filter(candidate => !featuredKeys.has(candidate.key) && !COVERED_BY_DEEPSEEK.has(suffixOf(candidate.key)))
+  const others = (providers ?? []).filter(candidate => !featuredKeys.has(candidate.key) && !COVERED_BY_DEEPSEEK.has(candidate.key))
   const providerName = provider.kind === 'deepseek' ? copy.deepseekTitle
     : FEATURED.find(item => item.suffix === suffixOf(provider.key))?.title ?? provider.label
 
@@ -327,7 +327,7 @@ export function Welcome({ api }: { api: AcrylWelcomeApi }) {
   const flowFailed = flow?.phase === 'failed' || (!flowStarting && flow === null && flowError !== '')
   const flowTitle = flowStarting ? copy.flowStarting : flowFailed ? copy.flowFailedTitle
     : flow?.phase === 'authorized' ? copy.flowDone
-      : browser ? copy.flowBrowserTitle : prompt !== undefined ? prompt.message : copy.flowWorking
+      : browser ? copy.flowBrowserTitle : prompt !== undefined ? prompt.message.replace(/:\s*$/u, '') : copy.flowWorking
   const flowDescription = flowFailed ? flow?.error ?? flowError
     : browser ? (prompt?.message ?? copy.flowBrowserDescription)
       : prompt === undefined && flow?.phase === 'running' ? notice?.message ?? '' : ''

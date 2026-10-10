@@ -26,6 +26,7 @@ const DESKTOP_NATIVE_ROWS: Readonly<Record<string, string>> = {
   'desktop-diagnostics': 'native diagnostic export (Web has no log files to export yet)',
   'desktop-updates': 'application updates (Web is updated with its npm package)',
   'desktop-hello-world': 'research proof that ACRYL capabilities load as ordinary Cordis plugins',
+  'acryl-sign-in': 'the routes behind the Desktop Welcome window\'s sign-in (Web has no sign-in screen yet)',
 }
 
 /** Rows only Web has, or that Desktop replaces with its own. */

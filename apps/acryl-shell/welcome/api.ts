@@ -93,7 +93,7 @@ export const FEATURED: readonly { readonly suffix: string; readonly title: strin
   { suffix: 'openai-codex', title: 'ChatGPT', subtitle: 'OpenAI Codex' },
 ]
 
-/** The flow providers that DeepSeek's own sign-in already covers, so they are not offered twice. */
-export const COVERED_BY_DEEPSEEK = new Set(['deepseek'])
+/** The flow providers that DeepSeek's own page (account or API key) already covers, so they are not offered twice. */
+export const COVERED_BY_DEEPSEEK = new Set(['llm-pi-ai/deepseek'])
 
 export const suffixOf = (key: string): string => key.slice(key.indexOf('/') + 1)
