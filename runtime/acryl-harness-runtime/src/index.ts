@@ -18,6 +18,10 @@ export {
   type AcrylSessionBridgeOptions,
 } from './session-bridge.ts'
 export {
+  provideHostedAcrylServices,
+  type HostedAcrylOptions,
+} from './engine-hosted.ts'
+export {
   installSessionLogExporter,
   type InstallSessionLogExporterOptions,
 } from './session-log-exporter.ts'

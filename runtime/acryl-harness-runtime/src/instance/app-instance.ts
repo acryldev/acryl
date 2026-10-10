@@ -14,7 +14,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 /** How the instance was chosen. Only `default` may use the shared `~/.acryl`. */
 export type AppInstanceKind = 'default' | 'development' | 'worktree' | 'app' | 'managed' | 'pinned'
@@ -144,6 +144,15 @@ export function appFolderInstance(realFolder: string, managed: boolean): AppInst
 export function pinnedInstance(home: string, dshHome?: string): AppInstance {
   const name = basename(home).replace(/^\.+/u, '') || 'acryl'
   return family({ kind: 'pinned', id: `pinned-${createHash('sha1').update(home).digest('hex').slice(0, 6)}`, name, home, ...(dshHome === undefined ? {} : { dshHome }), webPort: { start: DEFAULT_WEB_PORT, scan: false }, userDataName: 'ACRYL' })
+}
+
+/**
+ * The instance of ACRYL running inside a stock DeepSeek Harness host, which owns the engine home (`DSH_HOME`) and tells ACRYL where it is. The ACRYL home
+ * is the folder that holds the engine home when it is named `.dsh` (the default layout, so an installed app's data is reused), else a folder inside it.
+ */
+export function hostedInstance(dshHome: string): AppInstance {
+  const home = basename(dshHome) === ENGINE_DIR_NAME ? dirname(dshHome) : join(dshHome, 'acryl')
+  return pinnedInstance(home, dshHome)
 }
 
 /** The same family with an explicit port preference (ACRYL_WEB_PORT). Explicit always scans: the caller asked for a start, not a fight. */

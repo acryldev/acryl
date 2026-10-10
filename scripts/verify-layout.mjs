@@ -67,6 +67,7 @@ packages:
   - plugins/acryl-plugin-admin
   - plugins/acryl-support
   - plugins/acryl-agent-control
+  - plugins/acryl-hosted-services
   - '!deepseek-harness/**'
 
 allowBuilds:

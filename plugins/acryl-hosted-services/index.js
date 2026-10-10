@@ -1,5 +1,8 @@
 /**
- * Profile services for a stock DeepSeek Harness host.
+ * ACRYL inside a stock DeepSeek Harness host.
+ *
+ * ACRYL's plugins read services that ACRYL's own engine host registers (the app instance, the web and tools ports, the session log); a stock host runs
+ * none of that, so `provideHostedAcrylServices` registers them from here.
  *
  * ACRYL's extension tools (`acryl_install_plugin`, `/reload`, the Blend commands) need three services that ACRYL's own hosts provide from their
  * composition roots: `desktopProfiles` (which profile is active), `desktopPnpm` (run the package manager in it) and `livePluginActivation`
@@ -13,8 +16,9 @@ import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
+import { provideHostedAcrylServices } from 'acryl-harness-runtime'
 
-export const name = 'acryl-profile-services'
+export const name = 'acryl-hosted-services'
 export const inject = ['profileContext', 'pluginManager']
 
 /** Run the profile's package manager in its directory; `-w` because a profile is a pnpm workspace root of one package. */
@@ -55,6 +59,7 @@ function assertApplied(result, what) {
 
 export function apply(ctx) {
   const profile = ctx.profileContext
+  provideHostedAcrylServices(ctx, { dshHome: profile.home, profileName: profile.name })
   const manager = ctx.pluginManager
   ctx.effect(() => ctx.provide('desktopProfiles', {
     get current() { return { name: profile.name, dir: profile.dir } },

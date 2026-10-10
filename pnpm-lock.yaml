@@ -2312,6 +2312,12 @@ importers:
         specifier: workspace:*
         version: link:../acryl-ui-tui
 
+  plugins/acryl-hosted-services:
+    dependencies:
+      acryl-harness-runtime:
+        specifier: workspace:*
+        version: link:../../runtime/acryl-harness-runtime
+
   plugins/acryl-mount-anchors:
     dependencies:
       '@acryl/ui':
@@ -3493,6 +3499,9 @@ importers:
       acryl-extension-context:
         specifier: workspace:*
         version: link:../../plugins/acryl-extension-context
+      acryl-loopback-http:
+        specifier: workspace:*
+        version: link:../acryl-loopback-http
       acryl-mount-anchors:
         specifier: workspace:*
         version: link:../../plugins/acryl-mount-anchors

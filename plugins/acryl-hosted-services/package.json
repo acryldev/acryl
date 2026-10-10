@@ -1,0 +1,22 @@
+{
+  "name": "acryl-hosted-services",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ACRYL inside a stock DeepSeek Harness host: the services ACRYL's plugins read (app instance, web and tools ports, session log) and the profile services the extension tools use (desktopProfiles, desktopPnpm, livePluginActivation), over the host's own profileContext and pluginManager",
+  "license": "MIT",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js"
+  ],
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0"
+  },
+  "dependencies": {
+    "acryl-harness-runtime": "workspace:*"
+  }
+}

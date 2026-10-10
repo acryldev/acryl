@@ -21,9 +21,9 @@ const surfaces = new Set(['desktop'])
 const blueprint = rt.blueprintFromEnvironment({})
 const capabilities = new Set(blueprint.capabilities)
 const rows = rt.composeBlueprintRows(blueprint, 'desktop', existing)
-const packages = [...new Set(['acryl-profile-services', ...rt.acrylCodingCapabilityPackages(surfaces, capabilities), ...rows.packages])]
+const packages = [...new Set(['acryl-hosted-services', ...rt.acrylCodingCapabilityPackages(surfaces, capabilities), ...rows.packages])]
 const patches = [
-  { insert: [{ id: 'acryl-profile-services', name: 'acryl-profile-services' }] },
+  { insert: [{ id: 'acryl-hosted-services', name: 'acryl-hosted-services' }] },
   ...rt.createAcrylCodingCapabilityPatches(surfaces, existing, capabilities),
   ...rt.createAcrylShellCapabilityPatches(surfaces, 'advanced', existing, capabilities),
   ...rows.patches,

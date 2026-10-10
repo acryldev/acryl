@@ -9,6 +9,7 @@ import {
   isLoopbackAddress,
   INVALID_BODY,
   isSameOriginLoopbackRequest,
+  markHostAdmitted,
   parseJsonPostBody,
   readJsonBody,
 } from '../src/index.ts'
@@ -71,6 +72,29 @@ describe('isSameOriginLoopbackRequest', () => {
   it('accepts the IPv6 loopback origin', () => {
     const origin = 'http://[::1]:43120'
     expect(isSameOriginLoopbackRequest(request({ origin, host: '[::1]:43120' }, '::1'), origin, true)).toBe(true)
+  })
+})
+
+describe('a request the carrier admitted', () => {
+  // What an application shell forwards for its own page: no Origin, no Fetch-Metadata, the session cookie attached; the carrier checked it.
+  it('passes for a mutating and a read-only request that carry no browser markers', () => {
+    for (const mutating of [true, false]) {
+      const req = request({})
+      expect(isSameOriginLoopbackRequest(req, ORIGIN, mutating)).toBe(false)
+      markHostAdmitted(req)
+      expect(isSameOriginLoopbackRequest(req, ORIGIN, mutating)).toBe(true)
+    }
+  })
+
+  it('still needs a loopback peer', () => {
+    const req = request({}, '10.0.0.2')
+    markHostAdmitted(req)
+    expect(isSameOriginLoopbackRequest(req, ORIGIN, true)).toBe(false)
+  })
+
+  it('does not leak onto another request', () => {
+    markHostAdmitted(request({}))
+    expect(isSameOriginLoopbackRequest(request({}), ORIGIN, true)).toBe(false)
   })
 })
 

@@ -11,6 +11,7 @@ export {
   appName,
   defaultInstance,
   developmentInstance,
+  hostedInstance,
   instanceEnvironment,
   pinnedInstance,
   profileDir,

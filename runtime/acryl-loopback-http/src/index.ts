@@ -78,7 +78,25 @@ function referrerOrigin(value: string | undefined): string | undefined {
 }
 
 /**
+ * The mark a carrier puts on a request it has already admitted with its own trust and authentication policy (DeepSeek Harness's connection: Host
+ * fence, cross-site refusal, Origin fence and the browser session cookie). A symbol registered by name, so two copies of this module agree on it.
+ */
+const HOST_ADMITTED = Symbol.for('acryl.hostAdmitted')
+
+/** Record that the carrier admitted this request. Only the carrier adapter (`acrylWeb`) calls this, after its own check passed. */
+export function markHostAdmitted(req: IncomingMessage): void {
+  (req as unknown as Record<symbol, unknown>)[HOST_ADMITTED] = true
+}
+
+function isHostAdmitted(req: IncomingMessage): boolean {
+  return (req as unknown as Record<symbol, unknown>)[HOST_ADMITTED] === true
+}
+
+/**
  * Require the actual socket and Host to stay on the configured loopback origin.
+ * A request the carrier already admitted (see {@link markHostAdmitted}) passes when its socket is loopback: the carrier's check is the stricter one,
+ * it includes authentication, and it accepts the one thing this check cannot, a request an application shell forwards on behalf of its own page
+ * (no Origin, no Fetch-Metadata, the session cookie attached by the shell).
  * A mutating request must carry the exact Origin. A read-only browser GET may
  * use the standard same-origin fetch metadata plus its same-origin referrer,
  * because browsers commonly omit Origin on same-origin GET requests.
@@ -89,6 +107,7 @@ export function isSameOriginLoopbackRequest(
   expectedOrigin: string,
   mutating: boolean,
 ): boolean {
+  if (isHostAdmitted(req)) return isLoopbackAddress(req.socket.remoteAddress)
   const expected = expectedLoopbackOrigin(expectedOrigin)
   if (expected === undefined || !isLoopbackAddress(req.socket.remoteAddress)) return false
   if (req.headers.host?.toLowerCase() !== expected.host.toLowerCase()) return false
