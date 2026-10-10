@@ -50,6 +50,7 @@ packages:
   - apps/acryl-cli
   - apps/acryl-web
   - apps/acryl-desktop
+  - apps/acryl-shell
   - plugins/dsh-client-ui-brand-acryl
   - plugins/dsh-community-fabric
   - plugins/cordis-plugin-market
@@ -68,6 +69,7 @@ packages:
   - plugins/acryl-support
   - plugins/acryl-agent-control
   - plugins/acryl-hosted-services
+  - plugins/acryl-shell-bundle
   - '!deepseek-harness/**'
 
 allowBuilds:

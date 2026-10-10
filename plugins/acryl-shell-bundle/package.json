@@ -1,0 +1,34 @@
+{
+  "name": "acryl-shell-bundle",
+  "version": "0.2.4",
+  "private": true,
+  "description": "ACRYL's composition for DeepSeek Harness's own Electron shell: brand, advanced shell, workspace, plugin admin, agent control, settings, extension context, system prompt, shortcuts and UI library, as one profile bundle (generated rows, see apps/acryl-shell)",
+  "license": "MIT",
+  "type": "module",
+  "files": [
+    "cordis.patch.yml"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dependencies": {
+    "@acryl/ui": "workspace:*",
+    "acryl-agent-control": "workspace:*",
+    "acryl-app-save": "workspace:*",
+    "acryl-app-shell": "workspace:*",
+    "acryl-extension-context": "workspace:*",
+    "acryl-hosted-services": "workspace:*",
+    "acryl-mount-anchors": "workspace:*",
+    "acryl-plugin-admin": "workspace:*",
+    "acryl-settings": "workspace:*",
+    "acryl-shortcuts": "workspace:*",
+    "acryl-system-prompt": "workspace:*",
+    "acryl-workspace": "workspace:*",
+    "dsh-client-ui-brand-acryl": "workspace:*"
+  },
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0"
+  }
+}

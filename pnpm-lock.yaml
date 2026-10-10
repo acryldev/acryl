@@ -1581,6 +1581,8 @@ importers:
         specifier: 4.1.11
         version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@22.20.1)(jsdom@29.1.1(@noble/hashes@2.3.0))(vite@8.2.1(@types/node@22.20.1)(jiti@2.7.0)(yaml@2.9.0))
 
+  apps/acryl-shell: {}
+
   apps/acryl-web:
     dependencies:
       '@acryl/ui':
@@ -2431,6 +2433,48 @@ importers:
       vitest:
         specifier: 4.1.8
         version: 4.1.8(@opentelemetry/api@1.9.1)(@types/node@22.20.1)(jsdom@29.1.1(@noble/hashes@2.3.0))(vite@8.2.1(@types/node@22.20.1)(jiti@2.7.0)(yaml@2.9.0))
+
+  plugins/acryl-shell-bundle:
+    dependencies:
+      '@acryl/ui':
+        specifier: workspace:*
+        version: link:../acryl-ui
+      acryl-agent-control:
+        specifier: workspace:*
+        version: link:../acryl-agent-control
+      acryl-app-save:
+        specifier: workspace:*
+        version: link:../acryl-app-save
+      acryl-app-shell:
+        specifier: workspace:*
+        version: link:../acryl-app-shell
+      acryl-extension-context:
+        specifier: workspace:*
+        version: link:../acryl-extension-context
+      acryl-hosted-services:
+        specifier: workspace:*
+        version: link:../acryl-hosted-services
+      acryl-mount-anchors:
+        specifier: workspace:*
+        version: link:../acryl-mount-anchors
+      acryl-plugin-admin:
+        specifier: workspace:*
+        version: link:../acryl-plugin-admin
+      acryl-settings:
+        specifier: workspace:*
+        version: link:../acryl-settings
+      acryl-shortcuts:
+        specifier: workspace:*
+        version: link:../acryl-shortcuts
+      acryl-system-prompt:
+        specifier: workspace:*
+        version: link:../acryl-system-prompt
+      acryl-workspace:
+        specifier: workspace:*
+        version: link:../acryl-workspace
+      dsh-client-ui-brand-acryl:
+        specifier: workspace:*
+        version: link:../dsh-client-ui-brand-acryl
 
   plugins/acryl-shortcuts:
     dependencies:

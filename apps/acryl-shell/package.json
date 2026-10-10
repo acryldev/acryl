@@ -1,0 +1,13 @@
+{
+  "name": "acryl-shell",
+  "version": "0.2.4",
+  "private": true,
+  "description": "ACRYL Desktop as DeepSeek Harness's own Electron shell plus ACRYL's profile: packaging and launcher only (spike, see specs/001 R36 and R37)",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "generate:bundle": "node scripts/generate-bundle.mjs",
+    "check": "node scripts/generate-bundle.mjs --check && node --test tests/branding.test.mjs",
+    "test": "node --test tests/branding.test.mjs"
+  }
+}
