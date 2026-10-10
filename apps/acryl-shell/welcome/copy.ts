@@ -1,7 +1,7 @@
 /** English copy for the pages ACRYL adds to the Welcome window. DeepSeek's own pages keep the shell's localized copy. */
 export const copy = {
   chooseTitle: 'Connect a model',
-  chooseDescription: 'Sign in with an account or add an API key. You can change this later in Settings.',
+  chooseDescription: 'Sign in or add an API key to get started.',
   deepseekTitle: 'DeepSeek',
   deepseekSubtitle: 'Account or API key',
   moreProviders: 'More providers',
@@ -13,6 +13,8 @@ export const copy = {
   methodsDescription: 'Choose how to sign in.',
   deepseekAccount: 'Sign in with a DeepSeek account',
   deepseekKey: 'Use an API key',
+  deepseekKeyTitle: 'Add your DeepSeek API key',
+  deepseekKeyDescription: 'Official DeepSeek models run on your API key.',
   flowStarting: 'Starting sign-in…',
   flowWorking: 'Signing in…',
   flowBrowserTitle: 'Continue in your browser',

@@ -317,20 +317,20 @@ export function Welcome({ api }: { api: AcrylWelcomeApi }) {
   })
   const featuredKeys = new Set(featured.map(item => item.provider.key))
   const others = (providers ?? []).filter(candidate => !featuredKeys.has(candidate.key) && !COVERED_BY_DEEPSEEK.has(suffixOf(candidate.key)))
-  const providerName = provider.kind === 'deepseek' ? copy.deepseekTitle : provider.label
+  const providerName = provider.kind === 'deepseek' ? copy.deepseekTitle
+    : FEATURED.find(item => item.suffix === suffixOf(provider.key))?.title ?? provider.label
 
-  // What the running sign-in of a harness flow shows: the browser step, a question, the end.
+  // What the running sign-in of a harness flow shows: the browser step (with a pasted-code fallback, when the flow offers one), a question, the end.
   const prompt = flow?.phase === 'running' ? flow.prompt : undefined
   const notice = [...flow?.notices ?? []].reverse().find(item => item.url !== undefined || item.message !== '') ?? undefined
+  const browser = flow?.phase === 'running' && notice?.url !== undefined && (prompt === undefined || prompt.kind === 'text')
   const flowFailed = flow?.phase === 'failed' || (!flowStarting && flow === null && flowError !== '')
   const flowTitle = flowStarting ? copy.flowStarting : flowFailed ? copy.flowFailedTitle
     : flow?.phase === 'authorized' ? copy.flowDone
-      : prompt !== undefined ? prompt.message
-        : notice?.url !== undefined ? copy.flowBrowserTitle : copy.flowWorking
+      : browser ? copy.flowBrowserTitle : prompt !== undefined ? prompt.message : copy.flowWorking
   const flowDescription = flowFailed ? flow?.error ?? flowError
-    : prompt === undefined && flow?.phase === 'running' && notice !== undefined
-      ? (notice.url !== undefined ? copy.flowBrowserDescription : notice.message)
-      : ''
+    : browser ? (prompt?.message ?? copy.flowBrowserDescription)
+      : prompt === undefined && flow?.phase === 'running' ? notice?.message ?? '' : ''
 
   return <>
     {expiryNotice && <Toast text={m.welcomeSessionExpired} onDone={() => { setExpiryNotice(false) }} />}
@@ -369,7 +369,7 @@ export function Welcome({ api }: { api: AcrylWelcomeApi }) {
         </div>
       </section>
       <form id="key-form" className="key-form" hidden={page !== 'key'} noValidate onSubmit={(event) => { void saveKey(event) }} aria-busy={busy}>
-        <header className="key-heading"><h1 id="key-title">{m.welcomeKeyTitle}</h1><p id="key-description">{m.welcomeKeyDescription}</p></header>
+        <header className="key-heading"><h1 id="key-title">{copy.deepseekKeyTitle}</h1><p id="key-description">{copy.deepseekKeyDescription}</p></header>
         <div className="key-field">
           <label className="visually-hidden" htmlFor="key-input">{m.welcomeKeyPlaceholder}</label>
           <input ref={input} id="key-input" type="password" autoComplete="new-password" autoCapitalize="off" spellCheck={false} required
@@ -386,12 +386,12 @@ export function Welcome({ api }: { api: AcrylWelcomeApi }) {
           {copyState === 'copied' ? m.welcomeAuthCopied : copyState === 'failed' ? m.welcomeAuthCopyFailed : m.welcomeAuthCopyLink}
         </button>
       </section>
-      <section className={`key-heading flow ${flow?.notices.some(item => item.url !== undefined) === true && prompt === undefined ? 'auth-waiting' : ''}`}
+      <section className={`key-heading flow ${browser ? 'auth-waiting' : ''}`}
         data-page="flow" hidden={page !== 'flow'} aria-live="polite">
         <h1 id="flow-title">{flowTitle}</h1>
         {flowDescription !== '' && <p className="flow-description">{flowDescription}</p>}
-        {prompt === undefined && flow?.phase === 'running' && notice?.code !== undefined && <p className="flow-code"><span>{copy.flowCode}</span><strong>{notice.code}</strong></p>}
-        {prompt === undefined && flow?.phase === 'running' && notice?.url !== undefined && <button type="button" className="copy-link" disabled={flowCopy === 'copied'} onClick={() => { void copyFlowLink() }}>
+        {browser && notice?.code !== undefined && <p className="flow-code"><span>{copy.flowCode}</span><strong>{notice.code}</strong></p>}
+        {browser && <button type="button" className="copy-link" disabled={flowCopy === 'copied'} onClick={() => { void copyFlowLink() }}>
           {flowCopy === 'copied' ? copy.flowCopied : flowCopy === 'failed' ? copy.flowCopyFailed : copy.flowCopyLink}
         </button>}
         {prompt !== undefined && prompt.kind !== 'select' && <form className="key-field flow-field" noValidate onSubmit={(event) => { event.preventDefault(); if (flowDraft.trim() !== '') void answer(flowDraft.trim()) }}>
