@@ -10,7 +10,8 @@
 // mandatory-update policy and the update feed. The app is sealed ad hoc afterwards (see apps/acryl-desktop/scripts/seal-mac-app.mjs).
 
 import { createRequire } from 'node:module'
-import { existsSync, mkdirSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -18,7 +19,7 @@ import { stageShellAssets } from './branding.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const desktop = join(root, 'deepseek-harness/apps/desktop')
-const { values } = parseArgs({ options: { arch: { type: 'string', default: process.arch }, version: { type: 'string' }, dir: { type: 'boolean', default: true } } })
+const { values } = parseArgs({ options: { arch: { type: 'string', default: process.arch }, version: { type: 'string' }, dmg: { type: 'boolean', default: false } } })
 if (process.platform !== 'darwin') throw new Error('package-mac: this script builds the macOS app on a Mac')
 if (values.arch !== 'arm64' && values.arch !== 'x64') throw new Error(`package-mac: unsupported arch ${String(values.arch)}`)
 
@@ -46,13 +47,17 @@ const { createElectronBuilderConfig } = await import(pathToFileURL(join(desktop,
 const upstream = createElectronBuilderConfig(environment, 'darwin', values.arch)
 
 const { verifyDesktopRuntime } = await import(pathToFileURL(join(desktop, 'lib/types/runtime-tree.js')).href)
-const productVersion = JSON.parse((await import('node:fs')).readFileSync(join(desktop, 'package.json'), 'utf8')).version
+const productVersion = JSON.parse(readFileSync(join(desktop, 'package.json'), 'utf8')).version
+// ACRYL's icons and the disk image's layout and README, from this package's `build/` (copied from the earlier ACRYL Desktop, whose sources this replaces).
+const acrylBuild = join(root, 'apps/acryl-shell/build')
+const dmgSettings = JSON.parse(readFileSync(join(root, 'apps/acryl-desktop/package.json'), 'utf8')).build.dmg
+const absolute = path => (path === undefined || path.startsWith('/') ? path : join(root, 'apps/acryl-shell', path))
 const target = join(desktop, '.desktop-build/targets', `mac-${values.arch}`)
 
 // DeepSeek's `lib` and `renderer` are staged and branded as copies (DeepSeek-named menus, About panel and Welcome window); everything else in the file
 // list is upstream's, unchanged.
 const stagedShell = join(root, 'apps/acryl-shell/.build/shell')
-stageShellAssets(desktop, stagedShell)
+stageShellAssets(desktop, stagedShell, readFileSync(join(root, 'apps/acryl-desktop/build/acryl-logo.svg'), 'utf8'))
 const shellFiles = upstream.files.map(entry => typeof entry === 'string' && /^(lib|renderer)\//u.test(entry) ? { from: stagedShell, to: '.', filter: [entry] } : entry)
 
 const config = {
@@ -71,6 +76,7 @@ const config = {
   },
   mac: {
     ...upstream.mac,
+    icon: join(acrylBuild, 'app-icon-mac.icns'),
     identity: null,
     forceCodeSigning: false,
     notarize: false,
@@ -83,11 +89,13 @@ const config = {
     await verifyDesktopRuntime(join(target, 'dsh'), productVersion, { platform: 'darwin', arch: values.arch })
     return undefined
   },
+  extraResources: upstream.extraResources.map(entry => entry.to === 'icon.png' ? { ...entry, from: join(acrylBuild, 'app-icon.png') } : entry),
   afterSign: undefined,
   artifactBuildCompleted: undefined,
   publish: null,
 }
 delete config.dmg
+const appPath = join(output, values.arch === 'arm64' ? 'mac-arm64' : 'mac', `${PRODUCT_NAME}.app`)
 
 if (!existsSync(join(target, 'dsh', 'desktop-runtime.json'))) throw new Error(`package-mac: prepare the runtime first (missing ${join(target, 'dsh', 'desktop-runtime.json')})`)
 mkdirSync(output, { recursive: true })
@@ -95,4 +103,24 @@ const requireDesktop = createRequire(join(desktop, 'package.json'))
 const { build } = requireDesktop('electron-builder')
 process.chdir(desktop)
 await build({ config, mac: ['dir'], publish: 'never', projectDir: desktop, [values.arch]: true })
-process.stdout.write(`package-mac: ${join(output, values.arch === 'arm64' ? 'mac-arm64' : 'mac', `${PRODUCT_NAME}.app`)}\n`)
+// A skipped signature leaves a bundle macOS calls damaged once downloaded; seal it ad hoc (a Developer ID signature replaces this where credentials exist).
+const sealed = spawnSync(process.execPath, [join(root, 'apps/acryl-desktop/scripts/seal-mac-app.mjs'), appPath], { stdio: 'inherit' })
+if (sealed.status !== 0) throw new Error('package-mac: sealing the app failed')
+process.stdout.write(`package-mac: ${appPath}\n`)
+
+if (values.dmg) {
+  const dmgConfig = {
+    ...config,
+    electronVersion: requireDesktop('electron/package.json').version,
+    mac: { ...config.mac, target: ['dmg'] },
+    dmg: {
+      ...dmgSettings,
+      background: absolute(dmgSettings.background),
+      contents: dmgSettings.contents.map(item => ({ ...item, ...(item.path === undefined || item.path.startsWith('/') ? {} : { path: absolute(item.path) }) })),
+    },
+  }
+  // The disk image's files live in this repository, which electron-builder only accepts inside the project's own workspace root.
+  process.chdir(join(root, 'apps/acryl-shell'))
+  await build({ config: dmgConfig, mac: ['dmg'], publish: 'never', projectDir: join(root, 'apps/acryl-shell'), prepackaged: appPath, [values.arch]: true })
+  process.stdout.write(`package-mac: ${join(output, `acryl-desktop-mac-${values.arch}-v${values.version ?? productVersion}.dmg`)}\n`)
+}

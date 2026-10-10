@@ -6,7 +6,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, write
 import { join, relative } from 'node:path'
 
 export const PRODUCT_NAME = 'ACRYL'
-export const PRODUCT_TAGLINE = 'The development environment your agents live in'
+export const PRODUCT_TAGLINE = "Your agents' development environment"
 
 /** Text rules for the shell's own assets (`lib`, `renderer`): its menus, About panel, dialogs and Welcome window are DeepSeek-named locale strings. */
 export const SHELL_TEXT_RULES = [
@@ -54,11 +54,31 @@ function replaceAll(text, edit) {
   return text.includes(edit.from) ? text.replaceAll(edit.from, edit.to) : undefined
 }
 
-/** Copy the shell's built assets (`lib`, `renderer`) into `destination` and brand the copies. */
-export function stageShellAssets(desktopDir, destination) {
+/**
+ * The Welcome window's wordmark (a 472 x 40 image shown in light and dark appearance): ACRYL's mark and name where DeepSeek's logo was.
+ * @param logoSvg - ACRYL's logo as a potrace SVG (one path in a flipped group).
+ */
+export function welcomeWordmark(logoSvg) {
+  const path = /<path d="([^"]+)"/u.exec(logoSvg)?.[1]
+  if (path === undefined) throw new Error('branding: the ACRYL logo SVG has no path')
+  const ink = 'var(--dsw-alias-label-primary)'
+  return `<svg width="472" height="40" viewBox="0 0 472 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+<style>
+  :root { --dsw-alias-label-primary: #0f1115; }
+  @media (prefers-color-scheme: dark) { :root { --dsw-alias-label-primary: #f9fafb; } }
+</style>
+<g transform="translate(152,0) scale(0.041)"><g transform="translate(0,976) scale(0.1,-0.1)"><path d="${path.replace(/\s+/gu, ' ')}" fill="${ink}"/></g></g>
+<text x="210" y="30" font-family="Montserrat, -apple-system, 'Segoe UI', sans-serif" font-weight="600" font-size="30" letter-spacing="2" fill="${ink}">${PRODUCT_NAME}</text>
+</svg>
+`
+}
+
+/** Copy the shell's built assets (`lib`, `renderer`) into `destination` and brand the copies. `logoSvg` is ACRYL's logo for the Welcome wordmark. */
+export function stageShellAssets(desktopDir, destination, logoSvg) {
   rmSync(destination, { recursive: true, force: true })
   mkdirSync(destination, { recursive: true })
   for (const folder of ['lib', 'renderer']) cpSync(join(desktopDir, folder), join(destination, folder), { recursive: true })
+  writeFileSync(join(destination, 'renderer/assets/welcome-brand.svg'), welcomeWordmark(logoSvg))
   const matched = new Set()
   for (const file of allFiles(destination)) {
     const name = relative(destination, file).split('\\').join('/')

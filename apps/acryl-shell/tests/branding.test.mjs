@@ -4,7 +4,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, describe, it } from 'node:test'
-import { PRODUCT_NAME, PRODUCT_TAGLINE, brandRuntimeTree, stageShellAssets } from '../scripts/branding.mjs'
+import { PRODUCT_NAME, PRODUCT_TAGLINE, brandRuntimeTree, stageShellAssets, welcomeWordmark } from '../scripts/branding.mjs'
+
+const LOGO = '<svg><g><path d="M0 0 l10 10\n 5 5z"/></g></svg>'
 
 const roots = []
 function scratch() {
@@ -27,6 +29,7 @@ function fakeDesktop({ main = MAIN } = {}) {
   file(desktop, 'lib/preload-welcome.cjs', 'welcomeBrand: "DeepSeek Harness"')
   file(desktop, 'lib/welcome/welcome.css', '/* DeepSeek Harness */')
   file(desktop, 'renderer/update-dialog.html', '<title>DeepSeek Harness</title>')
+  file(desktop, 'renderer/assets/welcome-brand.svg', '<svg>DeepSeek logo</svg>')
   return desktop
 }
 
@@ -34,16 +37,26 @@ describe('stageShellAssets', () => {
   it('brands the copies of the shell menus, About panel, Welcome window and tagline, and leaves the source alone', () => {
     const desktop = fakeDesktop()
     const staged = join(scratch(), 'shell')
-    stageShellAssets(desktop, staged)
+    stageShellAssets(desktop, staged, LOGO)
     assert.equal(readFileSync(join(staged, 'lib/main.js'), 'utf8'),
       `aboutMenu: "About ${PRODUCT_NAME}", tagline: "${PRODUCT_TAGLINE}", app.setAsDefaultProtocolClient("acryl"); if (url === "acryl://open" || url === "acryl://open/")`)
     assert.equal(readFileSync(join(staged, 'lib/preload-welcome.cjs'), 'utf8'), `welcomeBrand: "${PRODUCT_NAME}"`)
     assert.match(readFileSync(join(desktop, 'lib/main.js'), 'utf8'), /DeepSeek Harness/u)
   })
 
+  it('replaces the Welcome wordmark with ACRYL mark and name', () => {
+    const staged = join(scratch(), 'shell')
+    stageShellAssets(fakeDesktop(), staged, LOGO)
+    const svg = readFileSync(join(staged, 'renderer/assets/welcome-brand.svg'), 'utf8')
+    assert.match(svg, /width="472" height="40"/u)
+    assert.match(svg, />ACRYL<\/text>/u)
+    assert.doesNotMatch(svg, /DeepSeek/u)
+    assert.throws(() => welcomeWordmark('<svg></svg>'), /no path/u)
+  })
+
   it('fails when a rule matches nothing, so an upstream change cannot leave the old name in the product', () => {
     const desktop = fakeDesktop({ main: 'aboutMenu: "About Something Else"' })
-    assert.throws(() => stageShellAssets(desktop, join(scratch(), 'shell')), /shell rules matched nothing/u)
+    assert.throws(() => stageShellAssets(desktop, join(scratch(), 'shell'), LOGO), /shell rules matched nothing/u)
   })
 })
 
