@@ -29,6 +29,7 @@ export type AcrylCodingCapabilityId =
   | 'acryl-settings'
   | 'workspace'
   | 'plugin-admin'
+  | 'sign-in'
   | 'support'
   | 'agent-control-ui'
   | 'advanced-shell'
@@ -174,6 +175,17 @@ export const ACRYL_CODING_CAPABILITIES: readonly AcrylCodingCapability[] = [
     requiresPackages: ['acryl-plugin-admin'],
     loaderPatches: [
       { insert: [{ id: 'acryl-plugin-admin', name: 'acryl-plugin-admin' }] },
+    ],
+  },
+  {
+    // The routes behind a sign-in screen: Desktop's Welcome window offers Anthropic, OpenAI Codex and the other catalog
+    // providers by account or API key over the harness's authorization flows (the capability above). Desktop only
+    // until Web has a screen that uses them; the plugin itself is surface-neutral.
+    id: 'sign-in',
+    surfaces: ['desktop'],
+    requiresPackages: ['acryl-sign-in'],
+    loaderPatches: [
+      { insert: [{ id: 'acryl-sign-in', name: 'acryl-sign-in' }] },
     ],
   },
   {

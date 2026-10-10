@@ -14,6 +14,9 @@
     - id: acryl-plugin-admin
       name: acryl-plugin-admin
 - insert:
+    - id: acryl-sign-in
+      name: acryl-sign-in
+- insert:
     - id: acryl-agent-control
       name: acryl-agent-control
 - id: ui-layout

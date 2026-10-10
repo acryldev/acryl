@@ -24,6 +24,7 @@
     "acryl-plugin-admin": "workspace:*",
     "acryl-settings": "workspace:*",
     "acryl-shortcuts": "workspace:*",
+    "acryl-sign-in": "workspace:*",
     "acryl-system-prompt": "workspace:*",
     "acryl-workspace": "workspace:*",
     "dsh-client-ui-brand-acryl": "workspace:*"

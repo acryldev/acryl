@@ -27,6 +27,8 @@ const ROOTS = ['runtime', 'apps', 'plugins', 'scripts']
 const ALLOWED: Readonly<Record<string, string>> = {
   'runtime/acryl-harness-runtime/src/instance/select.ts': 'the selector: the one place an app instance is chosen',
   'plugins/acryl-workspace/src/pty/service.ts': 'a terminal starts in the user\'s own home folder when the cwd is gone; not ACRYL state',
+  'apps/acryl-shell/src/home.mjs': 'the packaged shell\'s launcher resolves the home before any ACRYL package is loadable; tests/home.test.mjs pins it equal to the selector\'s hostedInstance',
+  'apps/acryl-shell/src/launcher.mjs': 'the packaged shell\'s entry: hands the resolved home to the DeepSeek shell (see home.mjs)',
   'scripts/graft-deepscan.mjs': 'a repository indexing tool; not part of any app',
 }
 

@@ -33,7 +33,7 @@ const expectedComposition: Record<AcrylSurface, PatchShape> = {
     insertedIds: ['agent-preset-registry', 'session-stats', 'authorization', 'acryl-settings'],
   },
   web: { idRows: [], insertedIds: ['authorization', 'acryl-settings', 'acryl-app-shell', 'acryl-workspace', 'acryl-plugin-admin', 'acryl-support', 'acryl-agent-control'] },
-  desktop: { idRows: [], insertedIds: ['authorization', 'acryl-settings', 'acryl-app-shell', 'acryl-workspace', 'acryl-plugin-admin', 'acryl-agent-control'] },
+  desktop: { idRows: [], insertedIds: ['authorization', 'acryl-settings', 'acryl-app-shell', 'acryl-workspace', 'acryl-plugin-admin', 'acryl-sign-in', 'acryl-agent-control'] },
 }
 
 function shapeOf(patches: readonly unknown[]): PatchShape {
@@ -119,11 +119,11 @@ describe('createAcrylCodingCapabilityPatches', () => {
 
   it('unions multiple requested surfaces without duplicating a row', () => {
     const both = shapeOf(createAcrylCodingCapabilityPatches(new Set(['web', 'desktop'])))
-    expect(both.insertedIds).toEqual(['authorization', 'acryl-settings', 'acryl-app-shell', 'acryl-workspace', 'acryl-plugin-admin', 'acryl-support', 'acryl-agent-control'])
+    expect(both.insertedIds).toEqual(['authorization', 'acryl-settings', 'acryl-app-shell', 'acryl-workspace', 'acryl-plugin-admin', 'acryl-sign-in', 'acryl-support', 'acryl-agent-control'])
 
     const all = shapeOf(createAcrylCodingCapabilityPatches(new Set(SURFACES)))
     expect(all.idRows).toEqual(['system-prompt'])
-    expect(all.insertedIds).toEqual(['agent-preset-registry', 'session-stats', 'authorization', 'acryl-settings', 'acryl-app-shell', 'acryl-workspace', 'acryl-plugin-admin', 'acryl-support', 'acryl-agent-control'])
+    expect(all.insertedIds).toEqual(['agent-preset-registry', 'session-stats', 'authorization', 'acryl-settings', 'acryl-app-shell', 'acryl-workspace', 'acryl-plugin-admin', 'acryl-sign-in', 'acryl-support', 'acryl-agent-control'])
   })
 
   it('composes nothing for a surface set no capability declares', () => {
@@ -183,13 +183,16 @@ describe('the workspace and the ACRYL shell are shared by Web and Desktop (spec 
 
   it('composes the identical workspace rows and the identical shell patches on Web and Desktop', () => {
     // Web alone adds `acryl-support` (log files and the diagnostics download), because Desktop already has both natively.
+    // Desktop alone adds `acryl-sign-in` (the routes of the Welcome window), until Web has a screen that uses them.
     const rows = (surface: AcrylSurface): unknown => {
       const shape = shapeOf(createAcrylCodingCapabilityPatches(new Set([surface])))
-      return { ...shape, insertedIds: shape.insertedIds.filter(id => id !== 'acryl-support') }
+      return { ...shape, insertedIds: shape.insertedIds.filter(id => id !== 'acryl-support' && id !== 'acryl-sign-in') }
     }
     expect(rows('web')).toEqual(rows('desktop'))
     expect(shapeOf(createAcrylCodingCapabilityPatches(new Set(['web']))).insertedIds).toContain('acryl-support')
     expect(shapeOf(createAcrylCodingCapabilityPatches(new Set(['desktop']))).insertedIds).not.toContain('acryl-support')
+    expect(shapeOf(createAcrylCodingCapabilityPatches(new Set(['desktop']))).insertedIds).toContain('acryl-sign-in')
+    expect(shapeOf(createAcrylCodingCapabilityPatches(new Set(['web']))).insertedIds).not.toContain('acryl-sign-in')
     const shell = (surface: AcrylSurface): unknown => createAcrylShellCapabilityPatches(new Set([surface]), 'advanced')
     expect(shell('web')).toEqual(shell('desktop'))
     expect(shell('web')).toEqual([
@@ -210,7 +213,7 @@ describe('the workspace and the ACRYL shell are shared by Web and Desktop (spec 
 
   it('names the ACRYL packages each surface must make resolvable, the same on Web and Desktop', () => {
     expect(acrylCodingCapabilityPackages(new Set(['web']))).toEqual(['acryl-settings', 'acryl-app-shell', 'acryl-workspace', 'acryl-plugin-admin', 'acryl-support', 'acryl-agent-control'])
-    expect(acrylCodingCapabilityPackages(new Set(['desktop']))).toEqual(['acryl-settings', 'acryl-app-shell', 'acryl-workspace', 'acryl-plugin-admin', 'acryl-agent-control'])
+    expect(acrylCodingCapabilityPackages(new Set(['desktop']))).toEqual(['acryl-settings', 'acryl-app-shell', 'acryl-workspace', 'acryl-plugin-admin', 'acryl-sign-in', 'acryl-agent-control'])
     expect(acrylCodingCapabilityPackages(new Set(['tui']))).toEqual(['acryl-settings'])
   })
 
