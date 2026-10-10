@@ -948,3 +948,23 @@ Priority rule from the owner (2026-10-10): where upstream's self-extension tooli
 - *Management UI*: upstream has a Plugins page with Add plugin, enable/disable and inspect; ACRYL has `acryl-plugin-admin` (lifecycle and architecture tabs). Overlap to resolve.
 
 Defects seen in this composition (to fix, not yet analysed): the left sidebar renders washed out (light background, faint text) on the dark shell; a terminal panel shows `Unexpected token 'o', "not found" is not valid JSON` (an ACRYL workspace route answering plain text, likely the HTTP-route origin problem); both the stock and the ACRYL sidebars are enabled. The shell's default workspace is in the real `~/Documents` (removed after the run).
+
+## Finding R37 - interim conclusion of the Electron-shell spike: what is proven, what is left, the proposed shape (2026-10-10)
+
+**Question**: can ACRYL's Desktop be DeepSeek's own Electron shell (`apps/desktop`, pinned `dsh-v0.2.0-rc.2`) plus ACRYL's profile, so the Anywhere Labs derived shell (`apps/acryl-desktop`, 106 source files) can go?
+
+**Proven in upstream's own shell (dev build, isolated home, real model), no change to the submodule**
+1. ACRYL's composition (brand, advanced shell, workspace, plugin admin, agent control, settings, extension context, system prompt, shortcuts, UI library) loads as profile rows generated from ACRYL's own tables (`scripts/compose-upstream-profile.mjs`).
+2. The agent's whole self-extension flow with ACRYL's unchanged tools: write, verify, install, live in the open window, update, restart persistence, remove (R36 update 4). Needs one 60-line adapter, `plugins/acryl-hosted-services`, over upstream's `profileContext` and `pluginManager`.
+3. ACRYL's private routes (workspace, git, files, terminal, plugin admin) work behind upstream's `dsh-app://` proxy once `acrylWeb` applies DSH's own connection policy (Host and Origin fences plus the browser session cookie, `connection.requestRejection`). That replaces ACRYL's origin-only check and adds the authentication ACRYL's routes never had; measured 404 (services missing), then 403 (origin rule), then none.
+4. Upstream's own tools are usable beside ours: `plugin_manager` (off by default, needs a per-call approval), the Plugins page, stock hot reload of linked sources (6 s).
+
+**Not done**
+- Branding of the shell itself: product name (`DeepSeek Harness` is fixed in `electron-builder-config.mjs`), icons, the Welcome window and DeepSeek account sign-in, product analytics, mandatory-update flow and DeepSeek update feed, the `dsh://` protocol, the tray. The builder factory is exported (`createElectronBuilderConfig`) so name, ids, icons, update feed and signing can be overridden from outside; the Welcome/sign-in/analytics/update behavior lives in `apps/desktop/src` and needs a switch (policy env or a patch) that does not exist yet.
+- Packaging: upstream's pipeline is DeepSeek's release machinery (Tencent COS upload, their signing, three targets mac-arm64, mac-x64, win-x64, no Linux package, a core package set built from their registry versions). ACRYL needs its own thin packaging: their `lib/main.js` and `renderer` from the pinned checkout, a runtime tree that contains ACRYL's plugins, a profile template that is seeded on first run, our icons, our update feed, our signing. Linux has no upstream target.
+- First-run profile seeding: upstream creates the `desktop` profile from `PROFILE_TEMPLATES.web`; ACRYL's rows must be in the profile before the Host boots (a first-run seed in a small launcher, or a bundle package that the template can name).
+- Visual parity: the left sidebar looked washed out in a DevTools capture (the advanced frame is transparent for macOS vibrancy and a capture cannot show it); needs a real-screen check. Two sidebars are enabled. Settings, models and credentials flows were not exercised.
+- Windows and Linux: nothing measured.
+- Re-applying our pnpm patches on their packages (the Preview Notice patch targets `dsh-client-ui-settings-models`).
+
+**Proposed shape (reversible, nothing merged)**: ACRYL Desktop = upstream shell at the pinned tag (built from the submodule, unmodified) + `acryl-hosted-services` + the generated ACRYL profile layer + an ACRYL builder config that imports upstream's factory and overrides identity. `apps/acryl-desktop` shrinks to a packaging and launcher package, and its 106 source files go once the rows above are done. The owner's rule applies throughout: where upstream's mechanism is better (pluginManager approval step, live link reload, connection policy), take it.
