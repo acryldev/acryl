@@ -1,0 +1,15 @@
+{
+  "name": "acryl-profile-services",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The profile services ACRYL's extension tools use (desktopProfiles, desktopPnpm, livePluginActivation), provided over DeepSeek Harness's own profileContext and pluginManager so they work in a stock DSH host",
+  "license": "MIT",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "files": ["index.js"],
+  "engines": { "node": "^22.19.0 || >=24.0.0" }
+}

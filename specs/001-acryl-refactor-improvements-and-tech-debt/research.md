@@ -928,3 +928,23 @@ Run: upstream's dev shell (`apps/desktop`, `dsh-v0.2.0-rc.2`, isolated dev home)
 - **Remove**: `remove_bundle` (same approval) removed the dependency and the button disappeared within 3 s. The source folder stays (the tool does not touch it).
 - **Side effect to note**: the shell's default workspace is `~/Documents/deepseek-harness/default-workspace` in the real home even with an isolated shell home; the test folder was removed afterwards. Any ACRYL packaging on top of this shell must set the workspace location.
 - Still unmeasured: the model writing the plugin when the ACRYL extension docs are present; a host-side code change; deleting the linked source; the HTTP-route 403.
+
+### R36 update 4 (2026-10-10): ACRYL's whole self-extension flow runs in upstream's shell, unchanged, through one adapter (measured with a real model)
+
+What was built (branch `electron-deepseek-shell`, spike quality):
+- `scripts/compose-upstream-profile.mjs`: takes ACRYL's own composition data (`blueprintFromEnvironment`, `composeBlueprintRows`, `acrylCodingCapabilityPackages`, the capability and shell patches for the `desktop` surface) and writes it as the profile's patch layer of an upstream profile (between `# acryl:begin` / `# acryl:end` markers), plus `link:` specs for the 12 ACRYL packages. ACRYL's engine host does this in memory today; upstream's host cannot, so the same data lives in the profile.
+- `plugins/acryl-profile-services`: 60 lines. Provides `desktopProfiles`, `desktopPnpm` and `livePluginActivation` (the three services `acryl-extension-context` needs) over upstream's own `profileContext` (name, directory, package manager) and `pluginManager` (`setBundleEnabled` selects the bundle and reloads the Loader live). No second lifecycle exists.
+
+Measured in upstream's shell (dev build, isolated home, real DeepSeek model, ACRYL brand and advanced shell rendered, ACRYL skills and docs loaded):
+1. **Write + install** ("Add a button labelled Pomodoro ... Make it a plugin."): the agent loaded the ACRYL skill, read the runtime and slot docs, asked one clarifying question, wrote four files under `<workspace>/.acryl-extensions/acryl-pomodoro/`, `acryl_verify_plugin` had zero findings, `acryl_install_plugin` returned `status: active`, and "Pomodoro 25:00" was in the header with no reload. The profile got the staged snapshot (`.acryl-staged/acryl-pomodoro@<id>`, `file:` dependency) and the bundle entry.
+2. **Update** ("start at 30:00"): live, "Pomodoro 30:00".
+3. **Restart** (quit and relaunch): the plugin was still there.
+4. **Remove** ("Remove the Pomodoro plugin."): `acryl_remove_plugin` ok; button gone, dependency and bundle entry gone, source folder kept (the agent said so).
+
+Priority rule from the owner (2026-10-10): where upstream's self-extension tooling is better, take theirs and adapt ours to it. Comparison so far:
+- *Persistence*: the same in effect (profile `package.json` plus lockfile in the user's home). Upstream links the source and its stock hot reload pushed a source edit to the open window in 6 s; ACRYL stages versioned snapshots and re-registers on update (about the same speed, measured). The upstream mechanism needs no staging directory for the browser half; the snapshot is only needed so Node cannot serve old HOST code. Candidate: link the source and keep staging only for plugins with a host half. Not decided.
+- *Live activation*: equal (about 1 to 4 s, no reload, both).
+- *Safety*: upstream's `plugin_manager` stops at a per-call approval naming "installed Host code runs outside the workspace sandbox"; ACRYL's `acryl_install_plugin` installed without asking in the run above. Candidate: take the approval step.
+- *Management UI*: upstream has a Plugins page with Add plugin, enable/disable and inspect; ACRYL has `acryl-plugin-admin` (lifecycle and architecture tabs). Overlap to resolve.
+
+Defects seen in this composition (to fix, not yet analysed): the left sidebar renders washed out (light background, faint text) on the dark shell; a terminal panel shows `Unexpected token 'o', "not found" is not valid JSON` (an ACRYL workspace route answering plain text, likely the HTTP-route origin problem); both the stock and the ACRYL sidebars are enabled. The shell's default workspace is in the real `~/Documents` (removed after the run).
