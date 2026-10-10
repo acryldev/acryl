@@ -1,0 +1,194 @@
+/* What ACRYL adds to DeepSeek's Welcome window: the choice of provider and way to sign in. Appended to the shell's renderer/welcome.css. */
+
+.welcome > .panel,
+.welcome > .flow {
+  grid-row: 2;
+  grid-column: 1;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  width: 440px;
+}
+
+.panel .tagline {
+  white-space: normal;
+}
+
+.choice-caption {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+  font-weight: 300;
+  line-height: 20px;
+  text-align: center;
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+.choices.scroll {
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 16px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  background: var(--dsw-alias-button-elevated-fill);
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font-family);
+  text-align: left;
+  app-region: no-drag;
+  cursor: pointer;
+  transition:
+    background-color var(--ds-transition-duration) var(--ds-ease-in-out),
+    border-color var(--ds-transition-duration) var(--ds-ease-in-out);
+}
+
+.choice:hover {
+  background: var(--dsw-alias-button-floating-hover);
+}
+
+.choice:focus-visible {
+  outline: 2px solid var(--dsw-alias-label-primary);
+  outline-offset: 3px;
+}
+
+.choice-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.choice-title {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+}
+
+.choice-subtitle {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.choice-badge {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.choice-chevron {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 20px;
+  line-height: 20px;
+}
+
+.text-link {
+  align-self: center;
+  padding: 4px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-family: var(--dsw-font-family-brand);
+  font-size: 14px;
+  font-weight: 300;
+  line-height: 20px;
+  app-region: no-drag;
+  cursor: pointer;
+}
+
+.text-link:hover {
+  color: var(--dsw-alias-brand-primary);
+}
+
+.text-link:focus-visible {
+  outline: 2px solid var(--dsw-alias-label-primary);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
+/* A harness sign-in in progress: the same status layout as DeepSeek's own account page. */
+.flow {
+  gap: 12px;
+  width: 440px;
+  padding-top: 28px;
+}
+
+.flow h1 {
+  max-width: 440px;
+  overflow-wrap: anywhere;
+}
+
+.flow .flow-description {
+  line-height: 20px;
+  letter-spacing: normal;
+}
+
+.flow .copy-link {
+  margin-top: 20px;
+  padding: 0;
+  min-height: 17px;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-family: inherit;
+  font-weight: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  text-decoration: underline;
+  app-region: no-drag;
+  cursor: pointer;
+}
+
+.flow .copy-link:disabled {
+  cursor: default;
+}
+
+.flow-code {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  font-size: 14px;
+  user-select: text;
+}
+
+.flow-code strong {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+}
+
+.flow-field {
+  margin-top: 20px;
+}
+
+.flow-options {
+  margin-top: 16px;
+}
+
+.flow-error {
+  position: static;
+  margin-top: 12px;
+  text-align: center;
+}

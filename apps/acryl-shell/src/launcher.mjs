@@ -4,12 +4,14 @@
 //   identity   the app name ACRYL, which names Electron's user-data folder (the same folder the earlier ACRYL Desktop used)
 //   home       DSH_HOME defaults to ~/.acryl/.dsh, the engine home ACRYL has always used, unless the caller pinned one (DSH_HOME or ACRYL_HOME)
 //   profile    the `desktop` profile selects the ACRYL bundle (DeepSeek's shell creates the profile with its two stock bundles; ACRYL adds its own)
-import { app } from 'electron'
+//   sign-in    the bridge from the Welcome window to the Host's sign-in routes (src/welcome-bridge.mjs)
+import { app, clipboard, shell } from 'electron'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { resolveHomes } from './home.mjs'
+import { createWelcomeBridge } from './welcome-bridge.mjs'
 
 const APP_NAME = 'ACRYL'
 const BUNDLE = 'acryl-shell-bundle'
@@ -42,4 +44,6 @@ async function selectAcrylBundle(dshHome) {
 }
 
 await selectAcrylBundle(process.env.DSH_HOME)
+// The Welcome window's sign-in for Claude, Codex and the other providers; DeepSeek's shell reaches it through the hooks of scripts/shell-hooks.mjs.
+globalThis.__acrylWelcome = createWelcomeBridge({ shell, clipboard })
 await import('../lib/main.js')

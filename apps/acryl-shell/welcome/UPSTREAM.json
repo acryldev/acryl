@@ -1,0 +1,7 @@
+{
+  "note": "The files in this folder are forks of DeepSeek's Welcome window sources. The build fails when the pinned originals change, so the fork is reviewed against the new version, then these hashes are updated.",
+  "forkedFrom": {
+    "src/client/WelcomePage.tsx": "d3d2984f45c372e65672f2f40ffc27b1a923a8cd7dabe619ae6f4526d6d7fffc",
+    "src/client/welcome.tsx": "c3ba28426e1bd4d28c2f1d0d01adec13c4f2719427fd7d801e2e31e55936ab3a"
+  }
+}

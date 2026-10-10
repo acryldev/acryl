@@ -16,6 +16,8 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { stageShellAssets } from './branding.mjs'
+import { buildWelcome } from './build-welcome.mjs'
+import { applyShellHooks } from './shell-hooks.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const desktop = join(root, 'deepseek-harness/apps/desktop')
@@ -54,10 +56,13 @@ const dmgSettings = JSON.parse(readFileSync(join(root, 'apps/acryl-desktop/packa
 const absolute = path => (path === undefined || path.startsWith('/') ? path : join(root, 'apps/acryl-shell', path))
 const target = join(desktop, '.desktop-build/targets', `mac-${values.arch}`)
 
-// DeepSeek's `lib` and `renderer` are staged and branded as copies (DeepSeek-named menus, About panel and Welcome window); everything else in the file
-// list is upstream's, unchanged.
+// DeepSeek's `lib` and `renderer` are staged and changed as copies (ACRYL's name in menus, About panel and Welcome window, ACRYL's sign-in); everything
+// else in the file list is upstream's, unchanged.
 const stagedShell = join(root, 'apps/acryl-shell/.build/shell')
 stageShellAssets(desktop, stagedShell, readFileSync(join(root, 'apps/acryl-desktop/build/acryl-logo.svg'), 'utf8'))
+// ACRYL's sign-in: four hooks into DeepSeek's built shell and ACRYL's own Welcome window in place of DeepSeek's (see shell-hooks.mjs, build-welcome.mjs).
+applyShellHooks(stagedShell)
+await buildWelcome(desktop, stagedShell)
 const shellFiles = upstream.files.map(entry => typeof entry === 'string' && /^(lib|renderer)\//u.test(entry) ? { from: stagedShell, to: '.', filter: [entry] } : entry)
 
 const config = {
