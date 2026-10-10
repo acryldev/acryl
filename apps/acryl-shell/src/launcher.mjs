@@ -2,19 +2,23 @@
 // this file only decides who the app is and where it keeps its data, makes sure the profile composes ACRYL, and then hands over.
 //
 //   identity   the app name ACRYL, which names Electron's user-data folder (the same folder the earlier ACRYL Desktop used)
-//   home       DSH_HOME defaults to ~/.acryl/.dsh, the engine home ACRYL has always used, unless the caller pinned one
+//   home       DSH_HOME defaults to ~/.acryl/.dsh, the engine home ACRYL has always used, unless the caller pinned one (DSH_HOME or ACRYL_HOME)
 //   profile    the `desktop` profile selects the ACRYL bundle (DeepSeek's shell creates the profile with its two stock bundles; ACRYL adds its own)
 import { app } from 'electron'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { resolveHomes } from './home.mjs'
 
 const APP_NAME = 'ACRYL'
 const BUNDLE = 'acryl-shell-bundle'
 
 app.setName(APP_NAME)
-if ((process.env.DSH_HOME ?? '').trim() === '') process.env.DSH_HOME = join(homedir(), '.acryl', '.dsh')
+const homes = resolveHomes(process.env, homedir())
+process.env.DSH_HOME = homes.dshHome
+// Read by the ACRYL bundle's `workspace-controller` row (see plugins/acryl-shell-bundle): a pinned home keeps the first workspace inside itself.
+if (homes.documentsDirectory !== undefined) process.env.ACRYL_DOCUMENTS_DIR = homes.documentsDirectory
 
 /** The profile manifest after DeepSeek's `initProfile` has created it if it was missing, with the ACRYL bundle selected. Idempotent. */
 async function selectAcrylBundle(dshHome) {

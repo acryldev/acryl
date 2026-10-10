@@ -58,3 +58,6 @@
   disabled: true
 - id: command-feedback
   disabled: true
+- id: workspace-controller
+  config:
+    documentsDirectory: !!js process.env.ACRYL_DOCUMENTS_DIR

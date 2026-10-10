@@ -17,6 +17,7 @@ export {
   type AcrylSessionBridge,
   type AcrylSessionBridgeOptions,
 } from './session-bridge.ts'
+export { hostedInstance } from './instance/index.ts'
 export {
   provideHostedAcrylServices,
   type HostedAcrylOptions,

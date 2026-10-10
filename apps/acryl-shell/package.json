@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "generate:bundle": "node scripts/generate-bundle.mjs",
-    "check": "node scripts/generate-bundle.mjs --check && node --test tests/branding.test.mjs",
-    "test": "node --test tests/branding.test.mjs"
+    "check": "node scripts/generate-bundle.mjs --check && node --test tests/branding.test.mjs tests/home.test.mjs",
+    "test": "node --test tests/branding.test.mjs tests/home.test.mjs"
   }
 }
