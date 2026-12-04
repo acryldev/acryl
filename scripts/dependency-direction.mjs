@@ -32,6 +32,7 @@ export const FOUNDATION = new Set([
   '@acryldev/router-http',
   '@acryldev/state',
   '@acryldev/web-server',
+  '@acryldev/webboxes-kit',
 ])
 
 /**

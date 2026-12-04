@@ -1,3 +1,22 @@
+## 2026-12-04 - @acryldev/webboxes-kit, the platform kit for Blends (WebBoxes.ai spec 028 FR-014 and FR-033, branch `028-kit`)
+
+- **What it is (`da37f59bf4b0d35723cbe534d1bf104b131554bc`):** `plugins/webboxes-kit`, one small library with four calls: `boxes.call(box, operation, input)`,
+  `events.publish(type, data)`, `events.on(type, handler)` and `agents.ask(box, message)`, plus `boxes.offer` for the operations a
+  Blend answers, `createKit()` (chooses the provider from the environment) and `nodeHandler(kit)` / `kit.handle(request)` for the
+  routes the platform reaches (`/operations/<name>`, `/webboxes/events`). The platform provider speaks the WebBoxes.ai broker (MCP
+  `tools/call`, JSON or SSE), events (CloudEvents, Standard Webhooks signature checked on receipt) and A2A endpoints with the box's
+  own credential. The local provider runs two Blends on one machine: one JSON file per running box in a shared folder, direct calls to
+  each other's HTTP routes, "the one local user may do everything".
+- **Why here.** Blends take their `@acryldev/*` packages from this repository (db, kv), so the kit belongs beside them. It is a
+  foundation package like `@acryldev/db`: no workspace dependency, no Cordis, no runtime dependency, listed in
+  `scripts/dependency-direction.mjs`, `docs/acryl/MONOREPO.md` and `.gitignore`. The platform endpoints it speaks to live in the
+  WebBoxes.ai repository and were not changed.
+- **Checked.** Package `check` (build, typecheck, 36 tests: 27 against a fake broker, 9 that run one small Blend as separate
+  processes, twice locally and once as a box against the fake broker), and the dependency-direction guard (no cycle, nothing points
+  the wrong way). `verify-layout.mjs` itself was not run: the worktree has no `deepseek-harness` checkout.
+- **Not built.** Publishing to npm, a Cordis service (`inject: ['webboxes']`) and its Loader verification, a run against the live
+  platform, wiring into Project Essentials (WebBoxes.ai spec 029).
+
 ## 2026-12-04 - @acryldev/durable, the Cordis plugin shell and its session server (spec 030 pieces 6 and 7)
 
 - **What it is (`cd4afd34`):** the `@acryldev/durable/plugin` entry: two Cordis plugins that open durable sessions for an app

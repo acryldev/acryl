@@ -69,6 +69,7 @@ A Blend repository outside this one depends on published npm packages, never on 
 | the framework's app plugins (`@acryldev/instance`, `@acryldev/extensions`, `@acryldev/agent-panel`, `@acryldev/desktop-shell`, ...) | the features an app is made with, each one `acrylblends add` copies into `plugins/`: where data lives, extensions, the agent panel, the desktop shell | ship inside ACRYL Desktop; be imported by the foundation (the one named edge above) |
 | `@acryldev/door` | how an agent in the app folder looks at the running app and acts on it, with approval | decide which tools the agent gets |
 | `@acryldev/db`, `@acryldev/kv` (+ their providers) | the storage ports an app plugin injects, and their conformance suites | choose a database for the app |
+| `@acryldev/webboxes-kit` | the WebBoxes.ai platform kit a Blend uses: `boxes.call`, `events.publish`, `events.on`, `agents.ask`, over the platform's broker, events and A2A endpoints, plus a local provider that runs two Blends on one machine | depend on any other workspace package, or reach webboxes.ai code: it speaks only the platform's HTTP endpoints |
 | `@acryldev/state`, `@acryldev/inspect` | observable state cells; what every running plugin requires and provides | render UI |
 | `@acryldev/control` | the host-neutral control plane: plugin lifecycle, agent control, providers | render any surface |
 | `@acryldev/harness-runtime` | composing the harness and the plugins a surface runs (the composition root) | own a surface's UI |
