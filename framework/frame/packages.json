@@ -86,7 +86,7 @@
       "path": "../plugins/versions"
     },
     "@acryldev/blends-frame": {
-      "version": "0.2.22",
+      "version": "0.2.23",
       "path": "../plugins/blends-frame"
     }
   },
