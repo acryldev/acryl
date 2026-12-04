@@ -76,6 +76,8 @@ generated Blend app the same names are the vendored plugin source in `plugins/ro
 - [Release notes @acryldev/create-blends 1.7.32](release-notes/create-blends-1.7.32.md) - released with blends 1.7.32
 - [Release notes @acryldev/blends 1.7.33](release-notes/blends-1.7.33.md) - the Dock and Cmd+Tab name a desktop app as its window does (desktop-shell 0.1.14)
 - [Release notes @acryldev/create-blends 1.7.33](release-notes/create-blends-1.7.33.md) - released with blends 1.7.33
+- [Release notes @acryldev/blends 1.7.43](release-notes/blends-1.7.43.md) - a Blend declares what it offers and wants (manifest 0.1.4, blends-core 0.6.4)
+- [Release notes @acryldev/create-blends 1.7.43](release-notes/create-blends-1.7.43.md) - released with blends 1.7.43
 - [Release notes @acryldev/blends 1.7.42](release-notes/blends-1.7.42.md) - upgrade brings an app's frame packages to the current frame release
 - [Release notes @acryldev/create-blends 1.7.42](release-notes/create-blends-1.7.42.md) - released with blends 1.7.42
 - [Release notes @acryldev/blends 1.7.41](release-notes/blends-1.7.41.md) - Share with team in every app's Settings > Share; the framework by its name
