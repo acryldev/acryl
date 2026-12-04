@@ -38,6 +38,7 @@ plugins/agent-control/lib/
 plugins/app-shell/lib/
 # The framework library's build output (spec 051 T017): its packages live flat in plugins/.
 plugins/db/lib/
+plugins/webboxes-kit/lib/
 plugins/db-sqlite/lib/
 plugins/door/lib/
 plugins/inspect/lib/

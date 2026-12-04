@@ -1,0 +1,19 @@
+{
+  "name": "webboxes-kit",
+  "description": "The WebBoxes.ai platform kit for Blends: four calls (boxes.call, events.publish, events.on, agents.ask) over the platform's broker, events and A2A endpoints, with a local provider that runs two Blends on one machine. Plain code, no Cordis.",
+  "requires": [],
+  "inject": [],
+  "provides": [],
+  "dependencies": {},
+  "mount": "plain library, not a service: import { createKit, nodeHandler } from '@acryldev/webboxes-kit', create one kit from the environment at start, and mount nodeHandler(kit) (or kit.handle on a Request) on the app's HTTP server",
+  "omit": [
+    "**/*.test.*",
+    "**/*.spec.*"
+  ],
+  "imports": {
+    "#acryl-webboxes-kit": "webboxes-kit/src/index.ts"
+  },
+  "entries": {
+    "": "src/index.ts"
+  }
+}
