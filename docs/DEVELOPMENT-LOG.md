@@ -1,3 +1,33 @@
+## 2026-12-04 - @acryldev/durable port (engine)
+
+- **What it is (`ca3fea35` to `3086d43a`, five commits):** `plugins/durable`, a port of parts of pi (MIT, commit
+  `203feefb97725c489576acdab3669b173778442d`): `packages/durable` (pi-durable 1.8.0), the 15 `chord` kernel files durable imports,
+  `pi-schema`, `pi-telemetry` and the `pi-ai` pieces it uses. The first commit of the directory is the unchanged upstream text and every
+  later commit is a change, so `git diff ca3fea35 HEAD -- plugins/durable` reviews the whole delta; upstream fixes after `203feef` are
+  taken by hand, on purpose. Owner decision: webboxesai spec 030 question 1, option C (port, after the spike of option A). The notices
+  stay: the MIT text, and TypeBox's for the schema checkers.
+- **Replaced, not ported (`41ea6a95`):** pi-ai's `Models` (catalog, credential stores, OAuth, image and classifier operations, 20
+  provider SDK adapters) is now the five methods the Harness calls - `getModel`, `streamSimple`, `completeSimple`, `fetchDeferred`,
+  `cancelDeferred` - over a provider that is a model list and a stream function, with an OpenAI-compatible chat-completions adapter on
+  `fetch` and SSE and a DeepSeek provider (`api.deepseek.com/v1`, `deepseek-v4-flash`), no vendor SDK. pi's attribution is gone:
+  `DEFAULT_HARNESS_IDENTITY` is `{ attribution: null }`, `PI_ATTRIBUTION` is removed, and the `User-Agent` names this package. The
+  vendor types are trimmed to what durable uses, and `RegistryValue` is declared locally because the chord registries are not ported.
+- **Left out:** code mode, images and photon, tool search, the JSONL, IndexedDB, Cloudflare and chord-store storage adapters, the chord
+  registries, the host, link, web and TUI layers, the Cloudflare workers tests and the benchmarks. NOTICE lists every test file left out
+  and why; 84 of the 110 upstream test files are ported.
+- **Tests (`296d32e7`):** the ported suites run twice, the second with `PI_DURABLE_DOCUMENT_RETENTION_MS=0`, as upstream does: 2181 pass,
+  4 skipped. The OpenAI-compatible adapter has its own suite against a local SSE server: streaming text and tool calls, usage and cost,
+  key resolution, error and abort, tool-result replay, and DeepSeek's thinking toggle and reasoning replay.
+- **Kill-resume proof (`296d32e7`):** `scripts/kill-resume-proof.mjs` runs SC-001 of spec 030 against a scripted model with no network: a
+  real SIGKILL in the middle of a tool call, then a second process resumes. The retried submit is the same submission, the finished
+  `write_note` ran once, the interrupted tool was not run again and the model was told it "was interrupted and may have partially run"
+  (it is run again only when the tool is declared `replay: "safe"`). It runs as part of the package test command.
+- **Engine only.** Pieces 6 to 11 of webboxesai spec 030 are next: the Cordis plugin shell, the box session server, the platform
+  projection, wake, timers and keys. Known limits, from the README: one process owns a session file (the session server will own that),
+  SQLite in WAL with `synchronous = NORMAL` (a process crash loses nothing, a power loss may lose the newest commit), and Node
+  `^22.19.0 || >=24` for `node:sqlite`.
+- **Where:** `plugins/durable/README.md` and `NOTICE.md`, and the entry in `docs/acryl/MONOREPO.md` (`3086d43a`).
+
 ## 2026-12-04 - @acryldev/blends and create-blends 1.7.43: a Blend declares what it offers and wants
 
 - **Release (`f7e0018398bf171b797b86f60509ade738f005ef`, tags `blends-v1.7.43` and `create-blends-v1.7.43`):** a new Blank app installs
