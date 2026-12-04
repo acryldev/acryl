@@ -325,6 +325,60 @@ test('offers.operations is checked the way every other section is: a bad name, a
   ])
 })
 
+test("a Blend declares what events it offers and wants (spec.offers.events, spec.wants.events) and what areas it serves (spec.serves.areas), and ACRYL's schema accepts it", () => {
+  const document = {
+    apiVersion: 'blends.acryl.dev/v1alpha1',
+    kind: 'Blueprint',
+    metadata: { id: 'acrylblends.shop', name: 'shop', version: '1.0.0' },
+    spec: {
+      runtime: 'cordis',
+      offers: {
+        events: [{ type: 'webboxes.task.created', description: 'A task was created.' }],
+      },
+      wants: {
+        events: [{ type: 'webboxes.task.updated', path: '/webhooks/task-updated' }],
+      },
+      serves: { areas: ['sales', 'invoicing'] },
+    },
+  }
+  assert.deepEqual(validate(document), [])
+  assert.equal(accepts(document), true, JSON.stringify(accepts.errors))
+})
+
+test('offers.events, wants.events and serves.areas are checked the way every other section is: a bad type, path, tag or duplicate is a schema-error', () => {
+  const problems = validate({
+    apiVersion: 'blends.acryl.dev/v1alpha1',
+    kind: 'Blueprint',
+    metadata: { id: 'acrylblends.shop', name: 'shop', version: '1.0.0' },
+    spec: {
+      runtime: 'cordis',
+      offers: {
+        events: [
+          { type: 'Webboxes.Task.Created' },
+          { type: 'webboxes.task.updated', extra: true },
+          { type: 'webboxes.task.updated' },
+        ],
+      },
+      wants: {
+        events: [
+          { type: 'webboxes.task.updated', path: '../secrets' },
+          { type: 'webboxes.task.updated', path: '/webhooks/a' },
+        ],
+      },
+      serves: { areas: ['Sales', 'invoicing', 'invoicing'] },
+    },
+  }).map((d) => `${d.code} ${d.path}`)
+  assert.deepEqual(problems.sort(), [
+    'duplicate-row-id spec.offers.events[2].type',
+    'duplicate-row-id spec.serves.areas[2]',
+    'duplicate-row-id spec.wants.events[1].type',
+    'schema-error spec.offers.events[0].type',
+    'schema-error spec.offers.events[1].extra',
+    'schema-error spec.serves.areas[0]',
+    'schema-error spec.wants.events[0].path',
+  ])
+})
+
 test('compose mounts enabled rows in order with their config, and runtime overrides win', async () => {
   const seen: Array<[string, unknown]> = []
   const greeter = {

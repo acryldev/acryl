@@ -100,6 +100,12 @@
         },
         "offers": {
           "$ref": "#/$defs/offers"
+        },
+        "wants": {
+          "$ref": "#/$defs/wants"
+        },
+        "serves": {
+          "$ref": "#/$defs/serves"
         }
       }
     }
@@ -113,6 +119,12 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/offered-operation"
+          }
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/offered-event"
           }
         }
       }
@@ -149,6 +161,69 @@
         },
         "output": {
           "type": "object"
+        }
+      }
+    },
+    "offered-event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$",
+          "maxLength": 64
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        }
+      }
+    },
+    "wants": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/wanted-event"
+          }
+        }
+      }
+    },
+    "wanted-event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "path"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$",
+          "maxLength": 64
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^/[A-Za-z0-9._~/-]*$"
+        }
+      }
+    },
+    "serves": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "areas": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+            "maxLength": 64
+          }
         }
       }
     },
