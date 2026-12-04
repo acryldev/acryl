@@ -9,3 +9,9 @@ export { type ClientAttribution, type ClientIdentity, mergeClientIdentity, withC
 export { normalizeContext } from "./utils/transcript.ts";
 export { ToolCallArgumentsStream } from "./utils/streaming-json.ts";
 export { uuidv7 } from "./utils/uuid.ts";
+export { deepseekProvider, type DeepSeekProviderOptions } from "./providers/deepseek.ts";
+export {
+	type OpenAICompatibleModelDefinition,
+	type OpenAICompatibleProviderOptions,
+	openaiCompatibleProvider,
+} from "./providers/openai-completions.ts";

@@ -19,11 +19,17 @@ import {
 	ProviderDoc,
 	UsageDoc,
 } from "../src/index.ts";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { openNodeSqliteStorage } from "../src/storage/sqlite/node.ts";
 import { allEntries, chatSetup, openChat, waitFor } from "./chat-support.ts";
 import { context, onValue } from "./session-support.ts";
 import { aborted, deferred } from "./task-support.ts";
+
+// Port note: upstream removes these at the end of each case; the layout gate wants a teardown that runs on failure too.
+const temporaryDirectories: string[] = [];
+afterEach(async () => {
+	for (const directory of temporaryDirectories.splice(0)) await rm(directory, { recursive: true, force: true });
+});
 
 type Frame = { value: ConversationView; ops: readonly Op[] };
 
@@ -570,6 +576,7 @@ describe("conversation view window", () => {
 	it("lets a long-lived watch drop the entries that left its window", async () => {
 		// On SQLite, which keeps no entry objects, so only the watch can hold the first one.
 		const directory = await mkdtemp(join(tmpdir(), "pi-durable-view-"));
+		temporaryDirectories.push(directory);
 		const storage = await openNodeSqliteStorage(join(directory, "session.sqlite"));
 		const { harness, root } = await openChat(storage, chatSetup());
 		const watch = await root.watch(context, { min: 5, max: 10 });

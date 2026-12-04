@@ -13,10 +13,16 @@ import {
 	type TaskGraph,
 	type TaskId,
 } from "../src/index.ts";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { openNodeSqliteStorage } from "../src/storage/sqlite/node.ts";
 import { ControlledStorage, context, flush, onValue } from "./session-support.ts";
 import { aborted, completed, deferred, eventually, openTasks } from "./task-support.ts";
+
+// Port note: upstream removes these at the end of each case; the layout gate wants a teardown that runs on failure too.
+const temporaryDirectories: string[] = [];
+afterEach(async () => {
+	for (const directory of temporaryDirectories.splice(0)) await rm(directory, { recursive: true, force: true });
+});
 
 type ParentState = { phase: "spawn" } | { phase: "join"; child: TaskId } | { phase: "finish" };
 
@@ -171,6 +177,7 @@ describe("task graph view", () => {
 
 	it("builds from committed tasks, shows surviving tasks as pending after reopen, and marks aborts", async () => {
 		const directory = await mkdtemp(join(tmpdir(), "pi-durable-graph-"));
+		temporaryDirectories.push(directory);
 		const path = join(directory, "session.sqlite");
 		const gate = deferred();
 		const Work = defineTask<null, { phase: "work" }, null>({
