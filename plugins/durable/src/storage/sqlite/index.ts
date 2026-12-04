@@ -1,4 +1,4 @@
-export type { SqliteDatabase, SqliteExecutor, SqliteValue } from "@earendil-works/chord/sqlite";
+export type { SqliteDatabase, SqliteExecutor, SqliteValue } from "../../kernel/sqlite/index.ts";
 export {
 	applySqliteMigrations,
 	CURRENT_SQLITE_SCHEMA_VERSION,

@@ -1,6 +1,6 @@
-import { awaitWithContext, type Context, withAbortSignal, withoutAbortSignal } from "@earendil-works/chord/context";
-import { type Draft, overlap, ownedSlice } from "@earendil-works/chord/delta";
-import { copyJson, type JsonRepresentation, type JsonValue } from "@earendil-works/chord/json";
+import { awaitWithContext, type Context, withAbortSignal, withoutAbortSignal } from "../kernel/context/index.ts";
+import { type Draft, overlap, ownedSlice } from "../kernel/delta/index.ts";
+import { copyJson, type JsonRepresentation, type JsonValue } from "../kernel/json.ts";
 import {
 	boundOutput,
 	OutputBuffer,
@@ -8,11 +8,11 @@ import {
 	PROGRESS_BYTES_PER_SECOND,
 	Progress,
 	type ProgressClock,
-} from "@earendil-works/chord/output";
-import type { ImageContent, TextContent, ToolCall, ToolResultMessage } from "@earendil-works/pi-ai";
-import { validateToolArguments } from "@earendil-works/pi-ai/utils/validation";
-import { compile, type Validator } from "@earendil-works/pi-schema";
-import { formats } from "@earendil-works/pi-schema/formats";
+} from "../kernel/output.ts";
+import type { ImageContent, TextContent, ToolCall, ToolResultMessage } from "../model/index.ts";
+import { validateToolArguments } from "../model/utils/validation.ts";
+import { compile, type Validator } from "../schema/index.ts";
+import { formats } from "../schema/formats/index.ts";
 import { defineDocFamily } from "../documents.ts";
 import { AssistantEntry, ToolResultEntry } from "../entries.ts";
 import type { ExecutionEnv } from "../env/index.ts";

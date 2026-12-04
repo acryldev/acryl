@@ -4,17 +4,17 @@ import {
 	withAbortSignal,
 	withoutAbortSignal,
 	withTelemetry,
-} from "@earendil-works/chord/context";
-import { ownedSlice } from "@earendil-works/chord/delta";
-import { copyJson, type JsonValue } from "@earendil-works/chord/json";
-import type { Models } from "@earendil-works/pi-ai";
+} from "../kernel/context/index.ts";
+import { ownedSlice } from "../kernel/delta/index.ts";
+import { copyJson, type JsonValue } from "../kernel/json.ts";
+import type { Models } from "../model/index.ts";
 import {
 	createTypedMetrics,
 	createTypedSpanStarter,
 	NOOP_TELEMETRY_CONTEXT,
 	NOOP_TELEMETRY_METRICS,
 	type TelemetryCarrier,
-} from "@earendil-works/pi-telemetry";
+} from "../telemetry/index.ts";
 import type { ExecutionEnv } from "../env/index.ts";
 import { errorMessage, ReadOnlySession } from "../errors.ts";
 import { ALL_KEYS, conversationKey, INTENT_KEY, ownedKey, ROOTS_KEY, taskKey } from "../session/keys.ts";

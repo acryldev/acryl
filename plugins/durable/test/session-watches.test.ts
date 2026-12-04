@@ -1,16 +1,16 @@
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import type { Context } from "@earendil-works/chord/context";
+import type { Context } from "../src/kernel/context/index.ts";
 import {
 	BACKGROUND_CONTEXT,
 	createContextKey,
 	withAbortSignal,
 	withCancel,
 	withContextValue,
-} from "@earendil-works/chord/context";
-import { applyImmutable } from "@earendil-works/chord/delta";
-import type { WatchCall, WatchEnd } from "@earendil-works/chord/watch";
-import { type DocumentWatch, defineDoc, defineDocFamily, MemoryStorage } from "@earendil-works/pi-durable";
+} from "../src/kernel/context/index.ts";
+import { applyImmutable } from "../src/kernel/delta/index.ts";
+import type { WatchCall, WatchEnd } from "../src/kernel/watch.ts";
+import { type DocumentWatch, defineDoc, defineDocFamily, MemoryStorage } from "../src/index.ts";
 import { describe, expect, it } from "vitest";
 import { SessionImpl } from "../src/session/session.ts";
 import { context, createConversation, documentValues, flush, onValue, openTestSession } from "./session-support.ts";

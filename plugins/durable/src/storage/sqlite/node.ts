@@ -1,12 +1,12 @@
-import { validateSqliteSchemaPrefix } from "@earendil-works/chord/sqlite";
-import { type NodeSqliteDatabaseOptions, openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
+import { validateSqliteSchemaPrefix } from "../../kernel/sqlite/index.ts";
+import { type NodeSqliteDatabaseOptions, openNodeSqliteDatabase } from "../../kernel/sqlite/node.ts";
 import { SqliteStorage, type SqliteStorageOptions } from "./storage.ts";
 
 export {
 	NodeSqliteDatabase,
 	type NodeSqliteDatabaseOptions,
 	openNodeSqliteDatabase,
-} from "@earendil-works/chord/sqlite/node";
+} from "../../kernel/sqlite/node.ts";
 
 /** Node SQLite connection settings plus durable storage options. */
 export type NodeSqliteStorageOptions = NodeSqliteDatabaseOptions & SqliteStorageOptions;

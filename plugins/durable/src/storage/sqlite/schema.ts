@@ -1,6 +1,6 @@
-import { validateSqliteSchemaPrefix } from "@earendil-works/chord/sqlite";
+import { validateSqliteSchemaPrefix } from "../../kernel/sqlite/index.ts";
 
-export { validateSqliteSchemaPrefix } from "@earendil-works/chord/sqlite";
+export { validateSqliteSchemaPrefix } from "../../kernel/sqlite/index.ts";
 
 /**
  * Immutable identifier history for migrations and runtime queries. Never change or remove an existing value; a

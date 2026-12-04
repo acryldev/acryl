@@ -10,7 +10,7 @@ import {
 	type SimpleStreamOptions,
 	type TranscriptContext,
 	type UserMessage,
-} from "@earendil-works/pi-ai";
+} from "../src/model/index.ts";
 import {
 	AgentDoc,
 	type CompactionPolicy,
@@ -33,8 +33,8 @@ import {
 	type SubmissionId,
 	type TaskId,
 	UsageDoc,
-} from "@earendil-works/pi-durable";
-import { obj } from "@earendil-works/pi-schema";
+} from "../src/index.ts";
+import { obj } from "../src/schema/index.ts";
 import { afterEach, describe, expect, it } from "vitest";
 import { selectCut, serializeConversation } from "../src/harness/compaction.ts";
 import { orderToolResults } from "../src/harness/context.ts";

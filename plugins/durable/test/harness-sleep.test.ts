@@ -9,7 +9,7 @@ import {
 	type Storage,
 	type TaskId,
 	type Wake,
-} from "@earendil-works/pi-durable";
+} from "../src/index.ts";
 import { afterEach, describe, expect, it } from "vitest";
 import { openNodeSqliteStorage } from "../src/storage/sqlite/node.ts";
 import { context, flush } from "./session-support.ts";

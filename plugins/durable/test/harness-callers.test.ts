@@ -1,4 +1,4 @@
-import { type AssistantMessage, fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai";
+import { type AssistantMessage, fauxAssistantMessage, fauxText, fauxToolCall } from "../src/model/index.ts";
 import {
 	AgentDoc,
 	type Conversation,
@@ -6,8 +6,8 @@ import {
 	MemoryStorage,
 	type NestedToolExecutionResult,
 	type ToolRegistration,
-} from "@earendil-works/pi-durable";
-import { obj } from "@earendil-works/pi-schema";
+} from "../src/index.ts";
+import { obj } from "../src/schema/index.ts";
 import { describe, expect, it } from "vitest";
 import { type ChatSetup, chatSetup, openChat } from "./chat-support.ts";
 import { addTool } from "./harness-support.ts";

@@ -10,8 +10,8 @@ import {
 	type RegistryTable,
 	str,
 } from "@earendil-works/chord";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
-import { createModels } from "@earendil-works/pi-ai/models";
+import { BACKGROUND_CONTEXT as context } from "../src/kernel/context/index.ts";
+import { createModels } from "../src/model/models.ts";
 import { describe, expect, it } from "vitest";
 import {
 	createRegistry,

@@ -3,8 +3,8 @@
 // by failing the Harness: from that moment nothing more reaches Storage, as when the process dies; the reopened Harness
 // resumes from what was stored.
 
-import { applyImmutable } from "@earendil-works/chord/delta";
-import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai";
+import { applyImmutable } from "../src/kernel/delta/index.ts";
+import { fauxAssistantMessage, fauxText, fauxToolCall } from "../src/model/index.ts";
 import {
 	AssistantEntry,
 	type ConversationId,
@@ -15,8 +15,8 @@ import {
 	LiveDoc,
 	type LiveState,
 	ToolResultEntry,
-} from "@earendil-works/pi-durable";
-import { obj } from "@earendil-works/pi-schema";
+} from "../src/index.ts";
+import { obj } from "../src/schema/index.ts";
 import { describe, expect, it } from "vitest";
 import type { PartialMessage } from "../src/harness/partial-changes.ts";
 import type { SessionImpl } from "../src/session/session.ts";

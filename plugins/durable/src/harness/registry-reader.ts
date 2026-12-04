@@ -2,7 +2,7 @@
 // read as Durable's `RegistryReader`.
 
 import type { RegistryValue } from "@earendil-works/chord";
-import type { Context } from "@earendil-works/chord/context";
+import type { Context } from "../kernel/context/index.ts";
 import type { RegistryReader, RegistrySnapshot, ToolRegistration } from "./types.ts";
 
 /**

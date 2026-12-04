@@ -1,4 +1,4 @@
-export type { NativeWatchCall, WatchCall, WatchEnd, WatchHandle } from "@earendil-works/chord/watch";
+export type { NativeWatchCall, WatchCall, WatchEnd, WatchHandle } from "./kernel/watch.ts";
 export { defineDoc, defineDocFamily } from "./documents.ts";
 export {
 	AssistantEntry,

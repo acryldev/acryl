@@ -1,4 +1,4 @@
-import type { Api, Model } from "@earendil-works/pi-ai";
+import type { Api, Model } from "../model/index.ts";
 
 /** Limits an image the model sees must keep; the defaults below are the coding agent's. */
 export type ImageLimits = {

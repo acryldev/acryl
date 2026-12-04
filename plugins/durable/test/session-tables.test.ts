@@ -1,4 +1,4 @@
-import type { JsonValue } from "@earendil-works/chord/json";
+import type { JsonValue } from "../src/kernel/json.ts";
 import {
 	type ConversationId,
 	defineDoc,
@@ -8,7 +8,7 @@ import {
 	ReadAfterWrite,
 	type TaskId,
 	type TaskRecord,
-} from "@earendil-works/pi-durable";
+} from "../src/index.ts";
 import { describe, expect, it } from "vitest";
 import { idFromNumber } from "../src/ids.ts";
 import { context, createConversation, documentChanges, flush, openTestSession } from "./session-support.ts";

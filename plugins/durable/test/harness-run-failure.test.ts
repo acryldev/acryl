@@ -1,6 +1,6 @@
 // `pi.live.runFailure`: why the newest run ended without an answer, as state a renderer shows (#11327).
 
-import { type FauxResponseStep, fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai";
+import { type FauxResponseStep, fauxAssistantMessage, fauxText, fauxToolCall } from "../src/model/index.ts";
 import {
 	type AfterFailedRun,
 	type Conversation,
@@ -10,8 +10,8 @@ import {
 	type LiveState,
 	MemoryStorage,
 	type RunFailure,
-} from "@earendil-works/pi-durable";
-import { obj } from "@earendil-works/pi-schema";
+} from "../src/index.ts";
+import { obj } from "../src/schema/index.ts";
 import { describe, expect, it } from "vitest";
 import { chatSetup, openChat, unanswered } from "./chat-support.ts";
 import { addTool } from "./harness-support.ts";

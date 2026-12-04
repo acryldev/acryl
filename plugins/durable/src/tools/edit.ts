@@ -1,4 +1,4 @@
-import { arr, obj, type Static, str } from "@earendil-works/pi-schema";
+import { arr, obj, type Static, str } from "../schema/index.ts";
 import type { FileError } from "../env/index.ts";
 import { defineTool } from "../harness/define.ts";
 import type { ToolRegistration } from "../harness/types.ts";

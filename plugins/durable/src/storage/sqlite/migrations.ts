@@ -2,10 +2,10 @@ import {
 	applySqliteMigrations as applyMigrations,
 	type SqliteDatabase,
 	type SqliteMigration,
-} from "@earendil-works/chord/sqlite";
+} from "../../kernel/sqlite/index.ts";
 import { DEFAULT_SQLITE_SCHEMA, type SqliteSchema } from "./schema.ts";
 
-export type { SqliteMigration } from "@earendil-works/chord/sqlite";
+export type { SqliteMigration } from "../../kernel/sqlite/index.ts";
 
 /** Build immutable, ordered schema history for a set of SQLite identifiers. */
 export function createSqliteMigrations(schema: SqliteSchema): readonly SqliteMigration[] {

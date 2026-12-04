@@ -1,5 +1,5 @@
-import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { JsonValue } from "@earendil-works/chord/json";
+import { BACKGROUND_CONTEXT } from "../kernel/context/index.ts";
+import type { JsonValue } from "../kernel/json.ts";
 import type {
 	ConversationId,
 	DocumentCreate,

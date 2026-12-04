@@ -1,6 +1,6 @@
 // Group commit and the scheduler (docs/group-commit.md §6): decisions read the scheduler's memory in regions that
 // wait for the unpublished commits whose keys they read, memberships written at admission, outcomes, and close.
-import type { JsonValue } from "@earendil-works/chord/json";
+import type { JsonValue } from "../src/kernel/json.ts";
 import {
 	type ConversationId,
 	createRegistry,
@@ -10,7 +10,7 @@ import {
 	type TaskId,
 	type TaskRecord,
 	type TaskRuntime,
-} from "@earendil-works/pi-durable";
+} from "../src/index.ts";
 import { afterEach, describe, expect, it } from "vitest";
 import { SCHEDULER_INDEX_SIZES } from "../src/harness/harness.ts";
 import { ownedKey, ROOTS_KEY } from "../src/session/keys.ts";

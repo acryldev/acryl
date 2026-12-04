@@ -1,11 +1,11 @@
-import { type Context, withTelemetry } from "@earendil-works/chord/context";
-import { copyJson, type JsonRepresentation } from "@earendil-works/chord/json";
+import { type Context, withTelemetry } from "../kernel/context/index.ts";
+import { copyJson, type JsonRepresentation } from "../kernel/json.ts";
 import {
 	createTypedSpanStarter,
 	NOOP_TELEMETRY_CONTEXT,
 	type TelemetryContext,
 	type TelemetrySpan,
-} from "@earendil-works/pi-telemetry";
+} from "../telemetry/index.ts";
 import { ConversationBusy, ConversationIdle, ReadAfterWrite } from "../errors.ts";
 import type { ObservedCommit, SessionImpl } from "../session/session.ts";
 import { isSettled } from "../signals.ts";

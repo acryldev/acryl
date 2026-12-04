@@ -1,9 +1,9 @@
-import type { Context } from "@earendil-works/chord/context";
-import type { Draft, Op } from "@earendil-works/chord/delta";
-import type { JsonValue } from "@earendil-works/chord/json";
-import type { WatchCall, WatchEnd, WatchHandle } from "@earendil-works/chord/watch";
-import type { Message, Models } from "@earendil-works/pi-ai";
-import type { TelemetryCarrier } from "@earendil-works/pi-telemetry";
+import type { Context } from "./kernel/context/index.ts";
+import type { Draft, Op } from "./kernel/delta/index.ts";
+import type { JsonValue } from "./kernel/json.ts";
+import type { WatchCall, WatchEnd, WatchHandle } from "./kernel/watch.ts";
+import type { Message, Models } from "./model/index.ts";
+import type { TelemetryCarrier } from "./telemetry/index.ts";
 import type { ExecutionEnv } from "./env/index.ts";
 import type {
 	Agent,

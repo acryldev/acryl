@@ -1,5 +1,5 @@
-import type { Context } from "@earendil-works/chord/context";
-import { bool, num, obj, opt, type Static, str } from "@earendil-works/pi-schema";
+import type { Context } from "../kernel/context/index.ts";
+import { bool, num, obj, opt, type Static, str } from "../schema/index.ts";
 import { defineTool } from "../harness/define.ts";
 import type { ToolExecutionApi, ToolExecutionResult, ToolRegistration } from "../harness/types.ts";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "../truncate.ts";

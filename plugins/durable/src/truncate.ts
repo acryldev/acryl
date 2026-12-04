@@ -1,4 +1,4 @@
-import { utf8ByteLength } from "@earendil-works/chord/output";
+import { utf8ByteLength } from "./kernel/output.ts";
 /**
  * Shared truncation utilities for tool outputs.
  *

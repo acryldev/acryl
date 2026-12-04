@@ -1,7 +1,7 @@
-import type { Context } from "@earendil-works/chord/context";
-import { apply, type Op } from "@earendil-works/chord/delta";
-import type { JsonValue } from "@earendil-works/chord/json";
-import { BOUND_LIMIT, type SqliteDatabase, type SqliteExecutor, type SqliteValue } from "@earendil-works/chord/sqlite";
+import type { Context } from "../../kernel/context/index.ts";
+import { apply, type Op } from "../../kernel/delta/index.ts";
+import type { JsonValue } from "../../kernel/json.ts";
+import { BOUND_LIMIT, type SqliteDatabase, type SqliteExecutor, type SqliteValue } from "../../kernel/sqlite/index.ts";
 import { StorageRequestError } from "../../errors.ts";
 import { idFromNumber, seqFromNumber } from "../../ids.ts";
 import type {

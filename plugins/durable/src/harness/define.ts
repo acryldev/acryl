@@ -1,4 +1,4 @@
-import type { JsonValue } from "@earendil-works/chord/json";
+import type { JsonValue } from "../kernel/json.ts";
 import type { Task } from "../types.ts";
 import type {
 	AnyTask,

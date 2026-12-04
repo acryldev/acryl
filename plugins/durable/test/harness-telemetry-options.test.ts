@@ -1,4 +1,4 @@
-import { InMemoryTelemetryContext, NOOP_TELEMETRY_CONTEXT } from "@earendil-works/pi-telemetry";
+import { InMemoryTelemetryContext, NOOP_TELEMETRY_CONTEXT } from "../src/telemetry/index.ts";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { HarnessOptions } from "../src/harness/types.ts";
 

@@ -6,7 +6,7 @@ import {
 	type EntryId,
 	type StorageWrite,
 	type TaskId,
-} from "@earendil-works/pi-durable";
+} from "../src/index.ts";
 import { describe, expect, it } from "vitest";
 import {
 	context,

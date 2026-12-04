@@ -1,5 +1,5 @@
 // Signals: typed JSON values delivered to a live task from outside, kept in its memos until a wake uses them.
-import { isJsonValue, type JsonValue } from "@earendil-works/chord/json";
+import { isJsonValue, type JsonValue } from "./kernel/json.ts";
 import {
 	compile,
 	int,
@@ -12,7 +12,7 @@ import {
 	union,
 	unsafe,
 	type Validator,
-} from "@earendil-works/pi-schema";
+} from "./schema/index.ts";
 import type { SettledSubmissionRecord } from "./harness/types.ts";
 import type { SubmissionRecord, TaskRecord, TaskState, WakeReason } from "./types.ts";
 

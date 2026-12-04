@@ -1,6 +1,6 @@
 import { runInNewContext } from "node:vm";
-import type { Context } from "@earendil-works/chord/context";
-import { createModels } from "@earendil-works/pi-ai";
+import type { Context } from "../src/kernel/context/index.ts";
+import { createModels } from "../src/model/index.ts";
 import {
 	createRegistry,
 	defineExtension,
@@ -11,7 +11,7 @@ import {
 	MemoryStorage,
 	StorageRequestError,
 	type TaskId,
-} from "@earendil-works/pi-durable";
+} from "../src/index.ts";
 import { describe, expect, it } from "vitest";
 import { safeNow } from "../src/harness/harness.ts";
 import { conversationViews } from "../src/harness/view.ts";

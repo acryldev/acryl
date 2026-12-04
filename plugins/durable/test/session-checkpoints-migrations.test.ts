@@ -1,11 +1,11 @@
-import type { Op } from "@earendil-works/chord/delta";
+import type { Op } from "../src/kernel/delta/index.ts";
 import {
 	defineDoc,
 	defineDocFamily,
 	type EntryId,
 	type JsonObject,
 	type StorageWrite,
-} from "@earendil-works/pi-durable";
+} from "../src/index.ts";
 import { describe, expect, it } from "vitest";
 import {
 	context,

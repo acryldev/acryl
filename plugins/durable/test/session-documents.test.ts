@@ -1,12 +1,12 @@
-import type { Draft } from "@earendil-works/chord/delta";
-import type { JsonValue } from "@earendil-works/chord/json";
+import type { Draft } from "../src/kernel/delta/index.ts";
+import type { JsonValue } from "../src/kernel/json.ts";
 import {
 	type ConversationId,
 	defineDoc,
 	defineDocFamily,
 	type JsonObject,
 	type TaskId,
-} from "@earendil-works/pi-durable";
+} from "../src/index.ts";
 import { describe, expect, it } from "vitest";
 import { idFromNumber } from "../src/ids.ts";
 import {

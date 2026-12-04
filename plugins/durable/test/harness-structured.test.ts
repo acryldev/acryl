@@ -1,15 +1,15 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Context } from "@earendil-works/chord/context";
-import type { JsonValue } from "@earendil-works/chord/json";
+import type { Context } from "../src/kernel/context/index.ts";
+import type { JsonValue } from "../src/kernel/json.ts";
 import {
 	fauxAssistantMessage,
 	fauxText,
 	fauxToolCall,
 	type Models,
 	type ToolResultMessage,
-} from "@earendil-works/pi-ai";
+} from "../src/model/index.ts";
 import {
 	type Conversation,
 	type ConversationId,
@@ -34,8 +34,8 @@ import {
 	type ToolRegistration,
 	ToolResultEntry,
 	type Tx,
-} from "@earendil-works/pi-durable";
-import { obj } from "@earendil-works/pi-schema";
+} from "../src/index.ts";
+import { obj } from "../src/schema/index.ts";
 import { afterEach, describe, expect, it } from "vitest";
 import { openNodeSqliteStorage } from "../src/storage/sqlite/node.ts";
 import { allEntries, chatSetup, openChat, waitFor } from "./chat-support.ts";

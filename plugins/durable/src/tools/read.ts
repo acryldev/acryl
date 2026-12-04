@@ -1,6 +1,6 @@
-import type { Context } from "@earendil-works/chord/context";
-import { characterEnd } from "@earendil-works/chord/output";
-import { lit, num, obj, opt, type Static, str, union } from "@earendil-works/pi-schema";
+import type { Context } from "../kernel/context/index.ts";
+import { characterEnd } from "../kernel/output.ts";
+import { lit, num, obj, opt, type Static, str, union } from "../schema/index.ts";
 import {
 	type BinaryReader,
 	type FileInfo,

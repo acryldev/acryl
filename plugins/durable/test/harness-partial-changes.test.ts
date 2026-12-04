@@ -1,11 +1,11 @@
-import { type Op, track } from "@earendil-works/chord/delta";
-import { copyJson } from "@earendil-works/chord/json";
+import { type Op, track } from "../src/kernel/delta/index.ts";
+import { copyJson } from "../src/kernel/json.ts";
 import {
 	type AssistantMessage,
 	type AssistantMessageEvent,
 	type ToolCall,
 	ToolCallArgumentsStream,
-} from "@earendil-works/pi-ai";
+} from "../src/model/index.ts";
 import { describe, expect, it } from "vitest";
 import type { LiveState } from "../src/harness/live.ts";
 import { PartialChanges, type PartialMessage } from "../src/harness/partial-changes.ts";
