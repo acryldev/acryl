@@ -1504,6 +1504,9 @@ importers:
         specifier: 0.1.7
         version: 0.1.7
     devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: 4.0.4
+        version: 4.0.4(@deepseek-ai/cordis-plugin-include@1.0.9)(@deepseek-ai/cordis-plugin-loader@1.0.5)
       '@types/node':
         specifier: ^22.20.0
         version: 22.20.1

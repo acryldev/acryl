@@ -5,8 +5,8 @@ acted on, so a process killed in the middle of a run (a deploy, a crash, `kill -
 does not repeat a side effect that had finished. A port of [pi-durable](https://github.com/earendil-works/pi/tree/main/packages/durable)
 1.8.0 (MIT); see [NOTICE.md](NOTICE.md) for what came from where and what changed.
 
-It is the engine of webboxesai spec 030 (durable boxes and shared sessions). This package is the engine only: no Cordis plugin
-shell, session server, platform projection or wake plumbing yet.
+It is the engine of webboxesai spec 030 (durable boxes and shared sessions). The package holds the engine, the Cordis plugin shell
+and the session server (`@acryldev/durable/plugin`, below). Platform projection and wake plumbing are not here yet.
 
 ## Use
 
@@ -34,10 +34,27 @@ partially run". Declare `replay: "safe"` for a tool that can be repeated. Tools 
 
 Any OpenAI-compatible endpoint: `openaiCompatibleProvider({ id, baseUrl, apiKey, models })`. The `faux` provider scripts a model for tests.
 
+## As a Cordis plugin, with a session server
+
+```ts
+import { durable, durableModels } from "@acryldev/durable/plugin";
+
+root.plugin(durableModels, { apiKey: process.env.DEEPSEEK_API_KEY }); // provides `durableModels`; replaceable
+root.plugin(durable, { dir: "<home>/sessions", server: { port: 7070 } }); // PENDING until `durableModels` exists
+```
+
+`ctx.durable.sessions` opens one Harness per session id (`<dir>/<id>.sqlite`), bridges the app's `ctx.tools` into the engine (a
+tool is not run again after a kill unless listed in `replaySafe`), and closes everything in one disposer. With `server`, it serves
+HTTP and server-sent events: `POST /sessions/:id/submit` (`requestId` makes it idempotent; `whenBusy` queue, steer or reject; a
+`sender`), `GET /sessions/:id/watch` (committed entries from `?after=` or `Last-Event-ID`, and presence), `GET /sessions/:id/inbox`,
+`POST /sessions/:id/abort` (the actor is committed first), `GET /sessions/:id/entries`, `GET /sessions/:id`. One process writes a
+session file: a second writer is refused (`WriterLocked`), readers are allowed. Design: [docs/plugin-design.md](docs/plugin-design.md).
+
 ## Limits to know
 
-- One process owns a session file: there is no cross-process lock, and a `readOnly` Harness does not see later commits. The
-  session server (spec 030 piece 7) owns this.
+- One process owns a session file. The plugin takes a writer lock (an exclusive SQLite transaction on `<session>.sqlite.lock`,
+  released by the operating system when the process ends) and refuses a second writer. A `readOnly` Harness does not see later
+  commits: watch through the writer's session server.
 - SQLite is WAL with `synchronous = NORMAL`: a process crash loses nothing; a power loss may lose the newest commit.
 - Needs Node `^22.19.0 || >=24` (`node:sqlite`).
 
