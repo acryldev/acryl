@@ -278,6 +278,53 @@ test('loadManifest throws every diagnostic at once, including a bad override', (
   assert.throws(() => loadManifest(file('kind: [unclosed')), /parse-error|not a valid app manifest/)
 })
 
+test("a Blend declares what it offers to other boxes (spec.offers.operations), and ACRYL's schema accepts it", () => {
+  const document = {
+    apiVersion: 'blends.acryl.dev/v1alpha1',
+    kind: 'Blueprint',
+    metadata: { id: 'acrylblends.shop', name: 'shop', version: '1.0.0' },
+    spec: {
+      runtime: 'cordis',
+      offers: {
+        operations: [
+          { name: 'orders.create', access: 'write', description: 'Make an order.' },
+          { name: 'orders.list', access: 'read', path: '/api/orders', output: { type: 'array' } },
+        ],
+      },
+    },
+  }
+  assert.deepEqual(validate(document), [])
+  assert.equal(accepts(document), true, JSON.stringify(accepts.errors))
+})
+
+test('offers.operations is checked the way every other section is: a bad name, access, path or duplicate is a schema-error', () => {
+  const problems = validate({
+    apiVersion: 'blends.acryl.dev/v1alpha1',
+    kind: 'Blueprint',
+    metadata: { id: 'acrylblends.shop', name: 'shop', version: '1.0.0' },
+    spec: {
+      runtime: 'cordis',
+      offers: {
+        operations: [
+          { name: 'Orders.Create', access: 'write' },
+          { name: 'orders.list', access: 'delete' },
+          { name: 'orders.list', access: 'read' },
+          { name: 'orders.export', access: 'read', path: '../secrets' },
+          { name: 'orders.delete', extra: true },
+        ],
+      },
+    },
+  }).map((d) => `${d.code} ${d.path}`)
+  assert.deepEqual(problems.sort(), [
+    'duplicate-row-id spec.offers.operations[2].name',
+    'schema-error spec.offers.operations[0].name',
+    'schema-error spec.offers.operations[1].access',
+    'schema-error spec.offers.operations[3].path',
+    'schema-error spec.offers.operations[4].access',
+    'schema-error spec.offers.operations[4].extra',
+  ])
+})
+
 test('compose mounts enabled rows in order with their config, and runtime overrides win', async () => {
   const seen: Array<[string, unknown]> = []
   const greeter = {

@@ -80,11 +80,55 @@
           "additionalProperties": {
             "$ref": "#/$defs/parameter-declaration"
           }
+        },
+        "offers": {
+          "$ref": "#/$defs/offers"
         }
       }
     }
   },
   "$defs": {
+    "offers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "operations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/offered-operation"
+          }
+        }
+      }
+    },
+    "offered-operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "access"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$",
+          "maxLength": 64
+        },
+        "access": {
+          "enum": ["read", "write"]
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^/[A-Za-z0-9._~/-]*$"
+        },
+        "input": {
+          "type": "object"
+        },
+        "output": {
+          "type": "object"
+        }
+      }
+    },
     "definition-id": {
       "type": "string",
       "pattern": "^[a-z0-9]+(\\.[a-z0-9-]+)+$"

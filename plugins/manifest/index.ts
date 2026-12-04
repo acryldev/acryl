@@ -92,7 +92,23 @@ export interface Manifest {
     readonly parameters?: Readonly<Record<string, ParameterDeclaration>>
     readonly rows?: readonly BlendRow[]
     readonly overrides?: readonly OverrideEntry[]
+    readonly offers?: { readonly operations?: readonly OfferedOperation[] }
   }
+}
+
+/**
+ * One operation a Blend's app offers to other boxes, over webboxes.ai's box broker (spec 028 FR-030): a name agents and other
+ * boxes call it by, whether it reads or writes, and where the app answers (an absolute path, `/operations/<name>` by default).
+ * `input`/`output` are JSON Schema the broker checks a call against before and after forwarding it. Declaring an operation here
+ * is what makes it reachable at all; nothing undeclared can be called.
+ */
+export interface OfferedOperation {
+  readonly name: string
+  readonly access: 'read' | 'write'
+  readonly description?: string
+  readonly path?: string
+  readonly input?: unknown
+  readonly output?: unknown
 }
 
 export type DiagnosticCode =
@@ -149,12 +165,24 @@ const METADATA_FIELDS = new Set([
   'visibility',
   'from',
 ])
-const SPEC_FIELDS = new Set(['runtime', 'extends', 'lineage', 'parameters', 'rows', 'overrides'])
+const SPEC_FIELDS = new Set([
+  'runtime',
+  'extends',
+  'lineage',
+  'parameters',
+  'rows',
+  'overrides',
+  'offers',
+])
 const ROW_FIELDS = new Set(['id', 'name', 'config', 'disabled'])
 const OVERRIDE_FIELDS = new Set(['id', 'name', 'config', 'disabled'])
 const LINEAGE_FIELDS = new Set(['blueprint', 'blueprintVersion'])
 const PARAMETER_FIELDS = new Set(['type', 'default'])
 const TYPES = new Set<ParameterType>(['string', 'number', 'boolean'])
+const OFFERS_FIELDS = new Set(['operations'])
+const OPERATION_FIELDS = new Set(['name', 'access', 'description', 'path', 'input', 'output'])
+const OPERATION_NAME = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/
+const OPERATION_PATH = /^\/[A-Za-z0-9._~/-]*$/
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -386,6 +414,62 @@ export function validate(document: unknown, known?: Iterable<string>): Diagnosti
         'spec.overrides',
         'overrides need a parent: declare spec.extends, or make this a Blend with a lineage',
       )
+  }
+  const offers = spec.offers
+  if (offers !== undefined) {
+    if (!isObject(offers)) add('schema-error', 'spec.offers', 'must be { operations }')
+    else {
+      for (const key of Object.keys(offers))
+        if (!OFFERS_FIELDS.has(key))
+          add('schema-error', `spec.offers.${key}`, `unknown field '${key}'`)
+      const operations = offers.operations ?? []
+      if (!Array.isArray(operations))
+        add('schema-error', 'spec.offers.operations', 'must be a list of operations')
+      else {
+        const seen = new Set<string>()
+        for (const [index, entry] of (operations as unknown[]).entries()) {
+          const path = `spec.offers.operations[${index}]`
+          if (!isObject(entry)) {
+            add('schema-error', path, 'an operation must be a map with a name and access')
+            continue
+          }
+          for (const key of Object.keys(entry))
+            if (!OPERATION_FIELDS.has(key))
+              add('schema-error', `${path}.${key}`, `unknown field '${key}'`)
+          if (typeof entry.name !== 'string' || !OPERATION_NAME.test(entry.name))
+            add(
+              'schema-error',
+              `${path}.name`,
+              'must be lowercase words joined by dots, at most 64 characters',
+            )
+          else if (entry.name.length > 64)
+            add('schema-error', `${path}.name`, 'must be at most 64 characters')
+          else if (seen.has(entry.name))
+            add(
+              'duplicate-row-id',
+              `${path}.name`,
+              `the operation '${entry.name}' is declared twice`,
+            )
+          else seen.add(entry.name)
+          if (entry.access !== 'read' && entry.access !== 'write')
+            add('schema-error', `${path}.access`, "must be 'read' or 'write'")
+          if (entry.description !== undefined && typeof entry.description !== 'string')
+            add('schema-error', `${path}.description`, 'must be a string')
+          if (entry.path !== undefined) {
+            if (
+              typeof entry.path !== 'string' ||
+              !OPERATION_PATH.test(entry.path) ||
+              entry.path.includes('..')
+            )
+              add('schema-error', `${path}.path`, 'must be an absolute path with no ..')
+          }
+          if (entry.input !== undefined && !isObject(entry.input))
+            add('schema-error', `${path}.input`, 'must be a JSON Schema object')
+          if (entry.output !== undefined && !isObject(entry.output))
+            add('schema-error', `${path}.output`, 'must be a JSON Schema object')
+        }
+      }
+    }
   }
   for (const name of declared.keys())
     if (!used.has(name))
