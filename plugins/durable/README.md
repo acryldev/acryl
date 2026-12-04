@@ -1,0 +1,48 @@
+# @acryldev/durable
+
+Durable agent sessions. A conversation, its tool calls, tasks and documents are committed to SQLite before they are shown or
+acted on, so a process killed in the middle of a run (a deploy, a crash, `kill -9`) reopens, resumes at the last stored step, and
+does not repeat a side effect that had finished. A port of [pi-durable](https://github.com/earendil-works/pi/tree/main/packages/durable)
+1.8.0 (MIT); see [NOTICE.md](NOTICE.md) for what came from where and what changed.
+
+It is the engine of webboxesai spec 030 (durable boxes and shared sessions). This package is the engine only: no Cordis plugin
+shell, session server, platform projection or wake plumbing yet.
+
+## Use
+
+```ts
+import { createRegistry, defineExtension, defineTool, Harness } from "@acryldev/durable";
+import { BACKGROUND_CONTEXT } from "@acryldev/durable/context";
+import { createModels, deepseekProvider } from "@acryldev/durable/models";
+import { obj, str } from "@acryldev/durable/schema";
+import { openNodeSqliteStorage } from "@acryldev/durable/storage/sqlite/node";
+
+const models = createModels();
+models.setProvider(deepseekProvider()); // DEEPSEEK_API_KEY; api.deepseek.com/v1, model deepseek-v4-flash
+const registry = createRegistry();
+registry.install(defineExtension({ name: "notes", tools: [defineTool({ name: "write_note", description: "...", parameters: obj({ text: str() }), execute: async (a) => ({ output: [{ type: "text", text: "ok" }] }) })] }));
+
+const harness = await Harness.open(await openNodeSqliteStorage("session.sqlite"), { models, registry }, BACKGROUND_CONTEXT);
+const root = await harness.root(BACKGROUND_CONTEXT, { agent: { model: { provider: "deepseek", modelId: "deepseek-v4-flash" } } });
+harness.resume(); // after a restart: continue what was running
+const submission = await root.submit({ type: "input", requestId: "job-1", content: "..." }, BACKGROUND_CONTEXT); // same requestId = same input
+await submission.wait(BACKGROUND_CONTEXT);
+```
+
+A tool that changes something is, by default, not run again after a kill; the model is told it "was interrupted and may have
+partially run". Declare `replay: "safe"` for a tool that can be repeated. Tools must honor `exec.signal`.
+
+Any OpenAI-compatible endpoint: `openaiCompatibleProvider({ id, baseUrl, apiKey, models })`. The `faux` provider scripts a model for tests.
+
+## Limits to know
+
+- One process owns a session file: there is no cross-process lock, and a `readOnly` Harness does not see later commits. The
+  session server (spec 030 piece 7) owns this.
+- SQLite is WAL with `synchronous = NORMAL`: a process crash loses nothing; a power loss may lose the newest commit.
+- Needs Node `^22.19.0 || >=24` (`node:sqlite`).
+
+## Test
+
+`pnpm run test` runs the ported suites twice (the second with `PI_DURABLE_DOCUMENT_RETENTION_MS=0`, as upstream) and
+`scripts/kill-resume-proof.mjs`: a scripted model and no network, a real `kill -9` in the middle of a tool call, a second process
+that resumes. `pnpm run check` also builds and typechecks.

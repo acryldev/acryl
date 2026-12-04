@@ -72,6 +72,7 @@ A Blend repository outside this one depends on published npm packages, never on 
 | `@acryldev/state`, `@acryldev/inspect` | observable state cells; what every running plugin requires and provides | render UI |
 | `@acryldev/control` | the host-neutral control plane: plugin lifecycle, agent control, providers | render any surface |
 | `@acryldev/harness-runtime` | composing the harness and the plugins a surface runs (the composition root) | own a surface's UI |
+| `@acryldev/durable` | durable agent sessions on SQLite (conversation, tool calls, tasks; resume after a kill) and the model layer for OpenAI-compatible endpoints; a port of pi-durable | depend on any other workspace package, or hold a Cordis plugin shell (that comes next) |
 | `@acryldev/loopback-http`, `@acryldev/diagnostics` | the same-origin loopback check for private routes; logs, secret masking, support archives | own a route of their own |
 | `@acryldev/ui`, `@acryldev/ui-tui` | the design system, for the browser and for the terminal, with the same names | hold business logic |
 | `@acryldev/workspace` | the IDE workspace: worktrees, tiles, terminals, agents | own the agent loop |
