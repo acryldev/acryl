@@ -1,3 +1,41 @@
+## 2026-12-04 - @acryldev/durable, the Cordis plugin shell and its session server (spec 030 pieces 6 and 7)
+
+- **What it is (`cd4afd34`):** the `@acryldev/durable/plugin` entry: two Cordis plugins that open durable sessions for an app
+  on SQLite and serve them to several clients. It is an entry of the same package, not a sibling package: the shell needs no
+  workspace package (Cordis is a type-only import and an optional peer), the engine's other entries never import
+  `plugin/`, and `scripts/dependency-direction.mjs` has nothing new to judge. Design: `plugins/durable/docs/plugin-design.md`.
+- **Two plugins, two row ids.** `durable` has the row id `@acryldev/durable`, its package name, provides `durable` and hard
+  requires `durableModels`; without it the fiber is PENDING and nothing is opened or listening. `durable-models` (row id
+  `durable-models`) provides `durableModels`, DeepSeek by default (`deepseek-v4-flash`, key from config or `DEEPSEEK_API_KEY`
+  read per request and never written to a session file). It is the named exception to "row id = package name": it names a
+  capability slot, not a package, because any provider may fill it and `durable` reactivates on the replacement.
+- **The tools bridge.** The app's tool registry is read optionally at each submit (`ctx.get('tools')`), and bridged tools are
+  NOT replay-safe by default. A tool is replay-safe only when its name is in the plugin's `replaySafe` config or its own
+  `list()` entry says `replay: 'safe'`; otherwise an interrupted call is not run again and the model is told it "was interrupted
+  and may have partially run". A tool registered later is offered to the next input without reopening anything.
+- **One disposer.** Every resource is one `ctx.effect()`: stop listening and end connections, then `Durable.close()` (watchers,
+  each session's watch, `harness.close()` waiting out its commits, the writer lock). After it there is no timer, socket or open
+  SQLite handle (tested), and a provider swap goes through the same path before reactivation.
+- **The session server**: `POST /sessions/:id/submit` (the `requestId` is the submission's identity in any process lifetime;
+  `whenBusy` and the sender are the caller's), `GET /sessions/:id/watch` (SSE from an entry-id cursor, `Last-Event-ID` or
+  `?after=`, with presence), `GET /sessions/:id/inbox`, `POST /sessions/:id/abort` (the actor is recorded first as
+  `app.stopped`, then the run aborts), `GET /sessions/:id/entries` and `GET /sessions/:id` for status. Plain `node:http` plus a
+  Web `(Request) => Response` handler for a host that serves it itself; nothing is mounted in the app router, because this is the
+  box's own agent port.
+- **One writer.** pi-durable has no cross-process lock; this one is an exclusive SQLite transaction held open on
+  `<session>.sqlite.lock`, so the operating system owns it and it goes away with the process (exit, crash, `kill -9`), with no
+  stale file to judge. A second opener gets `WriterLocked`, HTTP 409 `writer_locked`, with the holder's pid from a note beside
+  the lock. Readers never take it: a `readOnly` Harness opens beside the writer, and does not see later commits.
+- **Tests: 2197 pass, 4 skipped.** `test/plugin/` covers real Loader activation and PENDING, provider replacement, disposal with
+  no leaked timer or socket, repeated mount, the tool bridge, the key never in a session file, the server's idempotent submit,
+  queue order and inbox, watch from a cursor within a second, abort with actor, the writer lock in this and another process over
+  HTTP, and a `kill -9` in the middle of a tool call with a second box process that resumes through the server
+  (`test/plugin/kill-resume.test.ts`).
+- **Open for pieces 8 to 11.** `resumeAll` opens every session file at start (a marked shortcut; a box with hundreds needs
+  opening only those with live work); presence and watch fan-out live in the one writer process, so a second process can only
+  poll `entries`; the `wake` value (`onWake`, `wake_at`, `busy`) is reported by status and nothing arms a timer on it yet; the
+  platform projection is not built and can attach later through `harness.observeConversation` on `ctx.durable.sessions`.
+
 ## 2026-12-04 - @acryldev/durable port (engine)
 
 - **What it is (`ca3fea35` to `3086d43a`, five commits):** `plugins/durable`, a port of parts of pi (MIT, commit
