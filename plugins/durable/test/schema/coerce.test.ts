@@ -4,7 +4,7 @@
 
 import Type from "typebox";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { formats } from "../src/formats/index.ts";
+import { formats } from "../../src/schema/formats/index.ts";
 import {
 	arr,
 	compile,
@@ -18,7 +18,7 @@ import {
 	tuple,
 	type ValidationError,
 	type Validator,
-} from "../src/index.ts";
+} from "../../src/schema/index.ts";
 
 function coerce(schema: object, value: unknown): unknown {
 	return compile(schema, { formats, coerce: true }).coerce(value);

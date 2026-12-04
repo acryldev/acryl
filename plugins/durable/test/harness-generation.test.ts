@@ -3,7 +3,6 @@ import {
 	fauxAssistantMessage,
 	type Message,
 	type Models,
-	PI_ATTRIBUTION,
 	type SimpleStreamOptions,
 	type SystemMessage,
 } from "../src/model/index.ts";
@@ -450,7 +449,7 @@ describe("generation", () => {
 			await (await root.submit({ type: "input", content: "hi" }, context)).wait(context);
 			await harness.close(context);
 		}
-		expect(seen).toEqual([{ attribution: PI_ATTRIBUTION }, { attribution: acme, userAgent: "short" }]);
+		expect(seen).toEqual([{ attribution: null }, { attribution: acme, userAgent: "short" }]);
 	});
 
 	// Regression coverage for #10424.

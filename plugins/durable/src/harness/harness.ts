@@ -3,12 +3,7 @@ import { withAbortSignal, withoutAbortSignal } from "../kernel/context/index.ts"
 import type { JsonValue } from "../kernel/json.ts";
 import type { Models } from "../model/index.ts";
 import { cleanupSessionResources } from "../model/session-resources.ts";
-import {
-	type ClientIdentity,
-	mergeClientIdentity,
-	PI_ATTRIBUTION,
-	withClientIdentity,
-} from "../model/utils/identity.ts";
+import { type ClientIdentity, mergeClientIdentity, withClientIdentity } from "../model/utils/identity.ts";
 import {
 	createTypedMetrics,
 	NOOP_TELEMETRY_CONTEXT,
@@ -190,8 +185,8 @@ class ConversationImpl<Tool extends ToolRegistration> implements Conversation {
 	}
 }
 
-/** Request identity of a Harness's model requests: pi-ai's defaults with provider attribution to pi. */
-export const DEFAULT_HARNESS_IDENTITY: ClientIdentity = { attribution: PI_ATTRIBUTION };
+/** Request identity of a Harness's model requests: the defaults, with no provider attribution (upstream attributes to pi). */
+export const DEFAULT_HARNESS_IDENTITY: ClientIdentity = { attribution: null };
 
 /**
  * `HarnessOptions.models` as a function with `HarnessOptions.identity` applied. A plain `Models` is wrapped once; a

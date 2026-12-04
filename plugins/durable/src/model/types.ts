@@ -1,140 +1,62 @@
-import type { TelemetrySpan } from "@earendil-works/pi-telemetry";
-import type { AnthropicOptions } from "./api/anthropic-messages.ts";
-import type { AzureOpenAIResponsesOptions } from "./api/azure-openai-responses.ts";
-import type { BedrockOptions } from "./api/bedrock-converse-stream.ts";
-import type { GoogleOptions } from "./api/google-generative-ai.ts";
-import type { GoogleVertexOptions } from "./api/google-vertex.ts";
-import type { MistralOptions } from "./api/mistral-conversations.ts";
-import type { OpenAICodexResponsesOptions } from "./api/openai-codex-responses.ts";
-import type { OpenAICompletionsOptions } from "./api/openai-completions.ts";
-import type { OpenAIResponsesOptions } from "./api/openai-responses.ts";
-import type { PiMessagesOptions } from "./api/pi-messages.ts";
-import type {
-	AnthropicMessagesCompat,
-	BedrockCompat,
-	GoogleCompat,
-	MistralConversationsCompat,
-	OpenAICompletionsCompat,
-	OpenAIResponsesCompat,
-	SystemOneCompat,
-} from "./providers/compat-schema.ts";
-import type {
-	CacheRetention,
-	ModelCost,
-	ModelInputLimits,
-	ModelInputModality,
-	ModelPromptCache,
-	ModelThinkingLevel,
-	ThinkingLevel,
-	ThinkingLevelMap,
-} from "./providers/model-schema.ts";
+import type { TelemetrySpan } from "../telemetry/index.ts";
 import type { AssistantMessageDiagnostic } from "./utils/diagnostics.ts";
 import type { AssistantMessageEventStream } from "./utils/event-stream.ts";
 import type { ClientIdentity } from "./utils/identity.ts";
 
-export type {
-	AnthropicAllowedFallbackModel,
-	AnthropicMessagesCompat,
-	BedrockCompat,
-	ChatTemplateKwargValue,
-	GoogleCompat,
-	MistralConversationsCompat,
-	OpenAICompletionsCompat,
-	OpenAIResponsesCompat,
-	OpenRouterRouting,
-	SessionAffinityFormat,
-	SystemOneCompat,
-	ThinkingTokenBudgetField,
-	VercelGatewayRouting,
-} from "./providers/compat-schema.ts";
-export type {
-	CacheRetention,
-	ModelCost,
-	ModelCostRates,
-	ModelCostTier,
-	ModelImageInputLimits,
-	ModelImageResizeOptions,
-	ModelInputLimits,
-	ModelInputModality,
-	ModelPromptCache,
-	ModelThinkingLevel,
-	ThinkingLevel,
-	ThinkingLevelMap,
-} from "./providers/model-schema.ts";
 export type { AssistantMessageEventStream } from "./utils/event-stream.ts";
 
-export type KnownApi =
-	| "openai-completions"
-	| "mistral-conversations"
-	| "openai-responses"
-	| "azure-openai-responses"
-	| "openai-codex-responses"
-	| "anthropic-messages"
-	| "bedrock-converse-stream"
-	| "google-generative-ai"
-	| "google-vertex"
-	| "pi-messages";
+// Port note: the model schema types (pi-ai providers/model-schema.ts) are plain TypeScript here, not derived from
+// pi-schema schemas; the catalog and the image and classifier types of pi-ai are not part of this package.
 
-export type Api = KnownApi | (string & {});
+export type ThinkingLevel = "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+export type ModelThinkingLevel = "off" | ThinkingLevel;
+/** Provider value sent for each thinking level. A string is sent to the provider; null hides the level. */
+export type ThinkingLevelMap = Partial<Record<ModelThinkingLevel, string | null>>;
+export type ModelInputModality = "text" | "image";
+export type CacheRetention = "none" | "short" | "long";
+/** Best-effort prompt cache lifetime in seconds for the short and long retention tiers. */
+export interface ModelPromptCache {
+	short?: number;
+	long?: number;
+}
+export interface ModelCostRates {
+	/** Input cost in USD per million tokens. */
+	input: number;
+	/** Output cost in USD per million tokens. */
+	output: number;
+	/** Cache-read cost in USD per million tokens. */
+	cacheRead: number;
+	/** Cache-write cost in USD per million tokens. */
+	cacheWrite: number;
+}
+export interface ModelCostTier extends ModelCostRates {
+	/** Use this tier when total request input exceeds this token count. */
+	inputTokensAbove: number;
+}
+export interface ModelCost extends ModelCostRates {
+	imageOutput?: number;
+	tiers?: ModelCostTier[];
+}
+export interface ModelImageResizeOptions {
+	maxWidth?: number;
+	maxHeight?: number;
+	maxBytes?: number;
+	jpegQuality?: number;
+}
+export interface ModelImageInputLimits {
+	resize?: ModelImageResizeOptions;
+	maxPerMessage?: number;
+	maxPerRequest?: number;
+}
+export interface ModelInputLimits {
+	maxRequestBytes?: number;
+	images?: ModelImageInputLimits;
+}
 
-export type KnownImageApi = "openrouter-chat-images" | "openrouter-images" | "pi-image";
+/** The API a model speaks. This package ships `openai-completions` (OpenAI-compatible chat) and the test `faux` API. */
+export type Api = "openai-completions" | (string & {});
 
-export type ImageApi = KnownImageApi | (string & {});
-
-export type KnownClassifierApi =
-	| "typesafe-system-one"
-	| "cloudflare-workers-ai-system-one"
-	| "llama-cpp-classify"
-	| "openai-decisions"
-	| "pi-decision";
-
-export type ClassifierApi = KnownClassifierApi | (string & {});
-
-export type KnownProvider =
-	| "amazon-bedrock"
-	| "ant-ling"
-	| "anthropic"
-	| "google"
-	| "google-vertex"
-	| "openai"
-	| "azure"
-	| "openai-codex"
-	| "radius"
-	| "typesafe"
-	| "nvidia"
-	| "deepseek"
-	| "github-copilot"
-	| "xai"
-	| "groq"
-	| "cerebras"
-	| "openrouter"
-	| "vercel-ai-gateway"
-	| "zai"
-	| "zai-coding-cn"
-	| "mistral"
-	| "minimax"
-	| "minimax-cn"
-	| "moonshotai"
-	| "moonshotai-cn"
-	| "huggingface"
-	| "fireworks"
-	| "together"
-	| "baseten"
-	| "opencode"
-	| "opencode-go"
-	| "kimi-coding"
-	| "meta"
-	| "cloudflare-workers-ai"
-	| "cloudflare-ai-gateway"
-	| "qwen-token-plan"
-	| "qwen-token-plan-cn"
-	| "qwen-token-plan-individual"
-	| "qwen-token-plan-individual-cn"
-	| "xiaomi"
-	| "xiaomi-token-plan-cn"
-	| "xiaomi-token-plan-ams"
-	| "xiaomi-token-plan-sgp";
-export type ProviderId = KnownProvider | string;
+export type ProviderId = string;
 
 export type ToolChoice = "auto" | "none";
 export type SamplingParams = Record<string, unknown>;
@@ -297,41 +219,10 @@ export interface DeferredFetchOptions extends ProviderRequestOptions<Model<Api>>
 export type DeferredCancelOptions = ProviderRequestOptions<Model<Api>>;
 
 /**
- * Maps known APIs to their full provider-specific stream option types.
- * Type-only imports from API implementation modules are erased at emit, so
- * this is tree-shake safe.
- */
-export interface ApiOptionsMap {
-	"anthropic-messages": AnthropicOptions;
-	"openai-completions": OpenAICompletionsOptions;
-	"openai-responses": OpenAIResponsesOptions;
-	"openai-codex-responses": OpenAICodexResponsesOptions;
-	"azure-openai-responses": AzureOpenAIResponsesOptions;
-	"google-generative-ai": GoogleOptions;
-	"google-vertex": GoogleVertexOptions;
-	"mistral-conversations": MistralOptions;
-	"bedrock-converse-stream": BedrockOptions;
-	"pi-messages": PiMessagesOptions;
-}
-
-/**
- * Full stream options for an API. Known APIs resolve to their concrete option
- * type; custom API strings fall back to the generic shape.
- */
-export type ApiStreamOptions<TApi extends Api> = TApi extends keyof ApiOptionsMap
-	? ApiOptionsMap[TApi]
-	: StreamOptions & Record<string, unknown>;
-
-/**
- * The uniform stream contract of an API implementation module: every module
- * under `src/api/` exports `stream` and `streamSimple`; capable modules may also
- * export deferred-response methods. Lazy wrappers (`lazyApi()`) and provider
- * factories pass these around as values. This is the untyped dispatch shape;
- * per-API option typing lives on the implementation modules themselves and on
- * `Provider.stream()` via `ApiStreamOptions`.
+ * The stream contract of an API implementation: `streamSimple`, plus the deferred-response methods when the API has them.
+ * (Port note: pi-ai also requires a `stream` with per-API options; durable only calls `streamSimple`.)
  */
 export interface ProviderStreams {
-	stream(model: Model<Api>, context: TranscriptContext, options?: StreamOptions): AssistantMessageEventStream;
 	streamSimple(
 		model: Model<Api>,
 		context: TranscriptContext,
@@ -344,56 +235,6 @@ export interface ProviderStreams {
 	): AssistantMessageEventStream;
 	cancelDeferred?(model: Model<Api>, handle: DeferredHandle, options?: DeferredCancelOptions): Promise<void>;
 }
-
-/**
- * The uniform contract of an image-generation API implementation module:
- * every image API module under `src/api/` exports exactly `generateImages`,
- * so the module itself satisfies this interface. Lazy wrappers and
- * `createProvider({ images })` pass these around as values.
- */
-export interface ProviderImages {
-	generateImages(
-		model: ImageModel<ImageApi>,
-		context: ImagesContext,
-		options?: ImagesOptions,
-	): Promise<AssistantImages>;
-}
-
-/** The uniform contract implemented by classifier API modules. */
-export interface ProviderClassifier {
-	classify(
-		model: ClassifierModel<ClassifierApi>,
-		context: ClassifierContext,
-		options?: ClassifierOptions,
-	): Promise<ClassifierResult>;
-}
-
-export interface ClassifierOptions extends ProviderRequestOptions<ClassifierModel<ClassifierApi>> {
-	/**
-	 * Divides the answer logits by this value before they are normalized into probabilities.
-	 * Values above 1 soften the distribution; values below 1 sharpen it. Must be positive.
-	 * APIs that cannot apply it ignore it.
-	 */
-	temperature?: number;
-	/** Optional session identifier. */
-	sessionId?: string;
-}
-
-export interface ImagesOptions extends ProviderRequestOptions<ImageModel<ImageApi>> {
-	/** Desired aspect ratio, e.g. `"1:1"`, `"16:9"`, `"4:3"`, `"9:16"`. Sent to the provider unchanged; supported values depend on the model. */
-	aspectRatio?: string;
-	/** Desired resolution, e.g. `"1K"`, `"2K"`, `"4K"`. Sent to the provider unchanged; supported values depend on the model. */
-	size?: string;
-	/** Optional session identifier. */
-	sessionId?: string;
-	/**
-	 * Optional metadata to include in API requests.
-	 * Providers extract the fields they understand and ignore the rest.
-	 */
-	metadata?: Record<string, unknown>;
-}
-
-export type ProviderImagesOptions = ImagesOptions & Record<string, unknown>;
 
 // Unified options with reasoning passed to streamSimple() and completeSimple()
 export interface SimpleStreamOptions extends StreamOptions {
@@ -422,18 +263,6 @@ export type StreamFunction<TApi extends Api = Api, TOptions extends StreamOption
 	context: TranscriptContext,
 	options?: TOptions,
 ) => AssistantMessageEventStream;
-
-export type ImagesFunction<TOptions extends ImagesOptions = ImagesOptions> = (
-	model: ImageModel<ImageApi>,
-	context: ImagesContext,
-	options?: TOptions,
-) => Promise<AssistantImages>;
-
-export type ClassifierFunction<TOptions extends ClassifierOptions = ClassifierOptions> = (
-	model: ClassifierModel<ClassifierApi>,
-	context: ClassifierContext,
-	options?: TOptions,
-) => Promise<ClassifierResult>;
 
 export interface TextSignatureV1 {
 	v: 1;
@@ -686,95 +515,6 @@ export type ToolResultMessage<TDetails = JsonValue> = IsJsonCompatible<TDetails>
 
 export type Message = SystemMessage | UserMessage | AssistantMessage | ToolResultMessage;
 
-export type ImagesInputContent = TextContent | ImageContent;
-export type ImagesOutputContent = TextContent | ImageContent;
-
-export interface ImagesContext {
-	input: ImagesInputContent[];
-}
-
-export type ImagesStopReason = "stop" | "error" | "aborted";
-
-export interface AssistantImages {
-	api: ImageApi;
-	provider: ProviderId;
-	model: string;
-	output: ImagesOutputContent[];
-	responseId?: string;
-	usage?: Usage;
-	stopReason: ImagesStopReason;
-	errorMessage?: string;
-	timestamp: number; // Unix timestamp in milliseconds
-}
-
-export interface ClassifierChoiceQuestion {
-	type: "choice";
-	instructions: string;
-	criteria: Record<string, string>;
-}
-
-export interface ClassifierScoreQuestion {
-	type: "score";
-	instructions: string;
-	criteria: string[];
-}
-
-export interface ClassifierBoolQuestion {
-	type: "bool";
-	instructions: string;
-	criteria: { true: string; false: string };
-}
-
-export type ClassifierQuestion = ClassifierChoiceQuestion | ClassifierScoreQuestion | ClassifierBoolQuestion;
-
-export interface ClassifierContext {
-	state: JsonObject;
-	/**
-	 * Images judged together with `state`. Only models whose `input` includes `"image"` accept them;
-	 * other models return an error result.
-	 */
-	images?: ImageContent[];
-	questions: Record<string, ClassifierQuestion>;
-}
-
-export interface ClassifierChoiceAnswer {
-	type: "choice";
-	choice: string;
-	probabilities: Record<string, number>;
-	confidence: number;
-}
-
-export interface ClassifierScoreAnswer {
-	type: "score";
-	score: number;
-	confidence: number;
-}
-
-export interface ClassifierBoolAnswer {
-	type: "bool";
-	probability: number;
-}
-
-export type ClassifierAnswer = ClassifierChoiceAnswer | ClassifierScoreAnswer | ClassifierBoolAnswer;
-export type ClassifierStopReason = "stop" | "error" | "aborted";
-
-export interface ClassifierResult {
-	api: ClassifierApi;
-	provider: ProviderId;
-	model: string;
-	answers: Record<string, ClassifierAnswer>;
-	/**
-	 * Token usage and its cost, when the service reports token counts. The cost is the model's catalog price,
-	 * or the billed amount (`cost.totalFromProvider`) when the service reports one, such as OpenRouter.
-	 */
-	usage?: Usage;
-	/** Provider-specific response identifier when the service reports one, such as OpenRouter's generation ID. */
-	responseId?: string;
-	stopReason: ClassifierStopReason;
-	errorMessage?: string;
-	timestamp: number; // Unix timestamp in milliseconds
-}
-
 /** OpenAI grammar variants for constrained sampling. */
 export type GrammarFormat = "openai_lark" | "openai_regex";
 
@@ -907,46 +647,4 @@ export interface Model<TApi extends Api> extends BaseModel<TApi> {
 	samplingParams?: SamplingParams;
 	/** Sampling parameter overrides selected by the effective pi thinking level. */
 	samplingParamsByThinkingLevel?: SamplingParamsByThinkingLevel;
-	/** Compatibility overrides for OpenAI-compatible APIs. If not set, auto-detected from baseUrl. */
-	compat?: TApi extends "openai-completions"
-		? OpenAICompletionsCompat
-		: TApi extends "openai-responses" | "azure-openai-responses" | "openai-codex-responses"
-			? OpenAIResponsesCompat
-			: TApi extends "anthropic-messages"
-				? AnthropicMessagesCompat
-				: TApi extends "bedrock-converse-stream"
-					? BedrockCompat
-					: TApi extends "mistral-conversations"
-						? MistralConversationsCompat
-						: TApi extends "google-generative-ai" | "google-vertex"
-							? GoogleCompat
-							: never;
 }
-
-/** Image-generation model: usable with `generateImages()` only. */
-export interface ImageModel<TApi extends ImageApi> extends BaseModel<TApi> {
-	type: "image";
-	/** Output modalities. Always includes `"image"`; `"text"` means the model can also return text blocks. */
-	output: ("text" | "image")[];
-}
-
-/** Structured classifier model: usable with `classify()` only. */
-export interface ClassifierModel<TApi extends ClassifierApi> extends BaseModel<TApi> {
-	type: "classifier";
-	contextWindow: number;
-	/** Compatibility overrides for System One APIs. If not set, auto-detected from provider, baseUrl, and id. */
-	compat?: TApi extends "typesafe-system-one" | "cloudflare-workers-ai-system-one" ? SystemOneCompat : never;
-}
-
-/** Model shape for each model type. */
-export interface ModelTypeMap {
-	chat: Model<Api>;
-	image: ImageModel<ImageApi>;
-	classifier: ClassifierModel<ClassifierApi>;
-}
-
-/** What a catalog entry is for. Decides which `Models` operation accepts it. */
-export type ModelType = keyof ModelTypeMap;
-
-/** Anything a provider can list. Narrow with `isModelType()`. */
-export type AnyModel = ModelTypeMap[ModelType];

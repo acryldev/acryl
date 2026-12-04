@@ -8,11 +8,11 @@ import {
 	createContextKey,
 	withAbortSignal,
 	withContextValue,
-} from "../src/context/index.ts";
-import { applyImmutable, type Op, track } from "../src/delta/index.ts";
-import { MAX_PENDING_OPS } from "../src/delta/pending.ts";
-import type { JsonValue } from "../src/json.ts";
-import { NativeWatch, type NativeWatchCall, Watch, type WatchCall, type WatchEnd } from "../src/watch.ts";
+} from "../../src/kernel/context/index.ts";
+import { applyImmutable, type Op, track } from "../../src/kernel/delta/index.ts";
+import { MAX_PENDING_OPS } from "../../src/kernel/delta/pending.ts";
+import type { JsonValue } from "../../src/kernel/json.ts";
+import { NativeWatch, type NativeWatchCall, Watch, type WatchCall, type WatchEnd } from "../../src/kernel/watch.ts";
 
 const context = BACKGROUND_CONTEXT;
 

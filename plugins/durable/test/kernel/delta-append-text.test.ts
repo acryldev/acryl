@@ -1,7 +1,7 @@
 import { GCProfiler, getHeapStatistics, setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { appendText, applyImmutable, type Draft, type Op, type StringKeys, track } from "../src/delta/index.ts";
+import { appendText, applyImmutable, type Draft, type Op, type StringKeys, track } from "../../src/kernel/delta/index.ts";
 
 // #9265: streaming writers appended to growing strings by assignment, and the tracker's prefix check copied the whole
 // string on every change.

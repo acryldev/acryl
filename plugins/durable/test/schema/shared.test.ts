@@ -3,8 +3,8 @@
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { compile } from "../src/index.ts";
-import { sharedRegexCount } from "../src/shared.ts";
+import { compile } from "../../src/schema/index.ts";
+import { sharedRegexCount } from "../../src/schema/shared.ts";
 
 setFlagsFromString("--expose-gc");
 const gc = runInNewContext("gc") as () => void;

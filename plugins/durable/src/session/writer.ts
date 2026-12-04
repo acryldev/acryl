@@ -352,7 +352,8 @@ function hop(): Promise<void> {
 	if (typeof setImmediate === "function") return new Promise((resolve) => setImmediate(resolve));
 	const channel = new MessageChannel();
 	return new Promise((resolve) => {
-		channel.port1.onmessage = () => {
+		// @types/node declares no `onmessage` on its MessagePort; Workers and browsers, the only users of this path, have it.
+		(channel.port1 as unknown as { onmessage: () => void }).onmessage = () => {
 			channel.port1.close();
 			resolve();
 		};

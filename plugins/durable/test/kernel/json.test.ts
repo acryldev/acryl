@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { copyJson, isJsonValue } from "../src/json.ts";
+import { copyJson, isJsonValue } from "../../src/kernel/json.ts";
 
 describe("isJsonValue", () => {
 	test("checks strict JSON without normalizing it", () => {

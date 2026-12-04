@@ -11,7 +11,7 @@ import {
 	withContextValue,
 	withoutAbortSignal,
 	withTelemetry,
-} from "../src/context/index.ts";
+} from "../../src/kernel/context/index.ts";
 
 describe("Context", () => {
 	it("provides distinct empty root contexts", () => {

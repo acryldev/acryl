@@ -13,9 +13,9 @@ import {
 	type PendingTake,
 	type Prepared,
 	track,
-} from "../src/delta/index.ts";
-import { MAX_PENDING_OPS } from "../src/delta/pending.ts";
-import type { JsonValue } from "../src/json.ts";
+} from "../../src/kernel/delta/index.ts";
+import { MAX_PENDING_OPS } from "../../src/kernel/delta/pending.ts";
+import type { JsonValue } from "../../src/kernel/json.ts";
 
 type JsonObject = { [key: string]: JsonValue };
 type Container = JsonValue[] | JsonObject;

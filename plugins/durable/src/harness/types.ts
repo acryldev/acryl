@@ -797,15 +797,15 @@ export type HarnessOptions<Tool extends ToolRegistration = ToolRegistration> = {
 	/** Host-owned adapter for content-free admission/phase telemetry; propagation and metrics are optional. */
 	readonly telemetry?: TelemetryContext;
 	/**
-	 * pi-ai model access used by generation, compaction, hooks and tools: a `Models`, or a function returning the current
+	 * Model access (`Models`, see `src/model`) used by generation, compaction, hooks and tools: a `Models`, or a function returning the current
 	 * one, called at each use, so a host can replace its model configuration without reopening the Harness.
 	 */
 	readonly models: Models | (() => Models);
 	/**
 	 * How model requests identify the app to providers, merged field by field over `DEFAULT_HARNESS_IDENTITY`
-	 * (`{ attribution: PI_ATTRIBUTION }`, provider attribution to pi). It applies to every request through the Harness's
+	 * (`{ attribution: null }`: no provider attribution headers; upstream sent pi's). It applies to every request through the Harness's
 	 * models, including hooks and tools, and overrides the identity the `Models` was created with; a request's own
-	 * `identity` overrides it. Pass `{ attribution: null }` to send no attribution headers.
+	 * `identity` overrides it.
 	 */
 	readonly identity?: ClientIdentity;
 	readonly registry: RegistryReader<Tool>;

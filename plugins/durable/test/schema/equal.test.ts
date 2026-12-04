@@ -2,7 +2,7 @@
 
 import { Value } from "typebox/value";
 import { describe, expect, it } from "vitest";
-import { equal } from "../src/index.ts";
+import { equal } from "../../src/schema/index.ts";
 
 describe("equal", () => {
 	it("compares JSON values structurally, as TypeBox's Value.Equal does", () => {

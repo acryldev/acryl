@@ -1,9 +1,21 @@
 // A Harness's registry over a Chord registry (Chord v2 slice 8 §5): the composed value of p3's extensions registry,
 // read as Durable's `RegistryReader`.
 
-import type { RegistryValue } from "@earendil-works/chord";
 import type { Context } from "../kernel/context/index.ts";
+import type { NativeWatchable, NativeWatchCall, WatchEnd } from "../kernel/watch.ts";
 import type { RegistryReader, RegistrySnapshot, ToolRegistration } from "./types.ts";
+
+/**
+ * The part of Chord's `RegistryValue` the reader uses: a native watchable that also takes a synchronous observer. Chord's
+ * registries are not part of this package, so the interface is declared here (upstream imports it from `@earendil-works/chord`);
+ * a Chord registry value satisfies it structurally.
+ */
+export interface RegistryValue<V> extends NativeWatchable<V> {
+	observe(
+		observer: { advance(call: NativeWatchCall<V>, context: Context): void; end(end: WatchEnd): void },
+		context: Context,
+	): { readonly value: V; detach(): void };
+}
 
 /**
  * A `RegistryReader` over a Chord registry value whose composition is a registry snapshot: `snapshot()` reads the

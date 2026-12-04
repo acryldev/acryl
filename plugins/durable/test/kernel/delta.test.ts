@@ -13,7 +13,7 @@ import {
 	track,
 	UnsafePathError,
 	type WireOp,
-} from "../src/delta/index.ts";
+} from "../../src/kernel/delta/index.ts";
 
 describe("immutable tracker lifecycle", () => {
 	it("keeps a draft alive across await and adopts only a prepared change", async () => {

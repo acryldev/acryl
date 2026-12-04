@@ -710,10 +710,8 @@ export function fauxProvider(options: RegisterFauxProviderOptions = {}): FauxPro
 	const core = createFauxCore(options);
 	const provider = createProvider({
 		id: core.provider,
-		auth: { apiKey: { name: "Faux", resolve: async () => ({ auth: {} }) } },
 		models: core.models,
 		api: {
-			stream: core.stream,
 			streamSimple: core.streamSimple,
 			fetchDeferred: core.fetchDeferred,
 			cancelDeferred: core.cancelDeferred,

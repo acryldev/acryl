@@ -1,11 +1,11 @@
 import type { Models, MutableModels } from "../models.ts";
-import { PI_AI_VERSION } from "./version.ts";
+import { DURABLE_VERSION, USER_AGENT_PRODUCT } from "./version.ts";
 
 /**
  * The `User-Agent` sent to providers:
- * - `"detailed"`: `pi/<version> (<platform>; <runtime>/<runtime version>; <arch>)`, or `pi/<version> (browser)`
- *   outside Node.js and Bun.
- * - `"short"`: `pi`.
+ * - `"detailed"`: `acryldev-durable/<version> (<platform>; <runtime>/<runtime version>; <arch>)`, or
+ *   `acryldev-durable/<version> (browser)` outside Node.js and Bun.
+ * - `"short"`: `acryldev-durable`.
  * - `{ custom }`: the given value.
  */
 export type UserAgentMode = "short" | "detailed" | { custom: string };
@@ -20,19 +20,17 @@ export interface ClientAttribution {
 	categories?: string[];
 }
 
-/** pi's attribution, used by pi-agent-core, pi-durable, and the coding agent. */
-export const PI_ATTRIBUTION: ClientAttribution = { name: "pi", url: "https://pi.dev", categories: ["cli-agent"] };
-
 /**
- * How pi-ai identifies the calling app to providers. Every field is optional; absent fields use pi-ai's defaults:
- * a detailed `User-Agent` with pi-ai's version and no attribution headers. Plain JSON, so it can be persisted.
+ * How requests identify the calling app to providers. Every field is optional; absent fields use the defaults:
+ * a detailed `User-Agent` with this package's version and no attribution headers. Plain JSON, so it can be persisted.
+ * (Port note: pi's own attribution, `PI_ATTRIBUTION`, is gone: nothing here names pi or pi.dev to a provider.)
  */
 export interface ClientIdentity {
 	/** Default: `"detailed"`. */
 	userAgent?: UserAgentMode;
 	/** Provider attribution headers. Absent or `null`: none; `null` also turns off attribution set by a merged identity. */
 	attribution?: ClientAttribution | null;
-	/** Version in the detailed `User-Agent`. Default: the pi-ai version. */
+	/** Version in the detailed `User-Agent`. Default: this package's version. */
 	version?: string;
 }
 
@@ -60,7 +58,7 @@ export function mergeClientIdentity(...sources: (ClientIdentity | undefined)[]):
 
 /** The version in the detailed `User-Agent`. */
 export function getClientVersion(identity?: ClientIdentity): string {
-	return identity?.version ?? PI_AI_VERSION;
+	return identity?.version ?? DURABLE_VERSION;
 }
 
 function runtimeDescription(): string | undefined {
@@ -75,8 +73,8 @@ function runtimeDescription(): string | undefined {
 export function formatUserAgent(identity?: ClientIdentity): string {
 	const mode = identity?.userAgent ?? "detailed";
 	if (typeof mode === "object") return mode.custom;
-	if (mode === "short") return "pi";
-	const product = `pi/${getClientVersion(identity)}`;
+	if (mode === "short") return USER_AGENT_PRODUCT;
+	const product = `${USER_AGENT_PRODUCT}/${getClientVersion(identity)}`;
 	const runtime = runtimeDescription();
 	return runtime ? `${product} (${process.platform}; ${runtime}; ${process.arch})` : `${product} (browser)`;
 }
@@ -161,26 +159,10 @@ export function withClientIdentity(models: Models, identity: ClientIdentity): Mo
 		getProvider: (id) => models.getProvider(id),
 		getModels: (provider) => models.getModels(provider),
 		getModel: (provider, id) => models.getModel(provider, id),
-		getModelsOfType: (type, provider) => models.getModelsOfType(type, provider),
-		getModelOfType: (type, provider, id) => models.getModelOfType(type, provider, id),
-		getAllModels: (provider) => models.getAllModels(provider),
-		refresh: (options) => models.refresh(options),
-		checkAuth: (providerId, options) => models.checkAuth(providerId, options),
-		getAvailable: (providerId, options) => models.getAvailable(providerId, options),
-		getAvailableOfType: (type, providerId, options) => models.getAvailableOfType(type, providerId, options),
-		getAllAvailable: (providerId, options) => models.getAllAvailable(providerId, options),
-		getAuth: models.getAuth.bind(models),
-		login: (providerId, type, interaction, options) => models.login(providerId, type, interaction, options),
-		logout: (providerId, options) => models.logout(providerId, options),
-		stream: (model, context, options) => models.stream(model, context, withIdentity(options)),
-		complete: (model, context, options) => models.complete(model, context, withIdentity(options)),
 		streamSimple: (model, context, options) => models.streamSimple(model, context, withIdentity(options)),
 		completeSimple: (model, context, options) => models.completeSimple(model, context, withIdentity(options)),
-		streamDeferred: (model, handle, options) => models.streamDeferred(model, handle, withIdentity(options)),
 		fetchDeferred: (model, handle, options) => models.fetchDeferred(model, handle, withIdentity(options)),
 		cancelDeferred: (model, handle, options) => models.cancelDeferred(model, handle, withIdentity(options)),
-		generateImages: (model, context, options) => models.generateImages(model, context, withIdentity(options)),
-		classify: (model, context, options) => models.classify(model, context, withIdentity(options)),
 	};
 	if (!isMutableModels(models)) return wrapped;
 	const mutable: MutableModels = {

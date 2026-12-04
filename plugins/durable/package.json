@@ -1,0 +1,96 @@
+{
+  "name": "@acryldev/durable",
+  "version": "0.1.0",
+  "description": "Durable agent sessions: a crash-safe conversation, task and document runtime on SQLite, with a model layer for OpenAI-compatible endpoints. A port of @earendil-works/pi-durable (MIT).",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/acryldev/acryl.git",
+    "directory": "plugins/durable"
+  },
+  "homepage": "https://github.com/acryldev/acryl/tree/main/plugins/durable#readme",
+  "bugs": {
+    "url": "https://github.com/acryldev/acryl/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0"
+  },
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./context": {
+      "types": "./lib/kernel/context/index.d.ts",
+      "default": "./lib/kernel/context/index.js"
+    },
+    "./schema": {
+      "types": "./lib/schema/index.d.ts",
+      "default": "./lib/schema/index.js"
+    },
+    "./models": {
+      "types": "./lib/model/index.d.ts",
+      "default": "./lib/model/index.js"
+    },
+    "./telemetry": {
+      "types": "./lib/telemetry/index.d.ts",
+      "default": "./lib/telemetry/index.js"
+    },
+    "./storage/memory": {
+      "types": "./lib/storage/memory.d.ts",
+      "default": "./lib/storage/memory.js"
+    },
+    "./storage/sqlite": {
+      "types": "./lib/storage/sqlite/index.d.ts",
+      "default": "./lib/storage/sqlite/index.js"
+    },
+    "./storage/sqlite/node": {
+      "types": "./lib/storage/sqlite/node.d.ts",
+      "default": "./lib/storage/sqlite/node.js"
+    },
+    "./env": {
+      "types": "./lib/env/index.d.ts",
+      "default": "./lib/env/index.js"
+    },
+    "./env/node": {
+      "types": "./lib/env/node.d.ts",
+      "default": "./lib/env/node.js"
+    },
+    "./tools": {
+      "types": "./lib/tools/index.d.ts",
+      "default": "./lib/tools/index.js"
+    },
+    "./testing": {
+      "types": "./lib/testing/index.d.ts",
+      "default": "./lib/testing/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
+  "files": [
+    "lib",
+    "LICENSE",
+    "NOTICE.md",
+    "THIRD_PARTY_NOTICES",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest --run && PI_DURABLE_DOCUMENT_RETENTION_MS=0 vitest --run && node scripts/kill-resume-proof.mjs",
+    "check": "pnpm run build && pnpm run typecheck && pnpm run test"
+  },
+  "dependencies": {
+    "diff": "9.0.0",
+    "partial-json": "0.1.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.0",
+    "typebox": "1.3.27",
+    "typescript": "6.0.3",
+    "vitest": "4.1.11"
+  }
+}

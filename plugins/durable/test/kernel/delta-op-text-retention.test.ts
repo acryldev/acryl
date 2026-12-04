@@ -1,7 +1,7 @@
 import { getHeapStatistics, setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { applyImmutable, diffRevisions, type Op, track } from "../src/delta/index.ts";
+import { applyImmutable, diffRevisions, type Op, track } from "../../src/kernel/delta/index.ts";
 
 // #9265: an append op's text was a V8 sliced string of the whole new string, so every op kept a full copy of the
 // string it was cut from alive: a delta chain or a replica built from N appends to a growing text held N copies.

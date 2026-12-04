@@ -1,6 +1,6 @@
 import { isProxy } from "node:util/types";
 import { describe, expect, it } from "vitest";
-import { apply, type Draft, decoder, encoder, type JsonValue, type Op, track } from "../../src/delta/index.ts";
+import { apply, type Draft, decoder, encoder, type JsonValue, type Op, track } from "../../../src/kernel/delta/index.ts";
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 

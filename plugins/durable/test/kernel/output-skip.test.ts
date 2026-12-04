@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OutputBuffer, type OutputLimits, type OutputSkip } from "../src/output.ts";
+import { OutputBuffer, type OutputLimits, type OutputSkip } from "../../src/kernel/output.ts";
 
 /** Deterministic PRNG (mulberry32) so failures reproduce from the printed seed. */
 function random(seed: number): () => number {

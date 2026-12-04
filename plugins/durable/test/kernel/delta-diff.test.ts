@@ -7,8 +7,8 @@ import {
 	diffRevisions,
 	encoder,
 	type Op,
-} from "../src/delta/index.ts";
-import type { JsonValue } from "../src/json.ts";
+} from "../../src/kernel/delta/index.ts";
+import type { JsonValue } from "../../src/kernel/json.ts";
 
 const expectDiff = (before: JsonValue, after: JsonValue, expected: unknown): void => {
 	const operations = diffRevisions(before, after);

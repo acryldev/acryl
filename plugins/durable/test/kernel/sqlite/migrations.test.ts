@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applySqliteMigrations, type SqliteMigration, validateSqliteSchemaPrefix } from "../../src/sqlite/index.ts";
-import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
+import { applySqliteMigrations, type SqliteMigration, validateSqliteSchemaPrefix } from "../../../src/kernel/sqlite/index.ts";
+import { openNodeSqliteDatabase } from "../../../src/kernel/sqlite/node.ts";
 
 describe("SQLite migrations", () => {
 	it("tracks independent histories and skips migrations already applied", async () => {

@@ -40,9 +40,4 @@ describe("durable storage runtime boundaries", () => {
 		expect([...graph].some((path) => path.endsWith("/env/node.ts"))).toBe(false);
 	});
 
-	it("keeps the portable JSONL subpath free of Node imports", async () => {
-		const graph = await sourceGraph("storage/jsonl/index.ts");
-		expect([...graph].some((path) => path.endsWith("/storage/jsonl/node.ts"))).toBe(false);
-		expect([...graph].some((path) => path.endsWith("/env/node.ts"))).toBe(false);
-	});
 });

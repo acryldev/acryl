@@ -24,7 +24,7 @@ import {
 	union,
 	unknown,
 	unsafe,
-} from "../src/index.ts";
+} from "../../src/schema/index.ts";
 
 describe("builders", () => {
 	it("produce plain JSON Schema", () => {

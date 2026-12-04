@@ -8,7 +8,7 @@ import type { JsonValue } from "../src/kernel/json.ts";
 import type { SqliteDatabase, SqliteValue } from "../src/kernel/sqlite/index.ts";
 import { registerStorageConformance } from "../src/testing/index.ts";
 import { afterEach, describe, expect, it } from "vitest";
-import { COUNTS_COMPILES, compileCounting } from "../../chord/test/sqlite/helpers.ts";
+import { COUNTS_COMPILES, compileCounting } from "./kernel/sqlite/helpers.ts";
 import { idFromNumber } from "../src/ids.ts";
 import { type SqliteStorage, SqliteStorage as SqliteStorageClass } from "../src/storage/sqlite/index.ts";
 import {

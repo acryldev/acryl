@@ -3,7 +3,7 @@
 
 import { Type, type Static as TypeBoxOwn } from "typebox";
 import { describe, expectTypeOf, it } from "vitest";
-import { compile, type Static } from "../src/index.ts";
+import { compile, type Static } from "../../src/schema/index.ts";
 
 describe("Static of TypeBox schemas", () => {
 	it("maps the primitive kinds, literals and Unsafe", () => {

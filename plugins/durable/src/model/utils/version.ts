@@ -1,2 +1,3 @@
-// The @earendil-works/pi-ai package version. scripts/sync-versions.js keeps it in sync with package.json.
-export const PI_AI_VERSION = "1.8.0";
+// The package version, sent in the detailed User-Agent. Keep in step with package.json.
+export const DURABLE_VERSION = "0.1.0";
+export const USER_AGENT_PRODUCT = "acryldev-durable";

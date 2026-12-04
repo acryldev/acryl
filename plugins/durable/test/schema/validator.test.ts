@@ -3,8 +3,8 @@
 import Type from "typebox";
 import { Check } from "typebox/value";
 import { describe, expect, it } from "vitest";
-import { formats } from "../src/formats/index.ts";
-import { compile } from "../src/index.ts";
+import { formats } from "../../src/schema/formats/index.ts";
+import { compile } from "../../src/schema/index.ts";
 
 const read = {
 	type: "object",

@@ -6,10 +6,10 @@
 
 import { Type } from "typebox";
 import { describe, expect, it } from "vitest";
-import { Coercer } from "../src/coerce.ts";
-import { Compiler } from "../src/compiler.ts";
-import { formats } from "../src/formats/index.ts";
-import { compile } from "../src/index.ts";
+import { Coercer } from "../../src/schema/coerce.ts";
+import { Compiler } from "../../src/schema/compiler.ts";
+import { formats } from "../../src/schema/formats/index.ts";
+import { compile } from "../../src/schema/index.ts";
 
 /** Pass 2 alone, as TypeBox's Value.Convert(schema, value). */
 function convert(schema: unknown, value: unknown): unknown {
