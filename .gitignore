@@ -121,3 +121,7 @@ plugins/blends-frame/lib/
 plugins/versions/lib/
 plugins/app-context/tests/.apps/
 plugins/app-context/tests/.apps-*/
+
+# Local IDE state and a local scratch dump; not repo content.
+.idea/
+z370n@*
