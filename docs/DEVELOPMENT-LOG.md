@@ -1,3 +1,17 @@
+## 2026-12-04 - @acryldev/blends and create-blends 1.7.43: a Blend declares what it offers and wants
+
+- **Release (`f7e0018398bf171b797b86f60509ade738f005ef`, tags `blends-v1.7.43` and `create-blends-v1.7.43`):** a new Blank app installs
+  `@acryldev/blends-core` 0.6.4 and vendors the manifest plugin that accepts `spec.offers.operations`, `spec.offers.events`, `spec.wants.events` and
+  `spec.serves.areas` (commits `efb4169e`, `bca786a1`); WebBoxes.ai box agents no longer patch framework files to declare them.
+  Published with the script `framework/scripts/release-local.sh --go`: blends-core 0.6.4, desktop-shell 0.1.18 and blends-frame 0.2.23 (both pin
+  blends-core ^0.6.4, so the script saw their npm copies as stale), then blends and create-blends. By hand after it: manifest 0.1.4, extensions 0.1.6,
+  plugin-share 0.1.10, builder 0.1.6 (a new app copies them as library source; npm carries them for `plugin pull`). Library history: `2242898c9795862ae76e06d9d9102da580c6aeab`.
+- **Open reproducibility bug:** `@acryldev/ui`'s CSS-module class names (`plugins/ui/build/css-modules-plugin.ts`, lightningcss `[hash]_[local]`) hash the
+  absolute build path, so a build from any worktree other than `acryl.worktrees/release-170` differs from the published 0.4.0 and `release-local.sh` stops with
+  "stale". This release ran from that worktree for that reason only. Fix: hash from the package-relative path.
+- The script's last step (`npx @acryldev/blends@1.7.43 --version`) stopped on npm's "New major version" notice line after everything was published, tagged and
+  the create proof had passed; it takes the last output line, so an npm update notice breaks it.
+
 ## 2026-11-25 - `acryl apps reinstall` and `acryl clean`: move an app onto the shared install, remove what no app uses (spec 052 T008)
 
 - **The change (`8d7aeb919c0a58a6ebb4a63d01ebc0d6416962a6`):** `plugins/launcher/app-space.js` beside the one install.
