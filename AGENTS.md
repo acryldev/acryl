@@ -299,3 +299,7 @@ re-read whole files.
 After big code changes, refresh the graph with `graft build` (deterministic,
 no API key, $0).
 <!-- graft:end -->
+
+## Worktrees
+
+Worktrees are temporary. Once a worktree's branch is merged to main, the worktree is useless: whoever merges it removes it the same day (`git worktree remove <path>`; keep or delete the branch as the repo prefers). Before removing, check nothing is lost: every commit is in main (`git cherry origin/main <branch>` shows no `+`) and nothing is uncommitted. If the branch holds work not in main that is worth keeping for future reference, push the branch to GitHub first, then remove the worktree. Never leave a worktree, its node_modules or its test copies behind: the disk filled three times from abandoned agent worktrees.
