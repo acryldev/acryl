@@ -1,4 +1,24 @@
-# T102 design: ACRYL agent sessions on @acryldev/durable, and moving them to a box and back
+# T102 design: moving an ACRYL agent session to a box and back
+
+**Decision (coordinator, 2026-12-10): D1c.** The DSH loop stays the chat (real approvals, permission mode, titles, UI). Durable is the format a
+session takes when it moves to a box and back. D1b (durable driving a real DSH session) is out: a second agent loop on pre-stable contracts.
+A (a client-side projection) is out: approvals and the permission mode need a real DSH Agent (see the addendum at the end).
+
+Slices, in order:
+1. **The converter**, DSH log to durable file and back. The durable file is written through `@acryldev/durable`'s own API, never raw SQL.
+   Text, tool calls and results and their order are kept. A session holding something the converter cannot carry (attachments, subagent trees,
+   compaction) is refused with a clear reason until each case is decided; nothing is dropped silently. Going back appends the box's new
+   entries to the DSH log and never rewrites what was there. Tests: round trips on real recorded DSH logs, and the file passes the box's session
+   import check (trusted engine schema).
+2. **Continue after a kill**: one automatic "continue" per interrupted turn at most (no loop), under the session's own permission mode and
+   approval prompts.
+3. The send and take-back actions, with the box API of webboxesai spec 030 ("Moving a session between ACRYL and a box").
+
+Not landed: `plugins/agent-sessions` and durable's `tools` option (the branch is kept for reference as `102-durable-tools-reference`, head
+200079482e16cf4e142c1783daff2b50fae35e9a). The `NodeExecutionEnv` home fix landed on main (6aaf6323). Everything below up to the addendum is the
+earlier plan for D1a/D1b and is superseded by this decision; it is kept because the addendum cites it.
+
+---
 
 Status: draft for the coordinator, 2026-12-10. Nothing built yet. The contract for moving a session is final: webboxesai spec 030,
 "Moving a session between ACRYL and a box" (merged as 82cb39a).
@@ -136,3 +156,58 @@ secure store as the model key, asked for once. It is never in a session file or 
    with no interactive approval. That is the same as a box, but it is a change for a local person, and the decision is yours.
 3. Two chat renderers until D1b (above).
 4. Durable must be on npm before any installed app can use it (`@acryldev/durable` 0.1.0, a release step).
+
+## Addendum 2026-12-10 (spike): what a chat that edits files with approval prompts needs
+
+Question from the coordinator: A (a client-side projection of durable entries into DSH's chat) or D1b (durable driving a real DSH session on the Host)?
+Evidence read in deepseek-harness (the pinned submodule) and built in plugins/agent-sessions.
+
+### Facts
+
+1. **Approvals need a DSH Agent on the Host.** The tool pipeline turns an `ask` into `approval.request({ agent, ... })`; with no agent it denies
+   ("requires approval, but the call has no agent to route it through", core/tools/src/index.ts serviceAsk). `ui-approval` is "presentation over the
+   Agent-scoped Remote Event waterfall", and `request()` "requires an open turn". The permission mode (sandbox and approval policy) is per session:
+   `dsh-permission-presets` reads it from the Session projection, `sandbox-policy` from `sandbox/mode` events in the session log. Titles, stats and the
+   model picker also read the Session. So **A fails the requirement**: a client cannot fake approvals or the person's permission mode; the Host must
+   have a real DSH Agent and Session for the chat.
+2. **Today's durable chat cannot edit files.** An agentless call runs under the deployment default, and a default that asks nothing would let it write.
+   So the adapter (afc35af9) offers only `read`, `read_image`, `glob`, `grep` unless the app names more. Tested with the widest default (nothing asks).
+3. **The DSH loop is a swappable driver.** `dsh-agent` is the contract (`AgentFactory.createAgent/resumeAgent`, the `Agent` handle: send, followup, steer,
+   inject, cancel, whenIdle); `dsh-agent-loop` (about 2,500 lines: inbox, turn and step machine, request header, assistant stream, tool calls, resume
+   repair) is "the one concrete implementation", and the docs say the driver stays swappable.
+4. **The box takes only durable's SQLite schema** (spec 030, "Moving a session"): the unit that moves is that file.
+
+### The options
+
+**A: client projection.** Rejected by fact 1.
+
+**D1b: a durable-backed driver behind `ctx.agents`.** A real DSH Agent and Session exist, so permission mode, approval prompts, titles and the UI work
+unchanged, and the durable file is the session of record (so the move needs no converter). The driver must:
+- implement `AgentFactory` and the `Agent` handle, and emit every DSH session event the UI and the projections read (v4 vocabulary: turn/step
+  start and end, request header and context, assistant message, tool call and result, interruption closers). The session JSONL becomes a
+  projection written by the driver after each durable commit, and rebuilt from the durable entries on resume;
+- run each tool through `tools.execute({ agent })` so DSH's policy, sandbox mode and approval service apply, inside an open DSH turn, with
+  durable recording the call and result;
+- decide what owns compaction, model switching and subagents (durable has its own compaction; DSH's `compaction`, `subagent` and `goal` packages
+  assume the DSH loop).
+Single source of truth: the durable file; the DSH log is derived, written only by the driver, and never accepts writes from another plugin.
+Depends on pre-stable upstream contracts: the `Agent` handle, `AgentFactory`, the session event vocabulary and `SESSION_FORMAT_VERSION`
+(DSH's CLAUDE.md: "public APIs are pre-stable; update every consumer"). Each submodule bump can break the driver. Size: a second agent loop.
+
+**D1c: the DSH loop stays; durable is the format a session takes when it moves.** The chat is today's DSH chat (real approvals, permission mode, titles,
+UI, no client work). Two small plugins: (1) *continue after a kill*: when an agent is resumed on a log whose last turn ended `interrupted`, queue one
+"continue" input, so the run goes on by itself (the loop already gives the model `TOOL_OUTCOME_UNKNOWN` for a call with no result, the same
+safety as durable's "interrupted and may have partially run"); (2) *the move*: a converter DSH log to a durable session file for
+"Continue in the cloud", and durable file to DSH log for "Continue here". Single source of truth: DSH's log locally, durable's file in the box,
+one owner at a time (the lease) and conversion only at the hand-over. Limits, stated plainly: a run that is mid-step when the move happens is
+continued in the box by a new "continue" input after the interruption notices, not resumed mid-step as durable resumes its own task; the
+conversion is lossy for what durable's entry model has no place for (DSH attachments, compaction events, subagent trees), and each loss needs a
+decision. It does not run the ACRYL session "on @acryldev/durable" as spec 030 FR-021 words it.
+
+### Recommendation
+
+D1c first. It is the only option that gives a chat that edits files with approval prompts without a second agent loop, and it keeps the owner's rule
+(the frame chat is the IDE chat). D1b is the faithful reading of FR-021 and removes the converter, but it rebuilds the loop on pre-stable contracts;
+take it only if the owner wants one engine everywhere. This needs a decision by the owner, through the coordinator, because D1c changes what FR-021
+promises. What stays valid from step 1 either way: `durable` `tools` option, the `home` fix, and the kill -9 proof of durable's own resume (the box
+runs durable regardless).
