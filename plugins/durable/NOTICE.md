@@ -33,7 +33,7 @@ checkers inside pi-schema is in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES/typebo
   here. `Models` is the five methods the Harness calls (`getModel`, `streamSimple`, `completeSimple`, `fetchDeferred`,
   `cancelDeferred`) plus read access to providers, over a provider that is a model list and a stream function. Request
   failures end the stream with an error `AssistantMessage`, as upstream. The OpenAI-compatible adapter uses `fetch` and
-  server-sent events, with no vendor SDK; DeepSeek (`https://api.deepseek.com/v1`, `deepseek-v4-flash`) goes through it.
+  server-sent events, with no vendor SDK; DeepSeek (`https://api.deepseek.com/v1`, default `deepseek-flash`, with `deepseek-v4-flash` kept as its retired alias) goes through it.
 - **No pi attribution.** `DEFAULT_HARNESS_IDENTITY` is `{ attribution: null }` (upstream: `PI_ATTRIBUTION`, which sends pi.dev
   to OpenRouter, NVIDIA and OpenCode as app headers); `PI_ATTRIBUTION` is removed; the `User-Agent` is
   `acryldev-durable/<version>`.
