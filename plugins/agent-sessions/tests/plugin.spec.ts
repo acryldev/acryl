@@ -33,6 +33,15 @@ async function modelEndpoint() {
   return { seen, baseUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}/v1` }
 }
 
+/** The plugin's own fiber is up when `apply` returns; the child durable plugin follows (it waits for its model provider), so the route answers 503 until then. */
+async function whenRunning(app: Acryl): Promise<void> {
+  for (let i = 0; i < 100; i += 1) {
+    if ((await call(app, `${AGENT_SESSIONS_API_PREFIX}/sessions/probe`)).status !== 503) return
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  throw new Error('the durable session server did not start')
+}
+
 /** The services the plugin injects: DSH's real tool registry, the app instance, and a router that keeps what is mounted. */
 async function host(options: { withTools?: boolean } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'agent-sessions-'))
@@ -53,7 +62,7 @@ async function host(options: { withTools?: boolean } = {}) {
 describe('the agent-sessions Host plugin', () => {
   test('off by default: it mounts nothing and opens nothing', async () => {
     const { root, home, mounted } = await host()
-    await root.plugin(plugin as never, {}).await()
+    await root.plugin(plugin as never, {} as never).await()
     expect(mounted).toEqual([])
     expect(readdirSync(home)).toEqual([])
   })
@@ -62,7 +71,7 @@ describe('the agent-sessions Host plugin', () => {
     const endpoint = await modelEndpoint()
     const { root, home, mounted, prefixes } = await host({ withTools: false })
     const key = 'sk-test-SECRET-0123456789'
-    const fiber = root.plugin(plugin as never, { enabled: true, models: { apiKey: key, baseUrl: endpoint.baseUrl } })
+    const fiber = root.plugin(plugin as never, { enabled: true, models: { apiKey: key, baseUrl: endpoint.baseUrl } } as never)
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(mounted).toEqual([])
     await root.plugin(SystemPrompt)
@@ -71,6 +80,7 @@ describe('the agent-sessions Host plugin', () => {
     expect(prefixes).toEqual([AGENT_SESSIONS_API_PREFIX])
     expect(mounted).toHaveLength(1)
     const app = mounted[0]!
+    await whenRunning(app)
     const res = await post(app, `${AGENT_SESSIONS_API_PREFIX}/sessions/s1/submit`, { content: 'ping', wait: true })
     expect(await res.json()).toMatchObject({ status: 'done' })
     expect(endpoint.seen).toEqual([`Bearer ${key}`])
@@ -83,8 +93,9 @@ describe('the agent-sessions Host plugin', () => {
   test('disposal frees every writer lock: the same session file opens again', async () => {
     const endpoint = await modelEndpoint()
     const { root, home, mounted } = await host()
-    const fiber = root.plugin(plugin as never, { enabled: true, models: { apiKey: 'sk-test-0123456789012345', baseUrl: endpoint.baseUrl } })
+    const fiber = root.plugin(plugin as never, { enabled: true, models: { apiKey: 'sk-test-0123456789012345', baseUrl: endpoint.baseUrl } } as never)
     await fiber.await()
+    await whenRunning(mounted[0]!)
     await post(mounted[0]!, `${AGENT_SESSIONS_API_PREFIX}/sessions/s1/submit`, { content: 'ping', wait: true })
     expect(() => acquireWriterLock(join(home, 'durable', 's1.sqlite'))).toThrow()
     await fiber.dispose()
