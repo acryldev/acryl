@@ -1,7 +1,8 @@
 // Installing an app against the shared Program (spec 052 Step 1, specs/052-acryl-app-os/baseline.md findings 1-3). npm is a fake that writes what a
 // real install writes (package folders, node_modules/.package-lock.json last), so every rule here runs in milliseconds on any OS.
 import assert from 'node:assert/strict'
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -67,7 +68,7 @@ test('the first app installs as today and its install becomes the Program; the s
   assert.equal(one.calls[0].found, false, 'the first app had nothing before npm')
   const program = join(home, 'program', 'blends-1.7.33')
   assert.equal(existsSync(join(program, 'node_modules', 'left-pad', 'index.js')), true)
-  assert.equal(existsSync(join(program, 'sha256.json')), true)
+  assert.equal(existsSync(join(program, 'program.json')), true)
 
   const second = blendsApp(root, 'second', { '@acryldev/blends': '^1.7.33', 'left-pad': '1.3.0', 'is-odd': '3.0.1' })
   const two = fakeNpm()
@@ -100,11 +101,11 @@ test('each app gets its own hidden lockfile, stamped now, so npm neither writes 
   assert.equal(readFileSync(lock, 'utf8'), programLock, 'npm\'s rewrite stayed in the app')
 }))
 
-test('an install that writes into a Program file through its link is caught by the sha256 check and the Program is retired', () => scratch(async root => {
+test('an install that writes into a Program file through its link is caught by the Program check and the Program is retired', () => scratch(async root => {
   const home = join(root, 'home')
   await installApp({ folder: blendsApp(root, 'first'), home, npm: fakeNpm().npm, ...linux })
   const program = join(home, 'program', 'blends-1.7.33')
-  // A writer that makes the read-only file writable first (as a Windows remover may): the sha256 check stays the last guard.
+  // A writer that makes the read-only file writable first (as a Windows remover may): the Program check stays the last guard.
   const bad = fakeNpm({
     alsoWrite: (cwd) => {
       const file = join(cwd, 'node_modules', 'left-pad', 'index.js')
@@ -118,6 +119,59 @@ test('an install that writes into a Program file through its link is caught by t
   assert.equal(result.program, 'retired')
   assert.equal(existsSync(program), false, 'the next app makes a new Program instead of sharing a changed one')
   assert.match(lines.join('\n'), /changed 1 file of the shared Program \(node_modules\/left-pad\/index\.js\)/u)
+}))
+
+test('an explicit verify catches a changed Program file whose size and mtime were restored; the fast check cannot see it', () => scratch(async root => {
+  const home = join(root, 'home')
+  await installApp({ folder: blendsApp(root, 'first'), home, npm: fakeNpm().npm, ...linux })
+  const program = join(home, 'program', 'blends-1.7.33')
+  const target = join(program, 'node_modules', 'left-pad', 'index.js')
+  // This launcher stores stats only; a verify establishes the content baseline the later check compares against.
+  const baseline = await installApp({ folder: blendsApp(root, 'second'), home, npm: fakeNpm().npm, verify: true, ...linux })
+  assert.equal(baseline.program, 'used')
+
+  // Same size, same mtime, different content: what the fast check cannot tell apart.
+  const before = statSync(target)
+  const content = readFileSync(target)
+  content[0] = content[0] === 0x6d ? 0x6e : 0x6d
+  chmodSync(target, 0o644)
+  writeFileSync(target, content)
+  utimesSync(target, before.atime, before.mtime)
+  // utimes may round a sub-ms mtime; record what the file now says, so the fast check really sees the same stat.
+  const after = statSync(target)
+  const manifest = JSON.parse(readFileSync(join(program, 'program.json'), 'utf8'))
+  manifest.files['left-pad/index.js'] = [after.size, after.mtimeMs]
+  writeFileSync(join(program, 'program.json'), JSON.stringify(manifest))
+
+  const fast = await installApp({ folder: blendsApp(root, 'third'), home, npm: fakeNpm().npm, ...linux })
+  assert.equal(fast.program, 'used', 'a content change behind the same size and mtime is invisible to the fast check')
+
+  const lines = []
+  const caught = await installApp({ folder: blendsApp(root, 'fourth'), home, npm: fakeNpm().npm, say: line => lines.push(line), verify: true, ...linux })
+  assert.equal(caught.program, 'retired')
+  assert.match(lines.join('\n'), /changed 1 file of the shared Program \(node_modules\/left-pad\/index\.js\)/u)
+}))
+
+test('a Program from an older launcher (sha256.json) is verified once, migrated to program.json, and used', () => scratch(async root => {
+  const home = join(root, 'home')
+  await installApp({ folder: blendsApp(root, 'first'), home, npm: fakeNpm().npm, ...linux })
+  const program = join(home, 'program', 'blends-1.7.33')
+  // As the older launcher left it: no program.json, a sha256.json with every file's content hash.
+  rmSync(join(program, 'program.json'))
+  const tree = (dir, base = '', into = {}) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = base === '' ? entry.name : `${base}/${entry.name}`
+      if (entry.isDirectory()) tree(join(dir, entry.name), path, into)
+      else if (entry.isFile()) into[path] = createHash('sha256').update(readFileSync(join(dir, entry.name))).digest('hex')
+    }
+    return into
+  }
+  writeFileSync(join(program, 'sha256.json'), JSON.stringify(tree(join(program, 'node_modules'))))
+
+  const result = await installApp({ folder: blendsApp(root, 'second'), home, npm: fakeNpm().npm, ...linux })
+  assert.equal(result.program, 'used')
+  assert.equal(existsSync(join(program, 'program.json')), true, 'the old manifest is migrated')
+  assert.equal(existsSync(join(program, 'sha256.json')), true, 'and kept for launchers that only know it')
 }))
 
 test('a failed install keeps npm\'s exit code and makes no Program', () => scratch(async root => {

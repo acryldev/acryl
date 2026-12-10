@@ -15,6 +15,8 @@ if (!argv.includes('--home') || home === undefined || home === '--') {
 
 const { code } = await installApp({
   folder: process.cwd(), home, npm: runNpm, say: line => console.log(`acryl: ${line}`), ...(dash === -1 ? {} : { npmArgs: argv.slice(dash + 1) }),
+  // The escape hatch for a Program whose files may have been touched: hash the whole tree instead of the size/mtime check (spec 001 T101).
+  verify: process.env.ACRYL_VERIFY_PROGRAM === '1',
 })
 timed('app-install', cliStarted)
 process.exitCode = code

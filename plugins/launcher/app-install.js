@@ -21,9 +21,12 @@ import { timed } from './timing.mjs'
  */
 export const INSTALL_CLI = fileURLToPath(new URL('./app-install-cli.mjs', import.meta.url))
 
-/** Where the Programs are kept in ACRYL's home: `<home>/program/blends-<version>/node_modules`, beside its `sha256.json`. */
+/** Where the Programs are kept in ACRYL's home: `<home>/program/blends-<version>/node_modules`, beside its `program.json`. */
 export const PROGRAM_DIR = 'program'
-const MANIFEST = 'sha256.json'
+/** The Program's state: the lockfile hash and every file's size and mtime; content hashes only when a legacy Program or an explicit verify supplied them. */
+const MANIFEST = 'program.json'
+/** The manifest older launchers write (path -> sha256): read once and migrated, and kept for launchers that only know it. */
+const LEGACY_MANIFEST = 'sha256.json'
 /** Written beside the manifest once a Program's files are read-only (spec 052 D18 step 1), so an older Program is sealed once, on its next use. */
 const SEALED = 'read-only'
 const LOCKFILE = '.package-lock.json'
@@ -134,6 +137,65 @@ function hashes(root, base = '', into = {}) {
   return into
 }
 
+/** Every file under `root` by size and mtime (ms); symlinks and folders are not files, as in `hashes()`. */
+function stats(root, base = '', into = {}) {
+  for (const entry of readdirSync(join(root, base), { withFileTypes: true })) {
+    const path = base === '' ? entry.name : `${base}/${entry.name}`
+    if (entry.isDirectory()) stats(root, path, into)
+    else if (entry.isFile()) {
+      // The hidden lockfile is checked by its content hash: npm and the stamp move its mtime legitimately.
+      if (path === LOCKFILE) continue
+      const stat = statSync(join(root, path))
+      into[path] = [stat.size, stat.mtimeMs]
+    }
+  }
+  return into
+}
+
+/** The hidden lockfile's hash, or null when the tree has none: npm rewrites it in place, so it is part of a Program's state. */
+function lockfileHash(nodeModules) {
+  try { return createHash('sha256').update(readFileSync(join(nodeModules, LOCKFILE))).digest('hex') } catch { return null }
+}
+
+/** The Program's cheap state: file sizes and mtimes plus the lockfile hash. */
+function snapshot(nodeModules) {
+  return { lockfile: lockfileHash(nodeModules), files: stats(nodeModules) }
+}
+
+/** The stored Program state, or undefined; a `sha256.json` is a version 1 manifest (path -> content hash). */
+function readManifest(program) {
+  const current = join(program, MANIFEST)
+  if (existsSync(current)) {
+    try {
+      const parsed = JSON.parse(readFileSync(current, 'utf8'))
+      if (parsed?.version === 2) return { version: 2, lockfile: parsed.lockfile ?? null, files: parsed.files ?? {}, sha256: parsed.sha256 }
+    } catch {}
+  }
+  const legacy = join(program, LEGACY_MANIFEST)
+  if (existsSync(legacy)) {
+    try { return { version: 1, sha256: JSON.parse(readFileSync(legacy, 'utf8')) } } catch {}
+  }
+  return undefined
+}
+
+/** Write the version 2 state; the manifest sits beside node_modules, so the seal leaves it writable. */
+function writeManifest(program, { lockfile, files, sha256 }) {
+  writeFileSync(join(program, MANIFEST), JSON.stringify({ version: 2, lockfile, files, ...(sha256 === undefined ? {} : { sha256 }) }))
+}
+
+const sameStats = (before, now) =>
+  Object.keys(before).length === Object.keys(now).length &&
+  Object.entries(before).every(([path, stat]) => now[path] !== undefined && now[path][0] === stat[0] && now[path][1] === stat[1])
+
+/** Paths whose file was added, removed or changed by stat or content; what the retire line names. */
+function changed(before, now) {
+  return [...new Set([...Object.keys(before), ...Object.keys(now)])].filter(path => before[path] === undefined || now[path] === undefined || before[path][0] !== now[path][0] || before[path][1] !== now[path][1])
+}
+
+function changedContent(before, now) {
+  return [...new Set([...Object.keys(before), ...Object.keys(now)])].filter(path => before[path] !== now[path])
+}
+
 /**
  * Put `from`'s node_modules into `to` as one shared tree: an APFS clone on macOS (a write stays in the copy that made it), hard links elsewhere (one
  * file for all). The hidden lockfile is always the app's own copy, stamped now (findings 1 and 2).
@@ -165,10 +227,14 @@ function prepareElectron(folder, node, platform) {
  * Install the app in `folder`. `npm(args, cwd)` runs npm and resolves to its exit code (the caller's process, so its output reaches the person as
  * today). Returns npm's code and what happened to the Program: `used` (the app started from it), `made` (this install became it), `retired` (the
  * install changed a Program file, so it is no longer shared) or `none` (installed as today: an app that has its packages already, one that is not on
- * a Blends version, one on another disk than the home).
+ * a Blends version, one on another disk than the home). The Program is checked by file size and mtime plus its lockfile hash; `verify` (the CLI sets it
+ * from ACRYL_VERIFY_PROGRAM=1) hashes the whole tree, as an older launcher's `sha256.json` is hashed once to migrate it. A Program this launcher made has
+ * no content baseline until an explicit verify, so a stat change retires it: conservative, because a plain touch costs one re-made Program and a changed
+ * file must never be shared.
  */
 export async function installApp({
   folder, home, npm, npmArgs = NPM_INSTALL, say = () => {}, platform = process.platform, node = process.execPath, device = path => statSync(path).dev,
+  verify = false,
 }) {
   const key = existsSync(join(folder, 'node_modules')) ? undefined : programOf(folder)
   const program = key === undefined ? undefined : join(home, PROGRAM_DIR, key)
@@ -180,7 +246,7 @@ export async function installApp({
       shared = false
     }
   }
-  const existing = shared && existsSync(join(program, MANIFEST))
+  const existing = shared && (existsSync(join(program, MANIFEST)) || existsSync(join(program, LEGACY_MANIFEST)))
   const sharedStarted = process.hrtime.bigint()
   if (existing) {
     say(`Starting from the shared ${key} already on this computer; only this app's own packages are added.`)
@@ -194,12 +260,34 @@ export async function installApp({
   if (code !== 0 || !shared) return { code, program: 'none' }
 
   if (existing) {
-    // Hard links make one file for all apps: anything that wrote into one in place changed it for every app, so the Program stops being shared.
-    const before = JSON.parse(readFileSync(join(program, MANIFEST), 'utf8'))
-    const now = hashes(join(program, 'node_modules'))
-    const changed = Object.keys(before).filter(path => now[path] !== before[path]).map(path => `node_modules/${path}`)
-    if (changed.length === 0) return { code, program: 'used' }
-    say(`This install changed ${changed.length} file${changed.length === 1 ? '' : 's'} of the shared Program (${changed.slice(0, 3).join(', ')}); it is no longer shared, the next app makes a new one.`)
+    // Hard links make one file for all apps: anything that wrote into one in place changed it for every app, so the Program stops being shared. The
+    // fast check is the file sizes and mtimes plus the lockfile; the content hashes run only when those differ (a touch with the same content is not a
+    // change) or when the caller asks for a verify. A version 1 `sha256.json` is verified once and migrated.
+    const before = readManifest(program)
+    const now = snapshot(join(program, 'node_modules'))
+    const cheap = before?.version === 2 && before.lockfile === now.lockfile && sameStats(before.files, now.files)
+    if (before !== undefined && cheap && !verify) return { code, program: 'used' }
+    let paths = []
+    if (before?.sha256 !== undefined) {
+      // A version 1 manifest or a verified version 2 one: both carry the content baseline for the slow comparison.
+      const nowHashes = hashes(join(program, 'node_modules'))
+      paths = changedContent(before.sha256, nowHashes)
+      if (paths.length === 0) {
+        writeManifest(program, { ...now, sha256: before.sha256 })
+        return { code, program: 'used' }
+      }
+    } else if (before?.version === 2) {
+      if (verify && before.lockfile === now.lockfile && sameStats(before.files, now.files)) {
+        // An explicit verify on a Program made by this launcher: its content becomes the baseline the next checks use.
+        writeManifest(program, { ...now, sha256: hashes(join(program, 'node_modules')) })
+        return { code, program: 'used' }
+      }
+      paths = changed(before.files, now.files)
+      if (paths.length === 0 && before.lockfile !== now.lockfile) paths = [LOCKFILE]
+      if (paths.length === 0) return { code, program: 'used' }
+    }
+    const named = paths.length === 0 ? 'the shared Program' : `${paths.length} file${paths.length === 1 ? '' : 's'} of the shared Program (${paths.slice(0, 3).map(path => `node_modules/${path}`).join(', ')})`
+    say(`This install changed ${named}; it is no longer shared, the next app makes a new one.`)
     rmSync(program, { recursive: true, force: true })
     return { code, program: 'retired' }
   }
@@ -210,7 +298,7 @@ export async function installApp({
   rmSync(making, { recursive: true, force: true })
   mkdirSync(making, { recursive: true })
   place(join(folder, 'node_modules'), join(making, 'node_modules'), platform)
-  writeFileSync(join(making, MANIFEST), JSON.stringify(hashes(join(making, 'node_modules'))))
+  writeManifest(making, snapshot(join(making, 'node_modules')))
   sealProgram(making, platform)
   try {
     renameSync(making, program)
