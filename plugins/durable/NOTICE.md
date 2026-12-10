@@ -44,6 +44,9 @@ checkers inside pi-schema is in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES/typebo
   interface the reader uses.
 - `src/session/writer.ts`: one cast, because `@types/node` declares no `MessagePort.onmessage` (a path used only where there is no
   `setImmediate`).
+- **No machine home in `src/env/node.ts`**: `NodeExecutionEnv` takes an optional `home` and expands a leading `~` against it. Upstream called
+  `os.homedir()`; here an app's home comes only from its instance (`tests/bulkhead.spec.ts`), and without `home` a `~` stays an ordinary
+  relative path.
 - **Telemetry**: kept as upstream's package (spans and metrics stay no-op unless a host passes a context). The `ai.*` spans pi-ai
   adds around each model request (`observeModelRequest`) are not ported.
 
