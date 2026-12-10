@@ -88,13 +88,36 @@ The startup is module loading: CJS wrapping, Node's type stripping (amaro), sour
 ## Ranked fixes (with the measured savings; 1 and 2 are done)
 
 1. **Make the Program's change detection cheap. Done (fix 1).** The check is now file size+mtime plus the hidden lockfile's hash in `program.json`, with the full sha256 only when the stats differ or on `ACRYL_VERIFY_PROGRAM=1`. Measured after: the shared-app check is 0.19 s (was 2.1-3.0 s), the first-app stats 0.18 s, the first-app total 51.0 s cold and 26.0 s warm (was 55.2-57.1 and 29.3-29.7), the shared-app total 6.4-6.9 s (was 7.2-9.7). The old sha256 was only about 3 s of the untimed first-app cost, not the whole 20 s; the breakdown above corrects that. A legacy `sha256.json` Program is verified once and migrated.
-2. **Defer Electron's unpack. Done (fix 2, per app).** The install no longer requires electron; the app's `npm run desktop` calls `prepareDesktopWindow` first, prints "Preparing the desktop window (first time)...", unpacks, and writes `path.txt`; later launches are a 0 ms no-op, and a packed app (electron-builder's runtime, no electron package) does nothing. Measured: the first-app remainder fell to 3.4-4.1 s, the warm first-app total to 13.2-13.3 s, and the first desktop launch costs 13.2 s once with the line.
+2. **Defer Electron's unpack. Done (fix 2, per Program).** The install no longer requires electron; the app's `npm run desktop` calls `prepareDesktopWindow` first, prints "Preparing the desktop window (first time)...", unpacks, and writes `path.txt`; later launches are a 0 ms no-op, and a packed app (electron-builder's runtime, no electron package) does nothing. Measured: the first-app remainder fell to 3.4-4.1 s, the warm first-app total to 13.2-13.3 s, and the first desktop launch costs 13.2 s once with the line.
    - The first version was per app (measured: app 1 12.99 s, app 2 0.90 s, each its own ~200 MB dist; the Program untouched). The per-app disk cost is what spec 052's shared runtimes exist to prevent, so it was replaced by the per-Program prepare below.
    - Per Program, measured on AION (one Program, apps 1 and 2): app 1's first desktop launch took 13.72 s (the Program's unpack: the download plus the dist, 316,608 KB in the Program) and synced app 1 by APFS clone; app 2's took 0.17 s, synced from the Program by clone, and its free-space delta was 264 KB (the apparent 316,608 KB in `du` is the shared clone, not new disk). App 3 still started from the shared Program after both (not retired). A lock serializes the first unpack; the dist and `path.txt` are renamed in from a staging folder, so a crash leaves no half-dist; the Program is re-sealed on Linux/Windows and its `program.json` updated (stats plus the new files' hashes) so the launcher's next check stays `used`. An app with no Program unpacks into itself; a direct `npm run desktop` finds the Program from the app's install marker.
    - Offline first launch (before the clear message): the electron package printed "Downloading Electron binary...", "TypeError: fetch failed", and a Node stack ending "Electron failed to install correctly". The launch now catches it and prints "desktop: the first desktop launch needs to download Electron, and the download failed. Check this computer's internet connection, then run npm run desktop again." and exits 1; the electron package's own two lines still appear, the stack does not.
-3. **Cut the 594-package default install.** Cold is 33.0-74.6 s and warm 6.8-7.0 s for the same set; the package count also inflates the Program's hash and clone. Removing packages the Blank app never uses (dev-only or optional plugins) attacks both the install and fix 1.
+3. **Cut the 594-package default install. Measured 2026-12-10 on the packed launcher's app (AION):** 594 packages, 650,472,099 bytes on disk after the first desktop launch (the electron dist among it). The app's top-level dependencies (its package.json) and what each brings; the closures overlap, so the counts are per dependency, not a partition:
+
+| Top-level dependency | Packages | Bytes |
+|---|---|---|
+| @deepseek-ai/dsh-base | 298 | 141.6 MB |
+| @deepseek-ai/dsh-web-app | 244 | 99.4 MB |
+| @acryldev/blends-frame | 82 | 65.3 MB |
+| @deepseek-ai/dsh-app-boot | 15 | 3.5 MB |
+| electron | 14 | 336.7 MB (after the first window unpacks the 323.3 MB dist) |
+| @acryldev/desktop-shell | 14 | 4.9 MB |
+| @acryldev/support | 8 | 2.2 MB |
+| @acryldev/blends-core | 7 | 2.2 MB |
+| @acryldev/plugin-admin | 5 | 2.3 MB |
+| @acryldev/settings | 5 | 1.0 MB |
+| @acryldev/sign-in | 5 | 2.2 MB |
+| typescript | 1 | 24.3 MB |
+
+The largest single packages: electron 323.3 MB, node-pty 26.9 MB, typescript 24.3 MB, sharp-libvips-darwin-arm64 18.4 MB, a DSH client sidebar 14.6 MB, @acryldev/workspace 12.9 MB, @google/genai 11.3 MB, @opentelemetry/semantic-conventions 9.9 MB, openai 9.7 MB, web-streams-polyfill 9.0 MB, @anthropic-ai/sdk 9.0 MB, sharp-wasm32 8.8 MB. By scope: electron 323.3 MB, @deepseek-ai 65.0 MB, @acryldev 31.9 MB, @img 27.6 MB, node-pty 26.9 MB, typescript 24.3 MB, @opentelemetry 21.5 MB, the model providers about 30 MB together.
+
+Proposed cuts, nothing removed yet: (a) Electron on demand for web-only apps (14 packages, the 323.3 MB dist and its download off the default install; the first desktop launch installs it into the Program); (b) a leaner frame preset: the DSH stack (dsh-base 298/141.6 MB and dsh-web-app 244/99.4 MB) and blends-frame (82/65.3 MB) serve the frame's chat and agent; a web-only app that never opens the chat can start without them, and a bare app already can; (c) the optional tools off the default set: node-pty (the terminal plugin), sharp (image processing), typescript (fetch on check), OpenTelemetry, the model providers that are not chosen, web-streams-polyfill (Node 24 has streams natively; verify); (d) trim the small default plugins (settings, sign-in, support, plugin-admin, versions, brand-client, system-prompt, app-context) into an add-on set.
 4. **Remove the create hop's npx cost.** About 1.5 s warm/shared (2.9-3.5 s cold) for the npx resolution and install of `@acryldev/create-blends` before the 0.5 s scaffold. The deprecated hop is already gone; bundling or caching the create package would save the remaining 1-1.5 s.
 5. **Leave the dev start alone for now.** 0.36-0.42 s to the URL and 72-97 ms to the first page; the profile's 0.31 s active is loader overhead with no hotspot. Lazy imports are a sub-second change; fix 1 and 2 are where the seconds are.
 6. **Expect the first cold run to be slower.** 97.8 s versus 55-57 s for the next cold runs is the first download/network warm-up, not code.
 
 The shared Program (the earlier list's fix 3) is confirmed: later apps are about 10 s, versus 30-98 s without it. Its remaining cost is maintenance, targeted by fix 1.
+
+## The packed launcher (proof, 2026-12-10)
+
+`pnpm pack` of distribution/acryl-npm-launcher, installed with npm into a throwaway prefix on AION and run with a throwaway HOME: the prefix install took 117 ms; `acryl new app1 --no-start` (web-only, the published create) took 77.3 s (install 67.7 s, the 594-package download; the Program made); app1's first desktop launch (the app's published desktop-shell) reached its listening line in 18.6 s, the electron package downloading and unpacking and then "starting Electron 44.9.3"; `acryl new app2 --no-start` took 6.2 s and said "Starting from the shared blends-1.7.43" (the Program used, not retired; shared-install 3.4 s, install 0.6 s). The proof caught one packaging bug: timing.mjs was not in the package's files list, so the packed launcher failed at startup with a missing module; fixed in 247db335.
