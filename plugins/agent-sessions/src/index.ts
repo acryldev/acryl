@@ -31,6 +31,8 @@ export interface AgentSessionsConfig {
   readonly replaySafe?: readonly string[]
   /** The agent's standing instructions for a new session. */
   readonly instructions?: string
+  /** The model endpoint. Absent: DeepSeek, with the key from `DEEPSEEK_API_KEY` (read when a request is made, never written to a session file). */
+  readonly models?: { readonly apiKey?: string; readonly baseUrl?: string }
 }
 
 declare module '@deepseek-ai/cordis' {
@@ -46,7 +48,7 @@ export function apply(ctx: Context, config: AgentSessionsConfig = {}): void {
     return
   }
   ctx.provide('durableTools', dshToolsPort(ctx.tools as unknown as DshTools, { replaySafe: config.replaySafe ?? [] }))
-  ctx.plugin(durableModels, {})
+  ctx.plugin(durableModels, { ...config.models })
   ctx.plugin(durable, {
     dir: join(ctx.appInstance.home, 'durable'),
     tools: 'durableTools',
