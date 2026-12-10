@@ -41,8 +41,18 @@ The shared app's npm output is "up to date in 539 ms": the shared Program clones
 
 ## Where the time goes
 
-- The first app in a HOME pays the package download plus the Program's creation. A breakdown after fix 1 (one warm first-app on AION): 13.0 s prepare-electron, 3.8 s APFS clone into the Program, 0.2 s file stats, and about 3 s of the former sha256. The sha256 was only about 3 s of the old 19.3-20.6 s untimed remainder; Electron's first-use unpack is the largest part, not the hash.
-- The shared Program does its job: a later app is 6.4-6.9 s total (before fix 1: 7.2-10.5 s) instead of 26-71 s. Its own costs are the 3.6-4.2 s seal+clone and the 0.2 s stat check.
+- The first app in a HOME pays the package download plus the Program's creation. A breakdown after fix 1 (one warm first-app on AION): 13.0 s prepare-electron, 3.8 s APFS clone into the Program, 0.2 s file stats, and about 3 s of the former sha256. The sha256 was only about 3 s of the old 19.3-20.6 s untimed remainder; Electron's first-use unpack was the largest part, not the hash. After fix 2 the install no longer unpacks Electron: the first-app remainder is 3.4-4.1 s (the clone plus the stats), and the 13.2 s unpack moved to the app's first desktop launch, once, with "Preparing the desktop window (first time)...".
+- The shared Program does its job: a later app is 6.4-6.9 s total (before fix 1: 7.2-10.5 s) instead of 13-49 s. Its own costs are the 3.6-4.2 s seal+clone and the 0.2 s stat check.
+
+After both fixes, re-measured on AION (throwaway HOMEs; two runs per group unless noted):
+
+| Phase | Before any fix | After fix 1 | After fix 2 |
+|---|---|---|---|
+| First app, warm cache (total) | 29.3-29.7 s | 26.0-26.1 s | 13.2-13.3 s |
+| First app, cold (total) | 55.2-57.1 s, first 97.8 s | 51.0-71.1 s | 33.3-49.2 s |
+| First-app untimed remainder (Program creation + Electron) | 19.3-20.6 s | 16.5-17.0 s | 3.4-4.1 s |
+| Shared app (total) | 7.2-10.5 s | 6.4-6.9 s | 6.8 s |
+| First desktop launch of an app | silent 13 s in every install | silent 13 s in every install | 13.2 s once, then 0 ms, with the line |
 - The create hop is about 1.5 s warm/shared (3 s cold) including its npx install; the scaffold itself is only 0.46-0.59 s.
 - The dev entry is fast on this host: 356-423 ms to the URL and 72-97 ms to the first 200 after the node-server module loads. The CPU profile below shows why there is no single hotspot to chase.
 
@@ -75,10 +85,10 @@ The shared app's npm output is "up to date in 539 ms": the shared Program clones
 
 The startup is module loading: CJS wrapping, Node's type stripping (amaro), source maps, ESM compilation, the `typescript` package and undici. No app module holds a measurable self time; lazy imports could save at most a few hundred ms, not a second.
 
-## Ranked fixes (with the measured savings)
+## Ranked fixes (with the measured savings; 1 and 2 are done)
 
 1. **Make the Program's change detection cheap. Done (fix 1).** The check is now file size+mtime plus the hidden lockfile's hash in `program.json`, with the full sha256 only when the stats differ or on `ACRYL_VERIFY_PROGRAM=1`. Measured after: the shared-app check is 0.19 s (was 2.1-3.0 s), the first-app stats 0.18 s, the first-app total 51.0 s cold and 26.0 s warm (was 55.2-57.1 and 29.3-29.7), the shared-app total 6.4-6.9 s (was 7.2-9.7). The old sha256 was only about 3 s of the untimed first-app cost, not the whole 20 s; the breakdown above corrects that. A legacy `sha256.json` Program is verified once and migrated.
-2. **Defer Electron's unpack.** `prepareElectron` costs 13.0 s on the first app in every HOME (a first `require('electron')` unpacking its dist) even for an app that only serves the web; the Program's 3.8 s clone and 0.2 s stats follow. Unpacking on the first desktop launch instead would take 13 s off every first app that never opens a window, the largest remaining first-app cost.
+2. **Defer Electron's unpack. Done (fix 2).** The install no longer requires electron; the app's `npm run desktop` calls `prepareDesktopWindow` first, prints "Preparing the desktop window (first time)...", unpacks, and writes `path.txt`; later launches are a 0 ms no-op, and a packed app (electron-builder's runtime, no electron package) does nothing. Measured: the first-app remainder fell to 3.4-4.1 s, the warm first-app total to 13.2-13.3 s, and the first desktop launch costs 13.2 s once with the line.
 3. **Cut the 594-package default install.** Cold is 33.0-74.6 s and warm 6.8-7.0 s for the same set; the package count also inflates the Program's hash and clone. Removing packages the Blank app never uses (dev-only or optional plugins) attacks both the install and fix 1.
 4. **Remove the create hop's npx cost.** About 1.5 s warm/shared (2.9-3.5 s cold) for the npx resolution and install of `@acryldev/create-blends` before the 0.5 s scaffold. The deprecated hop is already gone; bundling or caching the create package would save the remaining 1-1.5 s.
 5. **Leave the dev start alone for now.** 0.36-0.42 s to the URL and 72-97 ms to the first page; the profile's 0.31 s active is loader overhead with no hotspot. Lazy imports are a sub-second change; fix 1 and 2 are where the seconds are.
