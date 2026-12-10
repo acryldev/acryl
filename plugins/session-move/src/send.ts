@@ -40,6 +40,17 @@ export type Sent =
   | { readonly ok: false; readonly reason: 'changed' | 'bad-thread'; readonly message: string }
   | { readonly ok: false; readonly reason: 'box-refused'; readonly status: number; readonly message: string }
 
+/** The box's own words from a JSON error answer `{ error, message }`, else the status. */
+export async function boxSaid(response: Response): Promise<string> {
+  try {
+    const said = (await response.json()) as { message?: unknown }
+    if (typeof said.message === 'string') return said.message
+  } catch {
+    // Not JSON: the status alone says it.
+  }
+  return `The box answered ${response.status}.`
+}
+
 export async function sendSessionToBox(prepared: Extract<Prepared, { ok: true }>, target: SendTarget, options: SendOptions): Promise<Sent> {
   if (prepared.findings.length > 0 && options.keyRemovalConfirmed !== true) return { ok: false, reason: 'confirm-key-removal', findings: prepared.findings }
   if (!THREAD.test(target.thread)) return { ok: false, reason: 'bad-thread', message: 'A thread name is letters, digits, - and _, at most 80.' }
@@ -53,15 +64,29 @@ export async function sendSessionToBox(prepared: Extract<Prepared, { ok: true }>
     headers: { ...target.headers, 'content-type': 'application/octet-stream', 'x-session-sha256': prepared.sha256, 'x-session-bytes': String(prepared.bytes) },
     body,
   })
-  if (!response.ok) {
-    let message = `The box answered ${response.status}.`
-    try {
-      const said = (await response.json()) as { message?: unknown }
-      if (typeof said.message === 'string') message = said.message
-    } catch {
-      // Not JSON: the status alone says it.
-    }
-    return { ok: false, reason: 'box-refused', status: response.status, message }
-  }
+  if (!response.ok) return { ok: false, reason: 'box-refused', status: response.status, message: await boxSaid(response) }
   return { ok: true, answer: (await response.json()) as ImportAnswer }
+}
+
+/** The box takes a workspace bundle of at most 200 MB. */
+export const MAX_BUNDLE_BYTES = 200 * 1024 * 1024
+
+export type WorkspaceSent =
+  | { readonly ok: true; readonly branch: string; readonly commit: string }
+  | { readonly ok: false; readonly reason: 'changed' | 'bad-thread' | 'too-large'; readonly message: string }
+  | { readonly ok: false; readonly reason: 'box-refused'; readonly status: number; readonly message: string }
+
+/** The workspace bundle to the box, after the session (spec 030: `POST /sessions/<thread>/workspace`, once per thread, onto `import/<thread>`). */
+export async function sendWorkspaceToBox(bundle: { readonly file: string; readonly bytes: number; readonly sha256: string }, target: SendTarget): Promise<WorkspaceSent> {
+  if (!THREAD.test(target.thread)) return { ok: false, reason: 'bad-thread', message: 'A thread name is letters, digits, - and _, at most 80.' }
+  if (bundle.bytes > MAX_BUNDLE_BYTES) return { ok: false, reason: 'too-large', message: 'A workspace bundle is at most 200 MB.' }
+  const body = readFileSync(bundle.file)
+  if (body.length !== bundle.bytes || createHash('sha256').update(body).digest('hex') !== bundle.sha256) {
+    return { ok: false, reason: 'changed', message: 'The bundle changed since it was made; make it again.' }
+  }
+  const url = `${target.base.replace(/\/+$/, '')}/api/webboxes/${encodeURIComponent(target.boxId)}/sessions/${encodeURIComponent(target.thread)}/workspace`
+  const response = await target.fetch(url, { method: 'POST', headers: { ...target.headers, 'content-type': 'application/octet-stream', 'x-session-sha256': bundle.sha256 }, body })
+  if (!response.ok) return { ok: false, reason: 'box-refused', status: response.status, message: await boxSaid(response) }
+  const answer = (await response.json()) as { branch: string; commit: string }
+  return { ok: true, branch: answer.branch, commit: answer.commit }
 }

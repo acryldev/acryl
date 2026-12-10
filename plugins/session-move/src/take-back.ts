@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import type { AppendOptions } from './dsh-events.ts'
 import { DshSessionError, mergeBoxTurns, type PersistenceLike } from './dsh-session.ts'
 import { readDurableTurns } from './durable-session.ts'
-import { THREAD, type SendTarget } from './send.ts'
+import { boxSaid, THREAD, type SendTarget } from './send.ts'
 
 export interface TakeBackOptions extends AppendOptions {
   /** Where the released copy is kept. */
@@ -26,21 +26,11 @@ export type TakenBack =
   /** The box let the session go and the copy is safe on disk, but it was not appended here; `file` is the copy. */
   | { readonly ok: false; readonly reason: 'not-merged'; readonly file: string; readonly message: string }
 
-const said = async (response: Response): Promise<string> => {
-  try {
-    const body = (await response.json()) as { message?: unknown }
-    if (typeof body.message === 'string') return body.message
-  } catch {
-    // Not JSON: the status alone says it.
-  }
-  return `The box answered ${response.status}.`
-}
-
 export async function takeBackFromBox(target: SendTarget, persistence: PersistenceLike, id: unknown, options: TakeBackOptions): Promise<TakenBack> {
   if (!THREAD.test(target.thread)) return { ok: false, reason: 'bad-thread', message: 'A thread name is letters, digits, - and _, at most 80.' }
   const url = `${target.base.replace(/\/+$/, '')}/api/webboxes/${encodeURIComponent(target.boxId)}/sessions/${encodeURIComponent(target.thread)}/release`
   const response = await target.fetch(url, { method: 'POST', headers: { ...target.headers } })
-  if (!response.ok) return { ok: false, reason: 'box-refused', status: response.status, message: await said(response) }
+  if (!response.ok) return { ok: false, reason: 'box-refused', status: response.status, message: await boxSaid(response) }
   const bytes = Buffer.from(await response.arrayBuffer())
   const declaredBytes = Number(response.headers.get('x-session-bytes'))
   const declaredHash = response.headers.get('x-session-sha256') ?? ''

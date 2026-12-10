@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
-import { sendSessionToBox, type SendTarget } from '../src/send.ts'
+import { sendSessionToBox, sendWorkspaceToBox, type SendTarget } from '../src/send.ts'
 import type { Prepared } from '../src/prepare.ts'
 
 const cleanup: string[] = []
@@ -81,5 +81,30 @@ describe('sending a prepared session to a box', () => {
   ])('the box refusing with %i is passed on in its own words', async (status, message) => {
     const { target } = recorder(() => Response.json({ error: status, message }, { status }))
     expect(await sendSessionToBox(prepared(), target, {})).toEqual({ ok: false, reason: 'box-refused', status, message })
+  })
+})
+
+describe('sending the workspace bundle', () => {
+  const bundle = () => {
+    const p = prepared()
+    return { file: p.file, bytes: p.bytes, sha256: p.sha256 }
+  }
+  test('the bundle goes to the workspace route with its hash and the access header; the answer names the branch', async () => {
+    const { calls, target } = recorder(() => Response.json({ branch: 'import/moved-1', commit: 'abc' }))
+    const b = bundle()
+    expect(await sendWorkspaceToBox(b, target)).toEqual({ ok: true, branch: 'import/moved-1', commit: 'abc' })
+    expect(calls[0]!.url).toBe('https://webboxes.test/api/webboxes/00000000-0000-4000-8000-000000000001/sessions/moved-1/workspace')
+    expect(calls[0]!.headers.get('x-session-sha256')).toBe(b.sha256)
+    expect(calls[0]!.headers.get('authorization')).toBe('Bearer t')
+  })
+  test('a bundle over 200 MB, or one that changed, is not sent', async () => {
+    const { calls, target } = recorder()
+    expect(await sendWorkspaceToBox({ ...bundle(), bytes: 201 * 1024 * 1024 }, target)).toMatchObject({ ok: false, reason: 'too-large' })
+    expect(await sendWorkspaceToBox({ ...bundle(), sha256: '0'.repeat(64) }, target)).toMatchObject({ ok: false, reason: 'changed' })
+    expect(calls).toEqual([])
+  })
+  test('the box refusing (the branch exists) is passed on in its words', async () => {
+    const { target } = recorder(() => Response.json({ error: 409, message: 'The branch import/moved-1 exists already.' }, { status: 409 }))
+    expect(await sendWorkspaceToBox(bundle(), target)).toEqual({ ok: false, reason: 'box-refused', status: 409, message: 'The branch import/moved-1 exists already.' })
   })
 })
