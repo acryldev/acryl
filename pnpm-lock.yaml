@@ -2200,6 +2200,25 @@ importers:
         specifier: 6.0.3
         version: 6.0.3
 
+  plugins/session-move:
+    dependencies:
+      '@acryldev/durable':
+        specifier: workspace:*
+        version: link:../durable
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.13.3
+      tsdown:
+        specifier: 0.23.0
+        version: 0.23.0(typescript@6.0.3)
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.0.3
+        version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@24.13.3)(jsdom@29.1.1(@noble/hashes@2.3.0))(msw@2.15.0(@types/node@24.13.3)(typescript@6.0.3))(vite@8.2.4(@types/node@24.13.3)(jiti@2.7.0)(yaml@2.9.0))
+
   plugins/settings:
     dependencies:
       '@deepseek-ai/schemastery':
