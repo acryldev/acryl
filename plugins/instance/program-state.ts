@@ -5,7 +5,7 @@
  * verify supplied them, or when a new file is added to an existing baseline.
  */
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** Where the Programs live in an ACRYL home. */
@@ -42,7 +42,9 @@ export function programOf(folder: string): string | undefined {
     const pkg = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as {
       dependencies?: Record<string, string>
     }
-    const version = /^[\^~]?(\d+\.\d+\.\d+(?:-[\w.]+)?)$/u.exec(String(pkg.dependencies?.['@acryldev/blends'] ?? ''))?.[1]
+    const version = /^[\^~]?(\d+\.\d+\.\d+(?:-[\w.]+)?)$/u.exec(
+      String(pkg.dependencies?.['@acryldev/blends'] ?? ''),
+    )?.[1]
     return version === undefined ? undefined : `blends-${version}`
   } catch {
     return undefined
@@ -55,7 +57,11 @@ export function programPath(home: string, key: string): string {
 }
 
 /** Every file under `root` by size and mtime (ms); symlinks and folders are not files, and the hidden lockfile has its content hash instead. */
-export function statsOf(root: string, base = '', into: Record<string, FileStat> = {}): Record<string, FileStat> {
+export function statsOf(
+  root: string,
+  base = '',
+  into: Record<string, FileStat> = {},
+): Record<string, FileStat> {
   for (const entry of readdirSync(join(root, base), { withFileTypes: true })) {
     const path = base === '' ? entry.name : `${base}/${entry.name}`
     if (entry.isDirectory()) statsOf(root, path, into)
@@ -69,7 +75,11 @@ export function statsOf(root: string, base = '', into: Record<string, FileStat> 
 }
 
 /** Every file under `root` by content, `/`-separated paths from `root`. */
-export function hashTree(root: string, base = '', into: Record<string, string> = {}): Record<string, string> {
+export function hashTree(
+  root: string,
+  base = '',
+  into: Record<string, string> = {},
+): Record<string, string> {
   for (const entry of readdirSync(join(root, base), { withFileTypes: true })) {
     const path = base === '' ? entry.name : `${base}/${entry.name}`
     if (entry.isDirectory()) hashTree(root, path, into)
@@ -98,7 +108,9 @@ export function readProgramState(program: string): ProgramState | LegacyProgramS
   const current = join(program, PROGRAM_MANIFEST)
   if (existsSync(current)) {
     try {
-      const parsed = JSON.parse(readFileSync(current, 'utf8')) as Partial<ProgramState> & { version?: number }
+      const parsed = JSON.parse(readFileSync(current, 'utf8')) as Partial<ProgramState> & {
+        version?: number
+      }
       if (parsed?.version === 2) {
         return {
           version: 2,
@@ -114,7 +126,10 @@ export function readProgramState(program: string): ProgramState | LegacyProgramS
   const legacy = join(program, PROGRAM_LEGACY_MANIFEST)
   if (existsSync(legacy)) {
     try {
-      return { version: 1, sha256: JSON.parse(readFileSync(legacy, 'utf8')) as Record<string, string> }
+      return {
+        version: 1,
+        sha256: JSON.parse(readFileSync(legacy, 'utf8')) as Record<string, string>,
+      }
     } catch {
       return undefined
     }
@@ -136,17 +151,24 @@ export function writeProgramState(program: string, state: ProgramState): void {
 }
 
 /** Whether the stored stats are exactly the tree's now. */
-export function sameStats(before: Record<string, FileStat>, now: Record<string, FileStat>): boolean {
+export function sameStats(
+  before: Record<string, FileStat>,
+  now: Record<string, FileStat>,
+): boolean {
   return (
     Object.keys(before).length === Object.keys(now).length &&
     Object.entries(before).every(
-      ([path, stat]) => now[path] !== undefined && now[path][0] === stat[0] && now[path][1] === stat[1],
+      ([path, stat]) =>
+        now[path] !== undefined && now[path][0] === stat[0] && now[path][1] === stat[1],
     )
   )
 }
 
 /** Paths whose file was added, removed or changed by stat; what a retire line names. */
-export function changedStats(before: Record<string, FileStat>, now: Record<string, FileStat>): string[] {
+export function changedStats(
+  before: Record<string, FileStat>,
+  now: Record<string, FileStat>,
+): string[] {
   return [...new Set([...Object.keys(before), ...Object.keys(now)])].filter(
     (path) =>
       before[path] === undefined ||
@@ -157,6 +179,11 @@ export function changedStats(before: Record<string, FileStat>, now: Record<strin
 }
 
 /** Paths whose content hash differs; what a retire line names when a baseline exists. */
-export function changedContent(before: Record<string, string>, now: Record<string, string>): string[] {
-  return [...new Set([...Object.keys(before), ...Object.keys(now)])].filter((path) => before[path] !== now[path])
+export function changedContent(
+  before: Record<string, string>,
+  now: Record<string, string>,
+): string[] {
+  return [...new Set([...Object.keys(before), ...Object.keys(now)])].filter(
+    (path) => before[path] !== now[path],
+  )
 }

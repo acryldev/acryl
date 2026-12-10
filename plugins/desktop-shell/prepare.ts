@@ -8,18 +8,39 @@
  */
 import { execFileSync } from 'node:child_process'
 import {
-  chmodSync, closeSync, copyFileSync, cpSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync,
+  chmodSync,
+  closeSync,
+  copyFileSync,
+  cpSync,
+  existsSync,
+  linkSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { acrylRoot, personHome } from '@acryldev/instance/home'
 import {
-  type ProgramState, hashFile, programOf, programPath, readProgramState, sameStats, snapshotProgram, writeProgramState,
+  hashFile,
+  type ProgramState,
+  programOf,
+  programPath,
+  readProgramState,
+  sameStats,
+  snapshotProgram,
+  writeProgramState,
 } from '@acryldev/instance/program-state'
 
 /** The binary's place inside Electron's `dist`, which its own `index.js` reads from `path.txt` (its fallback is right only on Linux). */
-const ELECTRON_BINARY: Partial<Record<NodeJS.Platform, string>> = { darwin: 'Electron.app/Contents/MacOS/Electron', win32: 'electron.exe' }
+const ELECTRON_BINARY: Partial<Record<NodeJS.Platform, string>> = {
+  darwin: 'Electron.app/Contents/MacOS/Electron',
+  win32: 'electron.exe',
+}
 const LOCK = '.desktop-prepare'
 const LOCK_STALE_MS = 10 * 60_000
 const LOCK_WAIT_MS = 180_000
@@ -51,7 +72,9 @@ export function programOfApp(
   platform: NodeJS.Platform = process.platform,
 ): string | undefined {
   const key = programOf(projectRoot)
-  return key === undefined ? undefined : programPath(acrylRoot(platform, env, personHome(env, platform)), key)
+  return key === undefined
+    ? undefined
+    : programPath(acrylRoot(platform, env, personHome(env, platform)), key)
 }
 
 /**
@@ -63,7 +86,8 @@ export function prepareDesktopWindow(projectRoot: string, options: PrepareOption
   const env = options.env ?? process.env
   const platform = options.platform ?? process.platform
   const program = programOfApp(projectRoot, env, platform)
-  const programElectron = program === undefined ? undefined : join(program, 'node_modules', 'electron')
+  const programElectron =
+    program === undefined ? undefined : join(program, 'node_modules', 'electron')
   if (
     program !== undefined &&
     programElectron !== undefined &&
@@ -90,7 +114,11 @@ function prepareFromProgram(
   // be blessed by this launch; the app falls back to its own electron, and the next install rebuilds or retires the Program.
   const stored = readProgramState(program)
   const now = snapshotProgram(join(program, 'node_modules'))
-  if (stored?.version !== 2 || stored.lockfile !== now.lockfile || !sameStats(stored.files, now.files)) {
+  if (
+    stored?.version !== 2 ||
+    stored.lockfile !== now.lockfile ||
+    !sameStats(stored.files, now.files)
+  ) {
     console.error(
       "desktop: the shared copy this app came from changed on this computer, so this window uses the app's own copy; the next install rebuilds the shared one.",
     )
@@ -103,7 +131,9 @@ function prepareFromProgram(
   console.log(PREPARING_DESKTOP)
   const release = acquireLock(program, options)
   if (release === undefined) {
-    console.error('desktop: another window on this computer is still preparing Electron; try again in a moment.')
+    console.error(
+      'desktop: another window on this computer is still preparing Electron; try again in a moment.',
+    )
     return false
   }
   try {
@@ -119,7 +149,11 @@ function prepareFromProgram(
       const stagedElectron = join(staging, 'node_modules', 'electron')
       try {
         if (options.unpack !== undefined) options.unpack(staging)
-        else execFileSync(process.execPath, ['-e', "require('electron')"], { cwd: staging, stdio: 'inherit' })
+        else
+          execFileSync(process.execPath, ['-e', "require('electron')"], {
+            cwd: staging,
+            stdio: 'inherit',
+          })
       } catch {
         // The launch's own require reports the failure with the clear message below; nothing half-written is renamed in.
       }
@@ -128,7 +162,8 @@ function prepareFromProgram(
         renameSync(join(stagedElectron, 'dist'), join(programElectron, 'dist'))
         const pathTxt = join(stagedElectron, 'path.txt')
         if (existsSync(pathTxt)) renameSync(pathTxt, join(programElectron, 'path.txt'))
-        else writeFileSync(join(programElectron, 'path.txt'), ELECTRON_BINARY[platform] ?? 'electron')
+        else
+          writeFileSync(join(programElectron, 'path.txt'), ELECTRON_BINARY[platform] ?? 'electron')
         sealNew(programElectron, platform)
         updateProgramState(program, stored)
       }
@@ -165,7 +200,8 @@ function syncApp(programElectron: string, appElectron: string, platform: NodeJS.
   if (!existsSync(join(appElectron, 'package.json'))) return
   if (unpacked(appElectron)) return
   for (const name of readdirSync(appElectron))
-    if (name.startsWith('.dist-preparing-')) rmSync(join(appElectron, name), { recursive: true, force: true })
+    if (name.startsWith('.dist-preparing-'))
+      rmSync(join(appElectron, name), { recursive: true, force: true })
   const temp = join(appElectron, `.dist-preparing-${process.pid}`)
   cloneTree(join(programElectron, 'dist'), temp, platform)
   rmSync(join(appElectron, 'dist'), { recursive: true, force: true })
@@ -225,11 +261,13 @@ function updateProgramState(program: string, stored: ProgramState): void {
   const nodeModules = join(program, 'node_modules')
   const after = snapshotProgram(nodeModules)
   const files = { ...stored.files }
-  for (const [path, stat] of Object.entries(after.files)) if (files[path] === undefined) files[path] = stat
+  for (const [path, stat] of Object.entries(after.files))
+    if (files[path] === undefined) files[path] = stat
   let sha256 = stored.sha256
   if (sha256 !== undefined) {
     const next = { ...sha256 }
-    for (const path of Object.keys(files)) if (next[path] === undefined) next[path] = hashFile(join(nodeModules, path))
+    for (const path of Object.keys(files))
+      if (next[path] === undefined) next[path] = hashFile(join(nodeModules, path))
     sha256 = next
   }
   writeProgramState(program, {

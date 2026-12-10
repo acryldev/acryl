@@ -4,13 +4,29 @@
  */
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { installApp } from '../../launcher/app-install.js'
 import { hashFile, snapshotProgram } from '@acryldev/instance/program-state'
-import { DESKTOP_DOWNLOAD_FAILED, PREPARING_DESKTOP, prepareDesktopWindow, programOfApp } from '../prepare.ts'
+import { installApp } from '../../launcher/app-install.js'
+import {
+  DESKTOP_DOWNLOAD_FAILED,
+  PREPARING_DESKTOP,
+  prepareDesktopWindow,
+  programOfApp,
+} from '../prepare.ts'
 
 function scratch(run: (root: string) => void | Promise<void>): Promise<void> {
   const root = mkdtempSync(join(tmpdir(), 'acryl-desktop-'))
@@ -40,7 +56,10 @@ function programSetup(root: string) {
   const app = join(root, 'app')
   const appElectron = join(app, 'node_modules', 'electron')
   mkdirSync(appElectron, { recursive: true })
-  writeFileSync(join(app, 'package.json'), JSON.stringify({ dependencies: { '@acryldev/blends': '^1.7.43' } }))
+  writeFileSync(
+    join(app, 'package.json'),
+    JSON.stringify({ dependencies: { '@acryldev/blends': '^1.7.43' } }),
+  )
   writeFileSync(join(appElectron, 'package.json'), '{"name":"electron"}')
   return { home, program, programElectron, app, appElectron }
 }
@@ -58,12 +77,24 @@ test('a Program app unpacks once into the Program, syncs the app, and leaves the
     const { home, program, programElectron, app, appElectron } = programSetup(root)
     const lines = prepareWith(root, app, { unpack: fakeUnpack })
     assert.deepEqual(lines, [PREPARING_DESKTOP])
-    assert.equal(existsSync(join(programElectron, 'dist', 'electron')), true, 'the Program carries the one dist')
+    assert.equal(
+      existsSync(join(programElectron, 'dist', 'electron')),
+      true,
+      'the Program carries the one dist',
+    )
     assert.equal(readFileSync(join(programElectron, 'path.txt'), 'utf8'), 'electron')
-    assert.equal(existsSync(join(appElectron, 'dist', 'electron')), true, 'the app was synced without unpacking its own')
+    assert.equal(
+      existsSync(join(appElectron, 'dist', 'electron')),
+      true,
+      'the app was synced without unpacking its own',
+    )
     assert.equal(existsSync(join(appElectron, 'path.txt')), true)
     assert.equal(existsSync(join(program, '.desktop-prepare')), false, 'the lock is released')
-    assert.deepEqual(readdirSync(program).filter((name) => name.startsWith('.preparing-')), [], 'no staging is left')
+    assert.deepEqual(
+      readdirSync(program).filter((name) => name.startsWith('.preparing-')),
+      [],
+      'no staging is left',
+    )
 
     const manifest = JSON.parse(readFileSync(join(program, 'program.json'), 'utf8')) as {
       version: number
@@ -73,15 +104,33 @@ test('a Program app unpacks once into the Program, syncs the app, and leaves the
     }
     assert.equal(manifest.version, 2)
     assert.equal(manifest.lockfile, hash(join(program, 'node_modules', '.package-lock.json')))
-    assert.equal(manifest.files['electron/dist/electron'] !== undefined, true, 'the new dist is in the stats')
+    assert.equal(
+      manifest.files['electron/dist/electron'] !== undefined,
+      true,
+      'the new dist is in the stats',
+    )
     assert.equal(manifest.files['electron/package.json'] !== undefined, true)
-    assert.equal(manifest.sha256['electron/dist/electron'], hash(join(programElectron, 'dist', 'electron')))
-    assert.equal(manifest.sha256['electron/package.json'], hash(join(programElectron, 'package.json')))
+    assert.equal(
+      manifest.sha256['electron/dist/electron'],
+      hash(join(programElectron, 'dist', 'electron')),
+    )
+    assert.equal(
+      manifest.sha256['electron/package.json'],
+      hash(join(programElectron, 'package.json')),
+    )
 
     const app2 = join(root, 'app2')
     mkdirSync(app2)
-    writeFileSync(join(app2, 'package.json'), JSON.stringify({ dependencies: { '@acryldev/blends': '^1.7.43' } }))
-    const installed = await installApp({ folder: app2, home, npm: async () => 0, platform: 'linux' })
+    writeFileSync(
+      join(app2, 'package.json'),
+      JSON.stringify({ dependencies: { '@acryldev/blends': '^1.7.43' } }),
+    )
+    const installed = await installApp({
+      folder: app2,
+      home,
+      npm: async () => 0,
+      platform: 'linux',
+    })
     assert.equal(installed.program, 'used', 'the updated stats keep the Program shared')
   }))
 
@@ -91,7 +140,10 @@ test('a second app on the same Program gets the Program dist by link and never u
     prepareWith(root, app, { unpack: fakeUnpack })
     const app2 = join(root, 'app2')
     mkdirSync(join(app2, 'node_modules', 'electron'), { recursive: true })
-    writeFileSync(join(app2, 'package.json'), JSON.stringify({ dependencies: { '@acryldev/blends': '^1.7.43' } }))
+    writeFileSync(
+      join(app2, 'package.json'),
+      JSON.stringify({ dependencies: { '@acryldev/blends': '^1.7.43' } }),
+    )
     writeFileSync(join(app2, 'node_modules', 'electron', 'package.json'), '{"name":"electron"}')
     const lines = prepareWith(root, app2, {
       unpack: () => {
@@ -109,7 +161,11 @@ test('the lock stops a second prepare, and a stale lock from a dead one is taken
     const lock = join(program, '.desktop-prepare')
     writeFileSync(lock, '1')
     const blocked = prepareWith(root, app, { unpack: fakeUnpack, lockWaitMs: 50 })
-    assert.deepEqual(blocked, [PREPARING_DESKTOP], 'it says what it is doing, waits, then gives up without unpacking')
+    assert.deepEqual(
+      blocked,
+      [PREPARING_DESKTOP],
+      'it says what it is doing, waits, then gives up without unpacking',
+    )
     assert.equal(existsSync(join(program, 'node_modules', 'electron', 'dist')), false)
     const old = new Date(Date.now() - 60 * 60_000)
     utimesSync(lock, old, old)
@@ -123,7 +179,11 @@ test('the Program read-only seal covers the new dist on Linux; a failed unpack r
   scratch((root) => {
     const { app, programElectron } = programSetup(root)
     prepareWith(root, app, { unpack: fakeUnpack })
-    assert.equal(statSync(join(programElectron, 'dist', 'electron')).mode & 0o222, 0, 'the new file is read-only')
+    assert.equal(
+      statSync(join(programElectron, 'dist', 'electron')).mode & 0o222,
+      0,
+      'the new file is read-only',
+    )
     assert.equal(statSync(join(programElectron, 'path.txt')).mode & 0o222, 0)
   }))
 
@@ -136,7 +196,11 @@ test('a failed unpack leaves no dist in the Program', () =>
       },
     })
     assert.deepEqual(failed, [PREPARING_DESKTOP])
-    assert.equal(existsSync(join(programElectron, 'dist')), false, 'a failed unpack renames nothing in')
+    assert.equal(
+      existsSync(join(programElectron, 'dist')),
+      false,
+      'a failed unpack renames nothing in',
+    )
   }))
 
 test('a Program changed before the launch is not blessed: the app falls back, and the next install retires it', () =>
@@ -165,15 +229,37 @@ test('a Program changed before the launch is not blessed: the app falls back, an
       console.error = error
     }
     assert.match(errors.join('\n'), /changed on this computer/u)
-    assert.equal(existsSync(join(app, 'node_modules', 'electron', 'dist', 'electron')), true, 'the app used its own copy')
-    assert.equal(existsSync(join(program, 'node_modules', 'electron', 'dist')), false, 'the Program was not unpacked')
-    const manifest = JSON.parse(readFileSync(join(program, 'program.json'), 'utf8')) as { files: Record<string, unknown> }
-    assert.equal(manifest.files['electron/dist/electron'], undefined, 'the change was not blessed into the state')
+    assert.equal(
+      existsSync(join(app, 'node_modules', 'electron', 'dist', 'electron')),
+      true,
+      'the app used its own copy',
+    )
+    assert.equal(
+      existsSync(join(program, 'node_modules', 'electron', 'dist')),
+      false,
+      'the Program was not unpacked',
+    )
+    const manifest = JSON.parse(readFileSync(join(program, 'program.json'), 'utf8')) as {
+      files: Record<string, unknown>
+    }
+    assert.equal(
+      manifest.files['electron/dist/electron'],
+      undefined,
+      'the change was not blessed into the state',
+    )
 
     const app2 = join(root, 'app2')
     mkdirSync(app2)
-    writeFileSync(join(app2, 'package.json'), JSON.stringify({ dependencies: { '@acryldev/blends': '^1.7.43' } }))
-    const installed = await installApp({ folder: app2, home, npm: async () => 0, platform: 'linux' })
+    writeFileSync(
+      join(app2, 'package.json'),
+      JSON.stringify({ dependencies: { '@acryldev/blends': '^1.7.43' } }),
+    )
+    const installed = await installApp({
+      folder: app2,
+      home,
+      npm: async () => 0,
+      platform: 'linux',
+    })
     assert.equal(installed.program, 'retired', 'the launcher still sees the changed Program')
   }))
 
@@ -222,9 +308,18 @@ test('programOfApp finds the Program from the app install marker, and none other
   scratch((root) => {
     const app = join(root, 'app')
     mkdirSync(app)
-    writeFileSync(join(app, 'package.json'), JSON.stringify({ dependencies: { '@acryldev/blends': '~1.7.43' } }))
-    assert.equal(programOfApp(app, { HOME: root }, 'linux'), join(root, '.acryl', 'program', 'blends-1.7.43'))
-    writeFileSync(join(app, 'package.json'), JSON.stringify({ dependencies: { '@acryldev/blends': 'latest' } }))
+    writeFileSync(
+      join(app, 'package.json'),
+      JSON.stringify({ dependencies: { '@acryldev/blends': '~1.7.43' } }),
+    )
+    assert.equal(
+      programOfApp(app, { HOME: root }, 'linux'),
+      join(root, '.acryl', 'program', 'blends-1.7.43'),
+    )
+    writeFileSync(
+      join(app, 'package.json'),
+      JSON.stringify({ dependencies: { '@acryldev/blends': 'latest' } }),
+    )
     assert.equal(programOfApp(app, { HOME: root }, 'linux'), undefined)
   }))
 
@@ -232,7 +327,9 @@ test('programOfApp finds the Program from the app install marker, and none other
 function prepareWith(
   root: string,
   app: string,
-  options: Parameters<typeof prepareDesktopWindow>[1] & { readonly unpack?: (staging: string) => void },
+  options: Parameters<typeof prepareDesktopWindow>[1] & {
+    readonly unpack?: (staging: string) => void
+  },
 ): string[] {
   const lines: string[] = []
   const log = console.log
