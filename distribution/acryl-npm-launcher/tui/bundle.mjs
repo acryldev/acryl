@@ -28,7 +28,7 @@ export async function bundleLauncher(file) {
   })
   // The opener every launcher runs (plugins/launcher/os-launchers.js copies these into ~/.acryl/shortcuts) is read from beside this file, and so is the
   // one install of apps (managed.js INSTALL_CLI runs app-install-cli.mjs, which imports app-install.js).
-  for (const file of ['shortcut-open.mjs', 'model-key.js', 'app-install.js', 'app-install-cli.mjs']) copyFileSync(resolve(here, '..', '..', '..', 'plugins', 'launcher', file), resolve(dirname(out), file))
+  for (const file of ['shortcut-open.mjs', 'model-key.js', 'timing.mjs', 'app-install.js', 'app-install-cli.mjs']) copyFileSync(resolve(here, '..', '..', '..', 'plugins', 'launcher', file), resolve(dirname(out), file))
   return out
 }
 

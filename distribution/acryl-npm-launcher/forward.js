@@ -64,6 +64,14 @@ function newAppSteps(spec, rest, context) {
   return steps
 }
 
+/** The steps before the app is ready (make and install) and, when the run ends by starting it, the starting step. */
+export function readySteps(steps) {
+  const last = steps.at(-1)
+  return last !== undefined && last.label.startsWith('starting ')
+    ? { ready: steps.slice(0, -1), after: [last] }
+    : { ready: steps, after: [] }
+}
+
 /** The door of an app: the same file the app's `npm run acryl` runs. */
 export const DOOR = join('plugins', 'door', 'src', 'cli', 'acryl.ts')
 
