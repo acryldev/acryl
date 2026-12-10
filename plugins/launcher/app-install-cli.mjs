@@ -1,6 +1,9 @@
 // `node app-install-cli.mjs --home <ACRYL home> [-- <npm arguments>]`, run in the app's folder: installApp (app-install.js) as one command, so
 // `acryl` and Control Center run the same install the way they run any command (its output is npm's, plus one `acryl:` line about the Program).
 import { installApp, runNpm } from './app-install.js'
+import { timed } from './timing.mjs'
+
+const cliStarted = process.hrtime.bigint()
 
 const argv = process.argv.slice(2)
 const home = argv[argv.indexOf('--home') + 1]
@@ -13,4 +16,5 @@ if (!argv.includes('--home') || home === undefined || home === '--') {
 const { code } = await installApp({
   folder: process.cwd(), home, npm: runNpm, say: line => console.log(`acryl: ${line}`), ...(dash === -1 ? {} : { npmArgs: argv.slice(dash + 1) }),
 })
+timed('app-install', cliStarted)
 process.exitCode = code

@@ -13,6 +13,7 @@ import {
 } from 'node:fs'
 import { basename, join, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { timed } from './timing.mjs'
 
 /**
  * The command form of installApp, for a caller that runs commands (Control Center's runner). Beside this file: in the package, and beside
@@ -180,12 +181,16 @@ export async function installApp({
     }
   }
   const existing = shared && existsSync(join(program, MANIFEST))
+  const sharedStarted = process.hrtime.bigint()
   if (existing) {
     say(`Starting from the shared ${key} already on this computer; only this app's own packages are added.`)
     sealProgram(program, platform)
     place(join(program, 'node_modules'), join(folder, 'node_modules'), platform)
   }
+  timed('shared-install', sharedStarted)
+  const installStarted = process.hrtime.bigint()
   const code = await npm([...npmArgs], folder)
+  timed('install', installStarted)
   if (code !== 0 || !shared) return { code, program: 'none' }
 
   if (existing) {

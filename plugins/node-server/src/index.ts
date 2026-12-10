@@ -24,6 +24,15 @@ import { UpgradeHub, type UpgradeHubOptions } from './upgrade-hub.ts'
 import type { UpgradeWebSocket } from '@acryldev/router/helpers'
 import type { WebSocketLike } from './adapter/websocket-types.ts'
 
+/** When this module loaded: the start of "host listening" and "first page served" (spec 001 T101). */
+const boot = process.hrtime.bigint()
+
+/** Spec 001 T101: `ACRYL_TIMING=1` prints `acryl timing: <phase> <ms>`; off (and silent) otherwise. */
+function timed(phase: string): void {
+  if (process.env.ACRYL_TIMING !== '1') return
+  console.log(`acryl timing: ${phase} ${Number((process.hrtime.bigint() - boot) / 1000000n)}`)
+}
+
 export { serveStatic, type ServeStaticOptions } from './adapter/serve-static.ts'
 export { RequestError } from './adapter/request.ts'
 export { testWebSocket, type TestSocket, type TestWebSocketOptions, type TestWebSocketResult } from './test-websocket.ts'
@@ -119,11 +128,16 @@ export class NodeServer extends Service {
   private readonly gates: RequestGate[] = []
   /** One raw dispatch per upgrade request: a second listener (or a re-added one) must never emit the same request again. */
   private readonly rawUpgradeSeen = new WeakSet<IncomingMessage>()
+  /** Whether "first page served" was printed (ACRYL_TIMING=1). */
+  private served = false
+  /** ACRYL_TIMING=1, decided once here: the request path is untouched when it is off. */
+  private readonly timing: boolean
 
   constructor(ctx: Context, config: Config) {
     super(ctx, 'nodeServer')
     this.config = config
     this.hostname = config.hostname
+    this.timing = process.env.ACRYL_TIMING === '1'
     const router = ctx.router
     this.router = router
     // The handler sees the router's bindings (`c.env.connection`), not the raw `incoming`/`outgoing` pair. The global `Request` and
@@ -178,7 +192,16 @@ export class NodeServer extends Service {
           })()
           return RAW_RESPONSE_HANDLED
         }
-        return router.fetch(new AdapterRequest(request), { remoteAddress: incoming.socket.remoteAddress, localPort: incoming.socket.localPort })
+        const response = router.fetch(new AdapterRequest(request), {
+          remoteAddress: incoming.socket.remoteAddress,
+          localPort: incoming.socket.localPort,
+        })
+        return this.timing
+          ? response.then((value) => {
+              this.markServed()
+              return value
+            })
+          : response
       },
       hostname: config.hostname,
       overrideGlobalObjects: false,
@@ -307,7 +330,20 @@ export class NodeServer extends Service {
    * socket facts. The raw routes do not run for that request.
    */
   throughRouter(request: Request, connection: ConnectionInfo = {}): Promise<Response> {
-    return this.router.fetch(new AdapterRequest(request), connection)
+    const response = this.router.fetch(new AdapterRequest(request), connection)
+    return this.timing
+      ? response.then((value) => {
+          this.markServed()
+          return value
+        })
+      : response
+  }
+
+  /** Print the first page's time once; a later response changes nothing. */
+  private markServed(): void {
+    if (this.served) return
+    this.served = true
+    timed('first page served')
   }
 
   /**
@@ -382,6 +418,7 @@ export class NodeServer extends Service {
           this.server.listen(candidate, hostname, () => { this.server.off('error', onError); resolve() })
         })
         this.bound = (this.server.address() as AddressInfo).port
+        timed('host listening')
         return
       } catch (error) {
         if (!isPortUnavailable(error)) throw error

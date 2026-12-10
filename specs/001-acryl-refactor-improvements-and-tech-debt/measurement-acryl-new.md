@@ -1,38 +1,86 @@
 # Measurement: acryl new (T101, 2026-12-10, AION)
 
-`npx acryl@latest new acryl-app` on AION (Mac mini M4, 10 cores, node v24.14.0, npm 11.9.0), every run with a throwaway HOME and its npm cache inside it. Status: the flow's phases are measured where a manual run could be timed; the scripted cold/warm/shared table is blocked (below), so parts are marked not measured rather than guessed.
+`acryl new` on AION (Mac mini M4, 10 cores, 16 GB, macOS 26.5.1, node v24.14.0, npm 11.9.0), every run with a throwaway HOME and its npm cache inside it. Instrumented with the branch's `ACRYL_TIMING=1` (launcher install phases and total, create scaffold, node-server host and first page). Status: cold, warm-cache and shared-install groups measured three times each; the dev entry profiled.
 
-## What the flow does (from acryl@0.3.9's code and one manual run)
+## Method
 
-- `acryl new <name>` (forward.js) runs three steps: `npm exec --yes create-acrylblends@latest -- <name> --no-install` (make), then `node app-install-cli.mjs --home <home>` in the app folder (install, from the shared Program when one fits), then, only in a terminal, `npm run dev`.
-- The make step fetches **create-acrylblends@1.7.40**, whose own deprecation line reads "Renamed to @acryldev/create-blends: run npm create @acryldev/blends or npx @acryldev/create-blends". `@acryldev/create-blends` is at 1.7.43, and acryl@0.3.9 still names the old package (`CREATE_SPEC = 'create-acrylblends@latest'`).
-- The scaffold is 133 files ("created app (blank) ... 133 files ...").
-- The install prints "added 594 packages in 1m" and then "Kept this app's framework as the shared blends-1.7.43: the next app on it adds only its own packages."
+- The launcher is the branch's `distribution/acryl-npm-launcher`, bundled with `node tui/bundle.mjs launcher.js` (the bundle also copies `timing.mjs` beside `app-install.js`; without that the packaged launcher cannot install at all). Runs are `node bin.js new <name> --no-start` with `ACRYL_TIMING=1`.
+- `ACRYL_CREATE` pinned a `pnpm pack` tarball of the branch's `@acryldev/create-blends` (1.7.43), because the published create has no scaffold line. `pnpm pack` rewrites the `workspace:^` dependencies to the published versions; a plain `npm pack` keeps them and npx fails on it.
+- Groups: **cold** = fresh HOME and empty npm cache each run; **warm cache** = fresh HOME, npm cache pointed at the first cold run's cache (still no shared Program in the HOME); **shared** = the first cold HOME, apps 2-4 on its shared Program. Three runs each.
+- One interactive TTY session (a login shell with NVM's node). The first session ran over the LAN address; it dropped after the shared-app-4 run, and the dev/profile runs were repeated over Tailscale in the same kind of TTY session. The host was shared with the owner's agents (load about 2.3); numbers are single-host wall times, not a quiet-lab benchmark.
+- The dev entry is the shared app's `src/main.ts` with the branch's `plugins/node-server/src` copied over the published one (the app otherwise runs the published framework, which has no timing); HOME is the throwaway shared HOME. The profiled run has a measurement-only 4 s exit timer (`ACRYL_PROFILE_EXIT=1`) because the app's SIGINT stop did not finish while a hung curl request was active; the profile's idle time is that wait.
+- One early dev attempt ran without the throwaway HOME and created one test app folder under the real `~/.acryl/apps`; it was removed, and the owner's `~/.acryl` content was otherwise untouched. Every number below is from throwaway HOMEs.
+
+## What the flow does (current main and branch)
+
+- `acryl new <name>` (forward.js) runs three steps: `npm exec --yes @acryldev/create-blends -- <name> --no-install` (make), `node app-install-cli.mjs --home <home>` in the app folder (install, from the shared Program when one fits), then, only in a terminal, `npm run dev`. The deprecated `create-acrylblends` hop is fixed on main (fe68d3f9); the published `acryl@0.3.9` on npm predates it.
+- The create step writes the Blank app: 133 files, plugins instance, router, node-server, manifest, save, home, sandbox, extensions, plugin-share, door, web-server, page.
+- The install prints "added 594 packages" and then "Kept this app's framework as the shared blends-1.7.43: the next app on it adds only its own packages."
+- The app's dev script is `node --watch --import ./plugins/node-server/src/register.ts src/main.ts`; there is no predev check-node in the current Blank template.
 
 ## Measured numbers
 
-| Phase | Cold (fresh HOME and cache) | Warm cache | Shared install |
+Seconds per run; medians in brackets. Cold, warm and shared are three runs each (the first cold run is a first-download outlier).
+
+| Phase | Cold (fresh HOME + cache) | Warm cache (fresh HOME, cached npm) | Shared install (2nd-4th app in one HOME) |
 |---|---|---|---|
-| npx resolving and fetching acryl@0.3.9 | 1.70 s, 1.07 s, 1.07 s (3 runs); npm cache 1.2 MB | not measured | not measured |
-| create-acrylblends@1.7.40 fetch | not separated from the scaffold | not measured | not measured |
-| Scaffold (133 files) | not measured | not measured | not measured |
-| npm install (594 packages) | "in 1m" (npm's own line, one manual run) | not measured | not measured |
-| Shared-install decision | kept (blends-1.7.43), one manual run | - | not measured |
-| predev check-node | not measured | not measured | not measured |
-| dev to URL / to first 200 | not measured | not measured | not measured |
+| npx resolving/fetching acryl | not measured here (branch launcher runs from disk; earlier npx measurement: 1.70 s cold, 1.07 s warm) | - | - |
+| create hop: make step, derived (total - app-install - scaffold) | 2.92, 2.91, 2.35 [2.91] | 1.57, 1.48, 1.61 [1.57] | 1.48, 3.64, 1.51 [1.51] |
+| scaffold (create package's line) | 0.59, 0.57, 0.48 [0.57] | 0.54, 0.54, 0.51 [0.54] | 0.46, 0.47, 0.47 [0.47] |
+| npm install (npm's own time) | 74.58, 34.10, 33.04 [34.10] | 6.97, 6.79, 6.89 [6.89] | 0.68, 0.62, 0.61 [0.62] |
+| shared Program setup (timed shared-install: seal + APFS clone) | 0, 0, 0 | 0, 0, 0 | 4.12, 3.69, 3.60 [3.69] |
+| Program creation/check, untimed (app-install - shared-install - install) | 19.68, 19.49, 19.29 [19.49] | 20.59, 20.48, 20.59 [20.59] | 2.98, 2.10, 0.97 [2.10] |
+| app-install whole | 94.26, 53.58, 52.33 [53.58] | 27.56, 27.27, 27.48 [27.48] | 7.78, 6.41, 5.18 [6.41] |
+| total (launcher's own line, start to ready) | 97.77, 57.06, 55.16 [57.06] | 29.66, 29.29, 29.60 [29.60] | 9.73, 10.51, 7.16 [9.73] |
+| predev check-node | not present in the Blank template | - | - |
+| dev to URL (shell wall: process start to the app's listening line) | 0.423, 0.358, 0.356 s | - | - |
+| host listening (node-server line; from its module load) | 16, 15, 15 ms | - | - |
+| first page served (node-server line; 200 from the first request) | 72, 83, 77 ms | - | - |
 
-## Why the table is incomplete
+The shared app's npm output is "up to date in 539 ms": the shared Program clones the framework tree and the app adds no packages. The 594 packages are the same in every group.
 
-Four scripted harnesses ran on AION and their timings are not trustworthy: child processes spawned from a script started over `ssh host 'bash script &'` die in about 50 ms with no output (whether from bash `$( )` timers, /usr/bin/time, a Python subprocess runner or a Node spawnSync), while the very same commands typed into an interactive session run correctly (the manual run above is one). The timing helper itself also returned 0 ms differences under `ssh -t`. Measured on a TTY directly, `npx --yes acryl@0.3.9 --version` filled 1.2 MB of cache yet reported 0 ms.
+## Where the time goes
 
-## Fixes visible already (ranked, before the remaining phases are measured)
+- The first app in a HOME pays the package download plus the Program's creation: the untimed 19.3-20.6 s is the sha256 manifest over the whole 594-package tree plus the APFS clone into the Program. The warm-cache run's total (29.6 s) is mostly this, not the 6.9 s install.
+- The shared Program does its job: a later app is 7.2-10.5 s total instead of 29.6-97.8 s. Its own costs are the 3.6-4.1 s seal+clone and a 1-3 s re-hash of the Program after the install.
+- The create hop is about 1.5 s warm/shared (3 s cold) including its npx install; the scaffold itself is only 0.46-0.59 s.
+- The dev entry is fast on this host: 356-423 ms to the URL and 72-97 ms to the first 200 after the node-server module loads. The CPU profile below shows why there is no single hotspot to chase.
 
-1. **Drop the deprecated create hop** (acryl 0.3.9 calls `create-acrylblends@latest`; that package is deprecated at 1.7.40 and renamed `@acryldev/create-blends`, 1.7.43). One npx resolution and one deprecated package removed; expected saving: the create fetch step, about a second and one npm round trip, plus the deprecation warning for every person.
-2. **592-594 packages for a Blank app.** The number is npm's own ("added 594 packages in 1m"). The blank app's dependency set is the first thing to look at: every package that the frame or the host needs only in dev, or at all, removed from the app's default install.
-3. **The shared Program works but only after an install ran once.** A default pnpm or an npm shared store would cut the second app's install to its own delta (today the second app reuses the tree only when the first kept it).
-4. **check-node and the dev start are per-run costs that can be lazy** (predev spawns a node process on every `npm run dev`; the dev entry imports the whole frame before the first page).
-5. **Startup profiling is still due**: `node --cpu-prof` on the app's dev entry (src/main.ts in the Blank template; `scripts/ide-host.mjs` is the generated IDE host) and top self-time modules, deepseek-harness pieces included.
+## CPU profile of the dev entry
 
-## Next step
+`node --cpu-prof` over the app's `src/main.ts` (startup + one request), 2933 samples, 4.32 s wall, 0.31 s active, 4.00 s idle (the exit timer). Top 20 by self time (active only):
 
-Measure the remaining phases interactively in one TTY session on AION (each phase one command, timings from `date +%s` replaced by a single Python one-liner run as its own command), then fill the table and the ranked savings with numbers. No code changed for this measurement.
+```
+57.1 ms  wrapSafe                  node:internal/modules/cjs/loader:1701
+13.5 ms  __require                 node:internal/deps/amaro/dist/index:8
+12.0 ms  lineLengths               node:internal/source_map/source_map_cache:257
+ 4.0 ms  lineLengths               node:internal/source_map/source_map_cache:257
+ 3.1 ms  lineLengths               node:internal/source_map/source_map_cache:257
+ 3.0 ms  compileSourceTextModule   node:internal/modules/esm/utils:316
+ 3.0 ms  maybeCacheSourceMap       node:internal/source_map/source_map_cache:157
+ 3.0 ms  compileSourceTextModule   node:internal/modules/esm/utils:316
+ 3.0 ms  __export                 .../node_modules/typescript/lib/typescript.js:22
+ 3.0 ms  lib/web/webidl/index.js   node:internal/deps/undici/undici:4699
+ 2.5 ms  compileSourceTextModule   node:internal/modules/esm/utils:316
+ 1.5 ms  wasm-function[160]       wasm://wasm/009f676a:1
+ 1.5 ms  wasm-function[184]       wasm://wasm/009f676a:1
+ 1.5 ms  wasm-function[1540]      wasm://wasm/009f676a:1
+ 1.5 ms  wasm-function[618]       wasm://wasm/009f676a:1
+ 1.5 ms  wasm-function[1210]      wasm://wasm/009f676a:1
+ 1.5 ms  wasm-function[1177]      wasm://wasm/009f676a:1
+ 1.5 ms  compileSourceTextModule  node:internal/modules/esm/utils:316
+ 1.5 ms  compileSourceTextModule  node:internal/modules/esm/utils:316
+ 1.5 ms  open                     :0
+```
+
+The startup is module loading: CJS wrapping, Node's type stripping (amaro), source maps, ESM compilation, the `typescript` package and undici. No app module holds a measurable self time; lazy imports could save at most a few hundred ms, not a second.
+
+## Ranked fixes (with the measured savings)
+
+1. **Make the Program's change detection cheap.** The untimed 19.3-20.6 s on the first app per HOME and 1-3 s on each shared app is the full-tree sha256 after the install; the 3.6-4.1 s shared-install is the seal+APFS clone. A stat-based manifest (path, size, mtime) or the lockfile's integrity, plus checking only the app's own delta, should turn 20 s into about a second and remove the per-app re-hash. Expected: ~19-20 s off the first app in a HOME, ~2-3 s off every shared app.
+2. **Cut the 594-package default install.** Cold is 33.0-74.6 s and warm 6.8-7.0 s for the same set; the package count also inflates the Program's hash and clone. Removing packages the Blank app never uses (dev-only or optional plugins) attacks both the install and fix 1.
+3. **Remove the create hop's npx cost.** About 1.5 s warm/shared (2.9-3.5 s cold) for the npx resolution and install of `@acryldev/create-blends` before the 0.5 s scaffold. The deprecated hop is already gone; bundling or caching the create package would save the remaining 1-1.5 s.
+4. **Leave the dev start alone for now.** 0.36-0.42 s to the URL and 72-97 ms to the first page; the profile's 0.31 s active is loader overhead with no hotspot. Lazy imports are a sub-second change; fix 1 and 2 are where the seconds are.
+5. **Expect the first cold run to be slower.** 97.8 s versus 55-57 s for the next cold runs is the first download/network warm-up, not code.
+
+The shared Program (the earlier list's fix 3) is confirmed: later apps are about 10 s, versus 30-98 s without it. Its remaining cost is maintenance, targeted by fix 1.
