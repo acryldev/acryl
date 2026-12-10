@@ -131,6 +131,11 @@ describe('the plan of a move', () => {
     })
   })
 
+  test('a command the person ran in the chat (/permission) stays here and is counted by name', () => {
+    const plan = planMove(parseDshLog(log([['command/run', { commandId: 'c', name: 'permission', args: ' read-only', source: { kind: 'user' } }], ['command/done', { commandId: 'c', kind: 'success', text: 'preset read-only' }], ...simple()])))
+    expect(plan.ok && plan.leftHere).toMatchObject({ 'command/run:permission': 1, 'command/done': 1 })
+  })
+
   describe('refusals: what the converter cannot carry is named, never dropped', () => {
     const refusedWith = (events: Parameters<typeof log>[0], pattern: RegExp): void => {
       const plan = planMove(parseDshLog(log(events)))

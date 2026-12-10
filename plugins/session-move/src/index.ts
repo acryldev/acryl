@@ -6,3 +6,4 @@ export { MoveWriteError, readDurableTurns, writeDurableSession } from './durable
 export type { WriteOptions } from './durable-session.ts'
 export { appendTurnsToDshLog } from './dsh-events.ts'
 export type { AppendOptions } from './dsh-events.ts'
+export { readDshSessionText } from './dsh-files.ts'

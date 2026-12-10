@@ -86,7 +86,6 @@ const REFUSED_PREFIXES: ReadonlyArray<readonly [string, string]> = [
   ['subagent/', 'subagent: delegated agents have their own sessions that are not carried'],
   ['tool-workflow/', 'subagent workflow: delegated agents have their own sessions that are not carried'],
   ['tool/ptc', 'programmatic tool calls (code that calls tools) are not carried'],
-  ['command/', 'a command the person ran in the chat: its output is model-visible and is not carried'],
   ['goal/', 'a session goal is not carried'],
   ['plan/', 'plan mode is not carried'],
   ['image/', 'image handling: attachments are not carried'],
@@ -253,6 +252,16 @@ export function planMove(log: DshLog): MovePlan {
       continue
     }
     if (event.type === 'session') continue
+    if (event.type === 'command/run') {
+      // A slash command of the local chat (/permission, /model, ...): it changes this session's settings, and anything it adds to the conversation arrives as
+      // its own events, which are carried or refused on their own. Counted by name, so the person can be told what stayed.
+      left(`command/run:${typeof event.data.name === 'string' ? event.data.name : 'unknown'}`)
+      continue
+    }
+    if (event.type === 'command/done') {
+      left('command/done')
+      continue
+    }
     if (LEFT_HERE.has(event.type)) {
       left(event.type)
       continue
