@@ -173,11 +173,15 @@ describe('create', () => {
 
   it('ACRYL_TIMING=1 prints the scaffold phase for a built-in template; nothing prints without it', async () => {
     const off = fakeIo()
-    expect(await runCreate(['timed-off', '--template', 'blank', '--no-install', '-y'], off.io)).toBe(0)
+    expect(
+      await runCreate(['timed-off', '--template', 'blank', '--no-install', '-y'], off.io),
+    ).toBe(0)
     expect(off.out()).not.toContain('acryl timing:')
     const on = fakeIo()
     on.io.env.ACRYL_TIMING = '1'
-    expect(await runCreate(['timed-on', '--template', 'blank', '--no-install', '-y'], on.io)).toBe(0)
+    expect(await runCreate(['timed-on', '--template', 'blank', '--no-install', '-y'], on.io)).toBe(
+      0,
+    )
     expect(on.out()).toMatch(/acryl timing: scaffold \d+\n/)
   })
 
