@@ -161,6 +161,14 @@ export function processIo(): Io {
   }
 }
 
+/** Spec 001 T101: `ACRYL_TIMING=1` prints `acryl timing: <phase> <ms>`; off (and silent) otherwise. */
+function timed(phase: string, start: bigint, io: Io): void {
+  if (io.env.ACRYL_TIMING !== '1') return
+  io.stdout.write(
+    `acryl timing: ${phase} ${Number((process.hrtime.bigint() - start) / 1000000n)}\n`,
+  )
+}
+
 export interface CreateOptions {
   directory: string | undefined
   template: Template | undefined
@@ -403,6 +411,7 @@ async function createFromSource(
     io.stderr.write(`error: ${target} is not empty; nothing was changed\n`)
     return 1
   }
+  const scaffoldStart = process.hrtime.bigint()
   const scratch = mkdtempSync(join(tmpdir(), 'acryl-create-blends-'))
   try {
     const name = nameFrom(target)
@@ -581,6 +590,7 @@ async function createFromSource(
           : `  ${existsSync(join(target, 'README.md')) ? 'see README.md or the package.json scripts' : 'see the package.json scripts'}\n`
       }`,
     )
+    timed('scaffold', scaffoldStart, io)
     return 0
   } catch (error) {
     if (error instanceof SourceError) {

@@ -134,6 +134,17 @@ describe('template sources', () => {
     expect(s.runs).toEqual([]) // nothing installed or run
   })
 
+  it('ACRYL_TIMING=1 prints the scaffold phase; nothing prints without it', async () => {
+    const tgz = pack(app())
+    const off = fakeIo()
+    expect(await runCreate(['timed-off', tgz], off.io), off.err()).toBe(0)
+    expect(off.out()).not.toContain('acryl timing:')
+    const on = fakeIo()
+    on.io.env.ACRYL_TIMING = '1'
+    expect(await runCreate(['timed-on', tgz], on.io), on.err()).toBe(0)
+    expect(on.out()).toMatch(/acryl timing: scaffold \d+\n/)
+  })
+
   it('fetches a GitHub source as a tarball from codeload, never a clone', async () => {
     const tgz = pack(app(), 'starter-main')
     const urls: string[] = []
