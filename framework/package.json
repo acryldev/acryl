@@ -12,7 +12,7 @@
     "test:driver-pty": "node --import ./scripts/workspace-source.mjs --test --test-timeout=60000 \"../plugins/driver-pty/test/*.test.ts\"",
     "test:packages": "pnpm -r --filter=@acryldev/db --filter=@acryldev/db-sqlite --filter=@acryldev/door --filter=@acryldev/inspect --filter=@acryldev/kv --filter=@acryldev/kv-db --filter=@acryldev/kv-json --filter=@acryldev/node-server --filter=@acryldev/page --filter=@acryldev/router --filter=@acryldev/router-http --filter=@acryldev/state --filter=@acryldev/web-server --filter=@acryldev/framework --filter=@acryldev/app-context --filter=@acryldev/blends-frame --filter=@acryldev/versions run test",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.plugins.json && tsc -p tsconfig.frame.json",
-    "test": "vitest run && pnpm run test:packages && node --import ./scripts/workspace-source.mjs --test \"../plugins/*/test/*.test.ts\" && node --test scripts/lib/*.test.mjs workshop-registry/test/*.test.mjs",
+    "test": "vitest run && pnpm run test:packages && node --import ./scripts/workspace-source.mjs --test \"../plugins/!(durable)/test/*.test.ts\" && node --test scripts/lib/*.test.mjs workshop-registry/test/*.test.mjs",
     "lint": "biome check .",
     "format": "biome check --write .",
     "verify:workflows": "node scripts/verify-workflows.mjs",

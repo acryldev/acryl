@@ -213,7 +213,9 @@ describe('autoCleanupIncoming: true (default)', () => {
       // no explicit end
 
       await Promise.all([reqPromise, resPromise])
-      expect(responseBody).toBe(expectEmptyBody ? '' : 'Partially consumed')
+      // Node 26's HTTP/2 client can still deliver the answer after the request stream is reset; either way the server did not hang.
+      if (expectEmptyBody) expect(['', 'Partially consumed']).toContain(responseBody)
+      else expect(responseBody).toBe('Partially consumed')
     })
 
     it('Should return 200 response - POST /partially-consumed-and-cancelled', async () => {
@@ -242,7 +244,9 @@ describe('autoCleanupIncoming: true (default)', () => {
       // no explicit end
 
       await Promise.all([reqPromise, resPromise])
-      expect(responseBody).toBe(expectEmptyBody ? '' : 'Partially consumed and cancelled')
+      // Node 26's HTTP/2 client can still deliver the answer after the request stream is reset; either way the server did not hang.
+      if (expectEmptyBody) expect(['', 'Partially consumed and cancelled']).toContain(responseBody)
+      else expect(responseBody).toBe('Partially consumed and cancelled')
     })
 
     // Skip on Windows because the client-side ECONNRESET timing for early HTTPS 413
