@@ -1,0 +1,19 @@
+{
+  "dependencies": {},
+  "description": "The Floo hosting kit for Blends: flooMcpServer() names Floo's remote MCP server (OAuth, or a bearer token from FLOO_KEY) so an agent can deploy and manage the Blend on Floo, and flooRuntimeEnv() reads the PORT and DATABASE_URL (Floo managed Postgres) the deployed app runs with. Plain code, no Cordis.",
+  "entries": {
+    "": "src/index.ts"
+  },
+  "imports": {
+    "#acryl-floo": "floo/src/index.ts"
+  },
+  "inject": [],
+  "mount": "plain library, not a service: import { flooMcpServer, flooRuntimeEnv } from '@acryldev/floo'; give flooMcpServer() to the agent's MCP client config to deploy to Floo, and call flooRuntimeEnv() at startup in the deployed app",
+  "name": "floo",
+  "omit": [
+    "**/*.test.*",
+    "**/*.spec.*"
+  ],
+  "provides": [],
+  "requires": []
+}
