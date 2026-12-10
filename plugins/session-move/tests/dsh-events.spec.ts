@@ -42,8 +42,9 @@ describe('what the box added, appended to the DSH log', () => {
     const log = parseDshLog(text('session--bash-tool-turn'))
     const lines = appendTurnsToDshLog(log, plan.turns, { newId, model: MODEL }).trim().split('\n').slice(log.events.length + 1).map((line) => JSON.parse(line) as { type: string; data: Record<string, unknown>; sourceEventSeqs?: number[] })
     expect(lines[0]).toMatchObject({ type: 'turn/start', data: { turn: 2 } })
-    const assistantAt = log.events.length + 1 + lines.findIndex((line) => line.type === 'assistant/message')
-    expect(lines.find((line) => line.type === 'tool/result')?.sourceEventSeqs).toEqual([assistantAt])
+    const assistant = lines.find((line) => line.type === 'assistant/message') as { seq: number } | undefined
+    expect(lines.find((line) => line.type === 'tool/result')?.sourceEventSeqs).toEqual([assistant!.seq])
+    expect(lines.map((line) => (line as { seq?: number }).seq)).toEqual(lines.map((_, index) => log.events.at(-1)!.seq + 1 + index))
     expect(lines.at(-1)).toMatchObject({ type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } })
   })
 

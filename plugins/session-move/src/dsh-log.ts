@@ -14,7 +14,10 @@ export interface DshHeader {
 }
 
 export interface DshEvent {
+  /** The event's own `seq` when the row carries one (a log on disk does), else its line number: the recorded snapshots strip it. */
   readonly seq: number
+  /** Unix milliseconds, when the row carries it. */
+  readonly time?: number
   readonly type: string
   readonly data: Readonly<Record<string, unknown>>
   /** Absent or `'append'` for an ordinary event; an object (`{ op: 'replace' | 'delete', ... }`) when the event changes earlier model-visible messages. */
@@ -57,7 +60,8 @@ export function parseDshLog(text: string): DshLog {
   const events = parsed.slice(1).map((value, index): DshEvent => {
     if (!isRecord(value) || typeof value.type !== 'string') throw new DshLogError(`line ${index + 1} of the session log is not an event`)
     return {
-      seq: index + 1,
+      seq: typeof value.seq === 'number' ? value.seq : index + 1,
+      ...(typeof value.time === 'number' ? { time: value.time } : {}),
       type: value.type,
       data: isRecord(value.data) ? value.data : {},
       ...(value.surfaceOp === undefined ? {} : { surfaceOp: value.surfaceOp }),
