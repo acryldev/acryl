@@ -1,10 +1,10 @@
 /** The first desktop launch unpacks Electron and says so once; a web install never reaches this (app-install.test.mjs). */
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { PREPARING_DESKTOP, prepareDesktopWindow } from '../prepare.ts'
+import { DESKTOP_DOWNLOAD_FAILED, PREPARING_DESKTOP, prepareDesktopWindow } from '../prepare.ts'
 
 function scratch(run: (root: string) => void): void {
   const root = mkdtempSync(join(tmpdir(), 'acryl-desktop-'))
@@ -48,6 +48,22 @@ test('the first desktop launch unpacks Electron once, says so, and names the bin
     } finally {
       console.log = log
     }
+  }))
+
+test('a failed download is reported as not prepared, so the launch can print the clear message', () =>
+  scratch((root) => {
+    const folder = join(root, 'node_modules', 'electron')
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'package.json'), '{"name":"electron"}')
+    assert.equal(
+      prepareDesktopWindow(root, () => {
+        throw new TypeError('fetch failed')
+      }),
+      false,
+    )
+    assert.equal(existsSync(join(folder, 'path.txt')), false, 'no binary is named after a failed download')
+    assert.match(DESKTOP_DOWNLOAD_FAILED, /internet connection/u)
+    assert.match(DESKTOP_DOWNLOAD_FAILED, /npm run desktop again/u)
   }))
 
 test('no electron package, or an already prepared one, says and does nothing', () =>
