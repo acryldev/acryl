@@ -297,6 +297,8 @@ export interface ToolExecutionApi<TDetails extends JsonValue = JsonValue, C exte
 	readonly taskId: TaskId;
 	readonly conversationId: ConversationId;
 	readonly callId: string;
+	/** The request ID of the submission whose run called this tool; undefined when that run started without one. */
+	readonly requestId: string | undefined;
 	/** Why this run started after a park; undefined on a fresh call, and in `cancel`. */
 	readonly wake: WakeReason | undefined;
 	/** What the call last parked with; undefined on a fresh call or after a park without one. */

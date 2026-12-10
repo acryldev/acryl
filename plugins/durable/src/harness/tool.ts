@@ -78,6 +78,8 @@ export type ToolTaskInput =
 			kind: "model";
 			assistant: EntryId;
 			callId: string;
+			/** The submission's request ID, captured when the run's tool task was created. */
+			requestId?: string;
 			/** A call to a tool its request did not offer: settles `tool_unavailable` without resolving the name. */
 			unoffered?: true;
 	  }
@@ -87,6 +89,8 @@ export type ToolTaskInput =
 			parentCallId: string;
 			key: string;
 			call: ToolCall;
+			/** The calling tool task's request ID, so a nested app tool sees the same submission. */
+			requestId?: string;
 			/** `false`: commit no running output, details, or diagnostics to the slot; the result still gets them. */
 			progress?: false;
 	  };
@@ -666,6 +670,7 @@ async function startAttempt(
 		taskId: runtime.taskId,
 		conversationId: runtime.conversationId,
 		callId: call.id,
+		requestId: input.requestId,
 		wake: resumed.wake,
 		checkpoint: resumed.checkpoint,
 		registry: runtime.registry,
@@ -784,7 +789,12 @@ async function startAttempt(
 					call.id,
 					name,
 					toolArgs,
-					{ key, progress: options.progress, abandonOnRestart: !resumes },
+					{
+						key,
+						progress: options.progress,
+						abandonOnRestart: !resumes,
+						requestId: input.requestId,
+					},
 					callContext,
 				),
 			);
@@ -1257,7 +1267,12 @@ async function startNestedCall(
 	parentCallId: string,
 	name: string,
 	args: JsonObject,
-	options: { readonly key: string; readonly progress: boolean | undefined; readonly abandonOnRestart: boolean },
+	options: {
+		readonly key: string;
+		readonly progress: boolean | undefined;
+		readonly abandonOnRestart: boolean;
+		readonly requestId: string | undefined;
+	},
 	context: Context,
 ): Promise<TaskId<ToolTaskResult>> {
 	const key = options.key;
@@ -1291,6 +1306,7 @@ async function startNestedCall(
 			parentCallId,
 			key,
 			call,
+			...(options.requestId === undefined ? {} : { requestId: options.requestId }),
 			...(options.progress === false ? { progress: false } : {}),
 		};
 		const created = await tx.createTask(ToolTask, input, {
