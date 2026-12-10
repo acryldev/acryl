@@ -126,6 +126,7 @@ function prepareFromProgram(
   }
   if (unpacked(programElectron)) {
     syncApp(programElectron, appElectron, platform)
+    syncMissingPackages(program, projectRoot, platform)
     return false
   }
   console.log(PREPARING_DESKTOP)
@@ -196,7 +197,7 @@ function prepareFromProgram(
     )
     updateProgramState(program, stored)
     syncApp(programElectron, appElectron, platform)
-    if (moved.length > 0) syncPackages(program, projectRoot, moved, platform)
+    syncMissingPackages(program, projectRoot, platform)
     return true
   } finally {
     release()
@@ -299,27 +300,36 @@ function mergeStaged(staging: string, program: string): string[] {
   return moved
 }
 
-/** Give the launching app the moved packages from the Program by clone/link (no unpack), and its own stamped copy of the Program's hidden lockfile. */
-function syncPackages(
+/**
+ * Give the launching app every Program package it lacks (the on-demand Electron and its dependencies after a later install pruned them) by clone/link, no
+ * unpack, and its own stamped copy of the Program's hidden lockfile. Idempotent: a prepared app has them and only the lockfile is refreshed.
+ */
+function syncMissingPackages(
   program: string,
   projectRoot: string,
-  moved: readonly string[],
   platform: NodeJS.Platform,
 ): void {
-  const appModules = join(projectRoot, 'node_modules')
-  for (const rel of moved) {
-    if (rel === '.package-lock.json') continue
-    const to = join(appModules, rel)
-    if (existsSync(to)) continue
-    const temp = `${to}.preparing-${process.pid}`
+  const from = join(program, 'node_modules')
+  const to = join(projectRoot, 'node_modules')
+  const place = (rel: string): void => {
+    const target = join(to, rel)
+    if (existsSync(target)) return
+    const temp = `${target}.preparing-${process.pid}`
     rmSync(temp, { recursive: true, force: true })
-    cloneTree(join(program, 'node_modules', rel), temp, platform)
-    mkdirSync(dirname(to), { recursive: true })
-    renameSync(temp, to)
+    mkdirSync(dirname(temp), { recursive: true })
+    cloneTree(join(from, rel), temp, platform)
+    renameSync(temp, target)
   }
-  const programLock = join(program, 'node_modules', '.package-lock.json')
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    if (entry.name === '.package-lock.json' || !entry.isDirectory()) continue
+    if (entry.name.startsWith('@')) {
+      for (const child of readdirSync(join(from, entry.name), { withFileTypes: true }))
+        if (child.isDirectory()) place(`${entry.name}/${child.name}`)
+    } else place(entry.name)
+  }
+  const programLock = join(from, '.package-lock.json')
   if (existsSync(programLock)) {
-    const appLock = join(appModules, '.package-lock.json')
+    const appLock = join(to, '.package-lock.json')
     rmSync(appLock, { force: true })
     copyFileSync(programLock, appLock)
     chmodSync(appLock, 0o644)
