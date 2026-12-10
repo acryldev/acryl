@@ -10,12 +10,16 @@
 /** The DSH tools that only read the workspace. No writing, no command, no network. */
 export const READ_ONLY_TOOLS: readonly string[] = ['read', 'read_image', 'glob', 'grep']
 
-import type { ToolDefinition, ToolExecutionResult } from '@deepseek-ai/dsh-tools'
+/** What the port reads of a tool outcome: failure or success, and its content blocks (DSH's `ToolExecutionResult`, without importing DSH). */
+export interface ToolOutcome {
+  readonly isError: boolean
+  readonly content: ReadonlyArray<{ readonly type: string; readonly text?: string }>
+}
 
 /** What the port reads of DSH's registry. Structural, so a test can hand it a registry without mounting DSH. */
 export interface DshTools {
   schemas(): ReadonlyArray<{ readonly name: string; readonly description: string; readonly parameters: Record<string, unknown> }>
-  execute(exec: { readonly callId: ToolDefinition['name'] & string; readonly name: string; readonly arguments: unknown; readonly signal: AbortSignal }): Promise<ToolExecutionResult>
+  execute(exec: { readonly callId: string; readonly name: string; readonly arguments: unknown; readonly signal: AbortSignal }): Promise<ToolOutcome>
 }
 
 /** The port durable's tool bridge reads (`@acryldev/durable/plugin` `ToolsPort`). */
@@ -31,8 +35,8 @@ export interface DshToolsPortOptions {
   readonly replaySafe?: readonly string[]
 }
 
-const textOf = (content: ToolExecutionResult['content']): string =>
-  content.map((block) => (block.type === 'text' ? block.text : `[${block.type}]`)).join('\n')
+const textOf = (content: ToolOutcome['content']): string =>
+  content.map((block) => (block.type === 'text' ? (block.text ?? '') : `[${block.type}]`)).join('\n')
 
 let counter = 0
 
@@ -50,8 +54,8 @@ export function dshToolsPort(tools: DshTools, options: DshToolsPortOptions = {})
       if (!allowed.has(name)) throw new Error(`the tool "${name}" is not available in a durable chat`)
       counter += 1
       const result = await tools.execute({
-        // The brand is a string at runtime; the id only has to be unique in this process.
-        callId: `durable-${process.pid}-${counter}` as DshTools['execute'] extends (exec: infer E) => unknown ? (E extends { callId: infer C } ? C : never) : never,
+        // DSH brands this id; it is a string at runtime and only has to be unique in this process.
+        callId: `durable-${process.pid}-${counter}`,
         name,
         arguments: input,
         signal: callOptions.signal ?? new AbortController().signal,
