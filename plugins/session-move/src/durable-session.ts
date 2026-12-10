@@ -58,16 +58,16 @@ function toolsOf(plan: OkPlan): ToolRegistration[] {
     }
   }
   return [...recorded].map(([name, results]) =>
-    defineTool({
+    defineTool<object>({
       name,
       description: `${name} (recorded in the session that moved here)`,
       parameters: { type: 'object', additionalProperties: true },
-      async execute(_args, api) {
+      async execute(_args: unknown, api: { readonly callId: string }) {
         const result = results.get(api.callId)
         if (result === undefined) throw new MoveWriteError(`no recorded result for the tool call ${api.callId}`)
         return { output: [{ type: 'text', text: result.text }], isError: result.isError }
       },
-    } as never),
+    }),
   )
 }
 
@@ -121,7 +121,7 @@ const textOf = (content: unknown): string =>
 
 /** The turns of a durable session file, read through the engine's own API (read only, so a session that a process is writing can be read). */
 export async function readDurableTurns(file: string): Promise<PlannedTurn[]> {
-  const harness = await Harness.open(await openNodeSqliteStorage(file), { models: createModels(), registry: createRegistry() }, BACKGROUND_CONTEXT, { readOnly: true } as never)
+  const harness = await Harness.open(await openNodeSqliteStorage(file), { models: createModels(), registry: createRegistry(), readOnly: true }, BACKGROUND_CONTEXT)
   try {
     const root = await harness.root(BACKGROUND_CONTEXT)
     const view = await root.context(BACKGROUND_CONTEXT)

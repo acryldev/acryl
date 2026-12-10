@@ -24,6 +24,8 @@ export interface DshEvent {
 export interface DshLog {
   readonly header: DshHeader
   readonly events: readonly DshEvent[]
+  /** The text the log was read from, exactly. */
+  readonly text: string
 }
 
 /** The only format version this build moves. */
@@ -61,5 +63,5 @@ export function parseDshLog(text: string): DshLog {
       ...(value.surfaceOp === undefined ? {} : { surfaceOp: value.surfaceOp }),
     }
   })
-  return { header: header as DshHeader, events }
+  return { header: header as DshHeader, events, text }
 }
