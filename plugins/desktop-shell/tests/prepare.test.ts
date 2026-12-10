@@ -4,11 +4,12 @@
  */
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { installApp } from '../../launcher/app-install.js'
+import { hashFile, snapshotProgram } from '@acryldev/instance/program-state'
 import { DESKTOP_DOWNLOAD_FAILED, PREPARING_DESKTOP, prepareDesktopWindow, programOfApp } from '../prepare.ts'
 
 function scratch(run: (root: string) => void | Promise<void>): Promise<void> {
@@ -27,9 +28,14 @@ function programSetup(root: string) {
   mkdirSync(programElectron, { recursive: true })
   writeFileSync(join(programElectron, 'package.json'), '{"name":"electron"}')
   writeFileSync(join(programModules, '.package-lock.json'), '{"lock":1}\n')
+  // The state the launcher left: the cheap state now, with a content baseline for the package file.
   writeFileSync(
     join(program, 'program.json'),
-    JSON.stringify({ version: 2, lockfile: 'old', files: {}, sha256: { 'electron/package.json': hash(join(programElectron, 'package.json')) } }),
+    JSON.stringify({
+      version: 2,
+      ...snapshotProgram(programModules),
+      sha256: { 'electron/package.json': hashFile(join(programElectron, 'package.json')) },
+    }),
   )
   const app = join(root, 'app')
   const appElectron = join(app, 'node_modules', 'electron')
@@ -131,6 +137,44 @@ test('a failed unpack leaves no dist in the Program', () =>
     })
     assert.deepEqual(failed, [PREPARING_DESKTOP])
     assert.equal(existsSync(join(programElectron, 'dist')), false, 'a failed unpack renames nothing in')
+  }))
+
+test('a Program changed before the launch is not blessed: the app falls back, and the next install retires it', () =>
+  scratch(async (root) => {
+    const { home, program, app } = programSetup(root)
+    appendFileSync(join(program, 'node_modules', 'electron', 'package.json'), '\n// changed\n')
+    const errors: string[] = []
+    const log = console.log
+    const error = console.error
+    console.log = () => {}
+    console.error = (line?: unknown) => {
+      errors.push(String(line))
+    }
+    try {
+      prepareDesktopWindow(app, {
+        env: { HOME: root },
+        platform: 'linux',
+        requireFrom: () => {
+          const appElectron = join(app, 'node_modules', 'electron')
+          mkdirSync(join(appElectron, 'dist'), { recursive: true })
+          writeFileSync(join(appElectron, 'dist', 'electron'), 'own')
+        },
+      })
+    } finally {
+      console.log = log
+      console.error = error
+    }
+    assert.match(errors.join('\n'), /changed on this computer/u)
+    assert.equal(existsSync(join(app, 'node_modules', 'electron', 'dist', 'electron')), true, 'the app used its own copy')
+    assert.equal(existsSync(join(program, 'node_modules', 'electron', 'dist')), false, 'the Program was not unpacked')
+    const manifest = JSON.parse(readFileSync(join(program, 'program.json'), 'utf8')) as { files: Record<string, unknown> }
+    assert.equal(manifest.files['electron/dist/electron'], undefined, 'the change was not blessed into the state')
+
+    const app2 = join(root, 'app2')
+    mkdirSync(app2)
+    writeFileSync(join(app2, 'package.json'), JSON.stringify({ dependencies: { '@acryldev/blends': '^1.7.43' } }))
+    const installed = await installApp({ folder: app2, home, npm: async () => 0, platform: 'linux' })
+    assert.equal(installed.program, 'retired', 'the launcher still sees the changed Program')
   }))
 
 test('the app-side fallback (no Program) and the offline message', () =>

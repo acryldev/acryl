@@ -7,22 +7,19 @@
  * (plugins/launcher/app-install.js); this writer keeps in step with it, and the next install's check must stay `used` (tested).
  */
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import {
-  chmodSync, closeSync, copyFileSync, cpSync, existsSync, linkSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync,
+  chmodSync, closeSync, copyFileSync, cpSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync,
   writeFileSync,
 } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { acrylRoot, personHome } from '@acryldev/instance/home'
+import {
+  type ProgramState, hashFile, programOf, programPath, readProgramState, sameStats, snapshotProgram, writeProgramState,
+} from '@acryldev/instance/program-state'
 
 /** The binary's place inside Electron's `dist`, which its own `index.js` reads from `path.txt` (its fallback is right only on Linux). */
 const ELECTRON_BINARY: Partial<Record<NodeJS.Platform, string>> = { darwin: 'Electron.app/Contents/MacOS/Electron', win32: 'electron.exe' }
-/** The launcher's Program state, beside its node_modules (`plugins/launcher/app-install.js` MANIFEST). */
-const MANIFEST = 'program.json'
-/** The manifest older launchers write; read once and migrated here too. */
-const LEGACY_MANIFEST = 'sha256.json'
-const LOCKFILE = '.package-lock.json'
 const LOCK = '.desktop-prepare'
 const LOCK_STALE_MS = 10 * 60_000
 const LOCK_WAIT_MS = 180_000
@@ -53,19 +50,8 @@ export function programOfApp(
   env: Record<string, string | undefined> = process.env,
   platform: NodeJS.Platform = process.platform,
 ): string | undefined {
-  try {
-    const pkg = JSON.parse(readFileSync(join(projectRoot, 'package.json'), 'utf8')) as {
-      dependencies?: Record<string, string>
-    }
-    const version = /^[\^~]?(\d+\.\d+\.\d+(?:-[\w.]+)?)$/u.exec(
-      String(pkg.dependencies?.['@acryldev/blends'] ?? ''),
-    )?.[1]
-    return version === undefined
-      ? undefined
-      : join(acrylRoot(platform, env, personHome(env, platform)), 'program', `blends-${version}`)
-  } catch {
-    return undefined
-  }
+  const key = programOf(projectRoot)
+  return key === undefined ? undefined : programPath(acrylRoot(platform, env, personHome(env, platform)), key)
 }
 
 /**
@@ -100,6 +86,16 @@ function prepareFromProgram(
   options: PrepareOptions,
 ): boolean {
   const appElectron = join(projectRoot, 'node_modules', 'electron')
+  // Verify the Program against its stored state before it is touched: anything changed since the install (the case the launcher's check exists for) must not
+  // be blessed by this launch; the app falls back to its own electron, and the next install rebuilds or retires the Program.
+  const stored = readProgramState(program)
+  const now = snapshotProgram(join(program, 'node_modules'))
+  if (stored?.version !== 2 || stored.lockfile !== now.lockfile || !sameStats(stored.files, now.files)) {
+    console.error(
+      "desktop: the shared copy this app came from changed on this computer, so this window uses the app's own copy; the next install rebuilds the shared one.",
+    )
+    return prepareOwn(projectRoot, options)
+  }
   if (unpacked(programElectron)) {
     syncApp(programElectron, appElectron, platform)
     return false
@@ -134,7 +130,7 @@ function prepareFromProgram(
         if (existsSync(pathTxt)) renameSync(pathTxt, join(programElectron, 'path.txt'))
         else writeFileSync(join(programElectron, 'path.txt'), ELECTRON_BINARY[platform] ?? 'electron')
         sealNew(programElectron, platform)
-        updateProgramState(program)
+        updateProgramState(program, stored)
       }
       rmSync(staging, { recursive: true, force: true })
     }
@@ -224,57 +220,24 @@ function sealNew(electron: string, platform: NodeJS.Platform): void {
   if (existsSync(pathTxt)) seal(pathTxt)
 }
 
-/** Update program.json to what the tree is now, so the next install's stat check is a match (`used`), keeping a content baseline when one exists. */
-function updateProgramState(program: string): void {
+/** Add only the new Electron files to the verified stored state; the rest of the Program was checked against it before the unpack. */
+function updateProgramState(program: string, stored: ProgramState): void {
   const nodeModules = join(program, 'node_modules')
-  const files = statsOf(nodeModules)
-  const lockfile = hashFile(join(nodeModules, LOCKFILE))
-  let previous: { version?: number; sha256?: Record<string, string> } | undefined
-  try {
-    const current = JSON.parse(readFileSync(join(program, MANIFEST), 'utf8')) as {
-      version?: number
-      sha256?: Record<string, string>
-    }
-    previous = current?.version === 2 ? current : undefined
-  } catch {
-    previous = undefined
-  }
-  let sha256 = previous?.sha256
-  if (sha256 === undefined) {
-    try {
-      sha256 = JSON.parse(readFileSync(join(program, LEGACY_MANIFEST), 'utf8')) as Record<string, string>
-    } catch {
-      sha256 = undefined
-    }
-  }
+  const after = snapshotProgram(nodeModules)
+  const files = { ...stored.files }
+  for (const [path, stat] of Object.entries(after.files)) if (files[path] === undefined) files[path] = stat
+  let sha256 = stored.sha256
   if (sha256 !== undefined) {
     const next = { ...sha256 }
-    for (const path of Object.keys(files))
-      if (next[path] === undefined) next[path] = hashFile(join(nodeModules, path))
+    for (const path of Object.keys(files)) if (next[path] === undefined) next[path] = hashFile(join(nodeModules, path))
     sha256 = next
   }
-  writeFileSync(
-    join(program, MANIFEST),
-    JSON.stringify({ version: 2, lockfile, files, ...(sha256 === undefined ? {} : { sha256 }) }),
-  )
-}
-
-/** The launcher's stats: every file under node_modules by size and mtime, the hidden lockfile excepted (its content hash covers it). */
-function statsOf(nodeModules: string, base = '', into: Record<string, [number, number]> = {}): Record<string, [number, number]> {
-  for (const entry of readdirSync(join(nodeModules, base), { withFileTypes: true })) {
-    const path = base === '' ? entry.name : `${base}/${entry.name}`
-    if (entry.isDirectory()) statsOf(nodeModules, path, into)
-    else if (entry.isFile()) {
-      if (path === LOCKFILE) continue
-      const stat = statSync(join(nodeModules, path))
-      into[path] = [stat.size, stat.mtimeMs]
-    }
-  }
-  return into
-}
-
-function hashFile(path: string): string {
-  return createHash('sha256').update(readFileSync(path)).digest('hex')
+  writeProgramState(program, {
+    version: 2,
+    lockfile: stored.lockfile ?? after.lockfile,
+    files,
+    ...(sha256 === undefined ? {} : { sha256 }),
+  })
 }
 
 /** The lock's owner removes it; a lock left by a dead launch is stale after LOCK_STALE_MS; a waiting launch waits up to LOCK_WAIT_MS. */
