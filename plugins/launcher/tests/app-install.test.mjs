@@ -53,8 +53,7 @@ test('characterization: an app without @acryldev/blends installs as today, with 
 test("an old app's Electron dev dependency becomes an optional peer, so npm install in the folder never pulls it back in", () => scratch(async root => {
   const home = join(root, 'home')
   const folder = blendsApp(root, 'old-electron')
-  mkdirSync(join(folder, 'plugins', 'desktop-shell'), { recursive: true })
-  writeFileSync(join(folder, 'package.json'), JSON.stringify({ name: 'old-electron', dependencies: { '@acryldev/blends': '^1.7.33' }, devDependencies: { electron: '44.9.3' } }))
+  writeFileSync(join(folder, 'package.json'), JSON.stringify({ name: 'old-electron', dependencies: { '@acryldev/blends': '^1.7.33', '@acryldev/desktop-shell': '^0.1.18' }, devDependencies: { electron: '44.9.3' } }))
   const { npm } = fakeNpm()
   const result = await installApp({ folder, home, npm, ...linux })
   assert.equal(result.code, 0)

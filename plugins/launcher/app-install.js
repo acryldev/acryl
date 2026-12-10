@@ -139,7 +139,8 @@ function honestElectron(folder) {
   const file = join(folder, 'package.json')
   let pkg
   try { pkg = JSON.parse(readFileSync(file, 'utf8')) } catch { return }
-  if (!existsSync(join(folder, 'plugins', 'desktop-shell'))) return
+  // The desktop shell is the app's package dependency (the ACRYL frame) or a copied plugin (a plain Cordis app's add desktop).
+  if (pkg.dependencies?.['@acryldev/desktop-shell'] === undefined && !existsSync(join(folder, 'plugins', 'desktop-shell'))) return
   const version = pkg.devDependencies?.electron ?? pkg.dependencies?.electron
   if (version === undefined) return
   delete pkg.devDependencies.electron
