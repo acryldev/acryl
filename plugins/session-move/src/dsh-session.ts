@@ -7,7 +7,7 @@
  */
 
 import { dshEventsForTurns, type AppendOptions } from './dsh-events.ts'
-import type { PlannedTurn } from './plan.ts'
+import { planMove, type PlannedTurn } from './plan.ts'
 
 interface HandleLike {
   read(): Promise<{ readonly events: ReadonlyArray<{ readonly type: string; readonly seq: number; readonly data: Readonly<Record<string, unknown>> }> }>
@@ -39,6 +39,32 @@ export async function appendTurnsToDshSession(persistence: PersistenceLike, id: 
     await handle.append(added as never)
     await handle.flush()
     return { appended: added.length }
+  } finally {
+    await handle.close()
+  }
+}
+
+/**
+ * The way back: what a box released holds the turns that moved there and any it ran since. Under DSH's write ownership, the local log is planned again;
+ * the released turns must start with the local turns (same messages from the person, in order), and only the ones after them are appended. A turn that
+ * the box left open (it stopped with the model still to answer) is not appended: DSH would read it as finished, which it is not.
+ */
+export async function mergeBoxTurns(persistence: PersistenceLike, id: unknown, released: readonly PlannedTurn[], options: AppendOptions): Promise<{ appended: number; newTurns: number }> {
+  const handle = await persistence.open(id as never, 'write')
+  try {
+    const { events } = await handle.read()
+    const local = planMove({ events: events.map((event) => ({ seq: event.seq, type: event.type, data: event.data })) })
+    if (!local.ok) throw new DshSessionError(`the local session cannot take the box's turns: ${local.refusals.map((refusal) => refusal.reason).join('; ')}`)
+    if (released.length < local.turns.length || local.turns.some((turn, index) => released[index]!.input !== turn.input)) {
+      throw new DshSessionError('the released session does not continue this one: its first turns are not the ones that moved')
+    }
+    const added = released.slice(local.turns.length).map((turn) => ({ ...turn, endedBy: 'completed' as const }))
+    if (added.some((turn) => turn.endsOpen)) throw new DshSessionError('the box stopped a turn with the model still to answer; continue it in the box, or finish it there, then take the session back')
+    if (added.length === 0) return { appended: 0, newTurns: 0 }
+    const appended = dshEventsForTurns({ events: events.map((event) => ({ seq: event.seq, type: event.type, data: event.data })) }, added, options)
+    await handle.append(appended as never)
+    await handle.flush()
+    return { appended: appended.length, newTurns: added.length }
   } finally {
     await handle.close()
   }
