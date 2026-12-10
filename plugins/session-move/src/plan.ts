@@ -117,7 +117,7 @@ interface OpenTurn {
   answered: Set<string>
 }
 
-export function planMove(log: DshLog): MovePlan {
+export function planMove(log: Pick<DshLog, 'events'>): MovePlan {
   const refusals: Refusal[] = []
   const refuse = (event: DshEvent | undefined, type: string, reason: string): void => {
     refusals.push({ ...(event === undefined ? {} : { seq: event.seq }), type, reason })
