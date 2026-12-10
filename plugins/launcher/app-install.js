@@ -13,6 +13,7 @@ import {
 } from 'node:fs'
 import { basename, join, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { timed } from './timing.mjs'
 
 /**
  * The command form of installApp, for a caller that runs commands (Control Center's runner). Beside this file: in the package, and beside
@@ -166,8 +167,6 @@ function prepareElectron(folder, node, platform) {
  * install changed a Program file, so it is no longer shared) or `none` (installed as today: an app that has its packages already, one that is not on
  * a Blends version, one on another disk than the home).
  */
-import { timed } from './timing.mjs'
-
 export async function installApp({
   folder, home, npm, npmArgs = NPM_INSTALL, say = () => {}, platform = process.platform, node = process.execPath, device = path => statSync(path).dev,
 }) {

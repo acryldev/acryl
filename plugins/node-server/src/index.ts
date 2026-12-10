@@ -130,11 +130,14 @@ export class NodeServer extends Service {
   private readonly rawUpgradeSeen = new WeakSet<IncomingMessage>()
   /** Whether "first page served" was printed (ACRYL_TIMING=1). */
   private served = false
+  /** ACRYL_TIMING=1, decided once here: the request path is untouched when it is off. */
+  private readonly timing: boolean
 
   constructor(ctx: Context, config: Config) {
     super(ctx, 'nodeServer')
     this.config = config
     this.hostname = config.hostname
+    this.timing = process.env.ACRYL_TIMING === '1'
     const router = ctx.router
     this.router = router
     // The handler sees the router's bindings (`c.env.connection`), not the raw `incoming`/`outgoing` pair. The global `Request` and
@@ -189,15 +192,16 @@ export class NodeServer extends Service {
           })()
           return RAW_RESPONSE_HANDLED
         }
-        return router
-          .fetch(new AdapterRequest(request), {
-            remoteAddress: incoming.socket.remoteAddress,
-            localPort: incoming.socket.localPort,
-          })
-          .then((response) => {
-            this.markServed()
-            return response
-          })
+        const response = router.fetch(new AdapterRequest(request), {
+          remoteAddress: incoming.socket.remoteAddress,
+          localPort: incoming.socket.localPort,
+        })
+        return this.timing
+          ? response.then((value) => {
+              this.markServed()
+              return value
+            })
+          : response
       },
       hostname: config.hostname,
       overrideGlobalObjects: false,
@@ -326,10 +330,13 @@ export class NodeServer extends Service {
    * socket facts. The raw routes do not run for that request.
    */
   throughRouter(request: Request, connection: ConnectionInfo = {}): Promise<Response> {
-    return this.router.fetch(new AdapterRequest(request), connection).then((response) => {
-      this.markServed()
-      return response
-    })
+    const response = this.router.fetch(new AdapterRequest(request), connection)
+    return this.timing
+      ? response.then((value) => {
+          this.markServed()
+          return value
+        })
+      : response
   }
 
   /** Print the first page's time once; a later response changes nothing. */
