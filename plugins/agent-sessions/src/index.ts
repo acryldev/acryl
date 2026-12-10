@@ -27,6 +27,8 @@ interface AppInstanceService {
 export interface AgentSessionsConfig {
   /** Turn durable chats on. Default false. */
   readonly enabled?: boolean
+  /** The tools a durable chat may use; default the reading tools only. */
+  readonly allowTools?: readonly string[]
   /** Tools (by name) that may run again after a kill; every other tool is not run again. */
   readonly replaySafe?: readonly string[]
   /** The agent's standing instructions for a new session. */
@@ -47,7 +49,7 @@ export function apply(ctx: Context, config: AgentSessionsConfig = {}): void {
     ctx.logger.info('@acryldev/agent-sessions: off (set enabled: true to run chats on @acryldev/durable)')
     return
   }
-  ctx.provide('durableTools', dshToolsPort(ctx.tools as unknown as DshTools, { replaySafe: config.replaySafe ?? [] }))
+  ctx.provide('durableTools', dshToolsPort(ctx.tools as unknown as DshTools, { replaySafe: config.replaySafe ?? [], ...(config.allowTools === undefined ? {} : { allow: config.allowTools }) }))
   ctx.plugin(durableModels, { ...config.models })
   ctx.plugin(durable, {
     dir: join(ctx.appInstance.home, 'durable'),
@@ -63,6 +65,6 @@ export function apply(ctx: Context, config: AgentSessionsConfig = {}): void {
 }
 
 export { AGENT_SESSIONS_API_PREFIX } from './contract.ts'
-export { dshToolsPort } from './dsh-tools-port.ts'
+export { dshToolsPort, READ_ONLY_TOOLS } from './dsh-tools-port.ts'
 export type { DshTools, DshToolsPortOptions, DurableToolsPort } from './dsh-tools-port.ts'
 export { agentSessionsRoutes } from './route.ts'

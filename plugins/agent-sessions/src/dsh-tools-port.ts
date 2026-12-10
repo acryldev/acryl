@@ -2,9 +2,13 @@
  * The app's DSH tool registry (`ctx.tools`: `schemas()` and `execute()`) offered to a durable session as the `list()` and `call()` it reads.
  *
  * A call runs with no agent. DSH then answers every policy decision that would ask a person ("this tool needs approval") with a refusal naming the
- * tool ("requires approval, but the call has no agent to route it through"), and its sandbox policy uses the deployment default mode. A durable chat
- * therefore never runs a tool that DSH's own chat would have paused for, and it needs no approval prompt of its own in this step.
+ * tool ("requires approval, but the call has no agent to route it through"). That alone is not a limit: a deployment whose default is the widest
+ * (no policy asks) would let an agentless call write. So the port itself offers and runs only the tools named in `allow`, by default the reading
+ * tools, until a durable chat carries the person's permission mode and an approval prompt (specs/001 T102 design).
  */
+
+/** The DSH tools that only read the workspace. No writing, no command, no network. */
+export const READ_ONLY_TOOLS: readonly string[] = ['read', 'read_image', 'glob', 'grep']
 
 import type { ToolDefinition, ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 
@@ -21,6 +25,8 @@ export interface DurableToolsPort {
 }
 
 export interface DshToolsPortOptions {
+  /** The tools a durable chat may use. Default {@link READ_ONLY_TOOLS}. Naming a writing tool here is an explicit decision of the app, not a default. */
+  readonly allow?: readonly string[]
   /** Tools that may run again after a kill (reading tools). Every other tool is not run again: the model is told it was interrupted. */
   readonly replaySafe?: readonly string[]
 }
@@ -32,14 +38,16 @@ let counter = 0
 
 export function dshToolsPort(tools: DshTools, options: DshToolsPortOptions = {}): DurableToolsPort {
   const replaySafe = new Set(options.replaySafe ?? [])
+  const allowed = new Set(options.allow ?? READ_ONLY_TOOLS)
   return {
-    list: () => tools.schemas().map((schema) => ({
+    list: () => tools.schemas().filter((schema) => allowed.has(schema.name)).map((schema) => ({
       name: schema.name,
       description: schema.description,
       parameters: schema.parameters,
       ...(replaySafe.has(schema.name) ? { replay: 'safe' as const } : {}),
     })),
     async call(name, input, callOptions = {}) {
+      if (!allowed.has(name)) throw new Error(`the tool "${name}" is not available in a durable chat`)
       counter += 1
       const result = await tools.execute({
         // The brand is a string at runtime; the id only has to be unique in this process.

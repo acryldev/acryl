@@ -43,7 +43,7 @@ root.tools.register(defineTool({
 }))
 
 // The key is only in the environment of this process; the plugin reads it when a request is made.
-await root.plugin(plugin, { enabled: true, models: { baseUrl }, replaySafe: [] }).await()
+await root.plugin(plugin, { enabled: true, models: { baseUrl }, replaySafe: [], allowTools: ['write_note', 'slow_step'] }).await()
 const server = createServer(async (req, res) => {
   const chunks = []
   for await (const chunk of req) chunks.push(chunk)
