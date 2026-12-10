@@ -1,0 +1,3 @@
+- insert:
+    - id: acryl-agent-sessions
+      name: '@acryldev/agent-sessions'

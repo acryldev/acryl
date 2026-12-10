@@ -1,0 +1,66 @@
+/**
+ * Cordis Host plugin: the app's agent sessions on `@acryldev/durable`.
+ *
+ * Off by default (`enabled: false`): the row costs nothing until an app turns it on. When on, it mounts durable as a child plugin (its session files
+ * in `<app home>/durable`, the model provider `durableModels` with the key from the environment), offers the app's DSH tools through
+ * `dshToolsPort` as the service `durableTools`, and serves durable's session server behind the app's own page. One effect owns the route, so a
+ * stop unmounts it first; the child plugins close the sessions (commits, watchers, writer locks) when this plugin is disposed.
+ */
+
+import { join } from 'node:path'
+import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@acryldev/blends/cordis/router'
+import type {} from '@acryldev/blends/cordis/router-http'
+import { durable, durableModels, type DurableService } from '@acryldev/durable/plugin'
+import { AGENT_SESSIONS_API_PREFIX } from './contract.ts'
+import { dshToolsPort, type DshTools } from './dsh-tools-port.ts'
+import { agentSessionsRoutes } from './route.ts'
+
+export const name = 'acryl-agent-sessions'
+export const inject = ['tools', 'router', 'routerHttp', 'appInstance']
+
+/** The part of the runtime's `appInstance` service this plugin reads. */
+interface AppInstanceService {
+  readonly home: string
+}
+
+export interface AgentSessionsConfig {
+  /** Turn durable chats on. Default false. */
+  readonly enabled?: boolean
+  /** Tools (by name) that may run again after a kill; every other tool is not run again. */
+  readonly replaySafe?: readonly string[]
+  /** The agent's standing instructions for a new session. */
+  readonly instructions?: string
+}
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    appInstance: AppInstanceService
+    durableTools: ReturnType<typeof dshToolsPort>
+  }
+}
+
+export function apply(ctx: Context, config: AgentSessionsConfig = {}): void {
+  if (config.enabled !== true) {
+    ctx.logger.info('@acryldev/agent-sessions: off (set enabled: true to run chats on @acryldev/durable)')
+    return
+  }
+  ctx.provide('durableTools', dshToolsPort(ctx.tools as unknown as DshTools, { replaySafe: config.replaySafe ?? [] }))
+  ctx.plugin(durableModels, {})
+  ctx.plugin(durable, {
+    dir: join(ctx.appInstance.home, 'durable'),
+    tools: 'durableTools',
+    ...(config.replaySafe === undefined ? {} : { replaySafe: [...config.replaySafe] }),
+    ...(config.instructions === undefined ? {} : { instructions: config.instructions }),
+  })
+  ctx.effect(() => {
+    ctx.router.route('/', agentSessionsRoutes(() => ctx.get('durable') as DurableService | undefined))
+    ctx.routerHttp.mount(AGENT_SESSIONS_API_PREFIX)
+    return () => {}
+  }, '@acryldev/agent-sessions: the durable session routes')
+}
+
+export { AGENT_SESSIONS_API_PREFIX } from './contract.ts'
+export { dshToolsPort } from './dsh-tools-port.ts'
+export type { DshTools, DshToolsPortOptions, DurableToolsPort } from './dsh-tools-port.ts'
+export { agentSessionsRoutes } from './route.ts'
