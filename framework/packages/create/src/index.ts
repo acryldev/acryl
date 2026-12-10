@@ -632,6 +632,7 @@ export async function runCreate(argv: readonly string[], io: Io = processIo()): 
     }
     const name = nameFrom(target)
     // Every template is a Cordis app, made by the framework package's own `init` (blend.yaml, plugins/, AGENTS.md, CLAUDE.md, the skill, the docs).
+    const scaffoldStart = process.hrtime.bigint()
     const code = await io.run(
       process.execPath,
       [
@@ -650,6 +651,7 @@ export async function runCreate(argv: readonly string[], io: Io = processIo()): 
       io.cwd,
     )
     if (code !== 0) return 1
+    timed('scaffold', scaffoldStart, io)
     const pm: PackageManager =
       options.pm ??
       ((PACKAGE_MANAGERS as readonly string[]).find((m) =>
