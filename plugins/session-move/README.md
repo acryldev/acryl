@@ -22,6 +22,23 @@ The DSH chat stays the chat, with its approvals and permission mode; a session t
   old lines are returned byte for byte as they were; only lines are added. (Writing them to the log file is the persistence backend's job: the
   next slice.)
 
+Also:
+
+- **Stopped mid-work moves.** A call without a result gets the result DSH itself writes when it reopens a session (`OUTCOME_UNKNOWN_TEXT`, or
+  `NOT_STARTED_TEXT`), counted in `synthesizedResults`; a log ending in tool results moves as it is; a log cut off inside a turn moves as an
+  interrupted turn. Such a turn ends the replay stopped (nothing in the box runs by itself) and the plan suggests `CONTINUE_TEXT`, for the person
+  to see and edit before it is sent. (DSH never stores a finished step with a call unanswered, so an unanswered call means the log was cut off.)
+- Commands the person ran (`/permission`, ...) stay here, counted by name.
+- `readDshSessionText(folder)`: the highest generation of a DSH session folder, plain or as concatenated Zstandard frames (cut apart by their
+  headers, each verified by the decoder). Older generations are refused by name.
+- `appendTurnsToDshSession(persistence, id, turns)`: the way back, through DSH's own persistence (DSH's admission checks every row; a session open
+  in a window is refused by DSH's single-writer ownership).
+- `stripKeys(plan)`: keys never travel. Every text in the copy that is sent is scanned with the box's shapes; each find is named (what, where, never
+  the text) and replaced; the local session is not changed.
+- `prepareMoveToBox(persistence, id, { workDir, model })`: owns the session through DSH (refused while it is open elsewhere), plans, strips keys,
+  writes the durable file and snapshots it with `VACUUM INTO`; returns the file, its size and sha256, the findings and the continue message.
+- `scripts/refusal-report.ts <root>...`: counts only, no content: how many session folders move, and why the rest are refused.
+
 ## Tests
 
 `pnpm run test`: 51 recorded DSH logs copied from the pinned harness (`tests/fixtures/dsh-v4`): 30 are plain chats and round-trip through a
