@@ -34,7 +34,7 @@ test('characterization: an app npm installed before (today\'s layout) gets npm i
   const result = await installApp({ folder, home, npm, ...linux })
   assert.equal(result.code, 0)
   assert.equal(result.program, 'none')
-  assert.deepEqual(calls.map(call => [call.args.join(' '), call.cwd]), [['install --no-audit --no-fund --omit=peer', folder]])
+  assert.deepEqual(calls.map(call => [call.args.join(' '), call.cwd]), [['install --no-audit --no-fund', folder]])
   assert.equal(inode(join(folder, 'node_modules', 'left-pad', 'index.js')), before, 'its files are the same files')
   assert.equal(existsSync(join(home, 'program')), false, 'an existing install does not make a Program')
 }))

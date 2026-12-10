@@ -28,10 +28,7 @@ export const INSTALL_CLI = fileURLToPath(new URL('./app-install-cli.mjs', import
 export { PROGRAM_DIR, programOf }
 /** Written beside the manifest once a Program's files are read-only (spec 052 D18 step 1), so an older Program is sealed once, on its next use. */
 const SEALED = 'read-only'
-// `--omit=peer`: an app's peer dependencies are the desktop's Electron and the host's Cordis; the app's own deps provide what it runs, and Electron is
-// installed into the Program on the first desktop launch. (The framework's next release also marks it optional in the desktop shell, so a plain npm install
-// in the folder agrees.)
-const NPM_INSTALL = Object.freeze(['install', '--no-audit', '--no-fund', '--omit=peer'])
+const NPM_INSTALL = Object.freeze(['install', '--no-audit', '--no-fund'])
 
 /** A copy is the app's own file: writable even when its source is a read-only Program file (copyFileSync keeps the mode). */
 const writable = (path) => { chmodSync(path, statSync(path).mode | 0o200) }
