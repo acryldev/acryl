@@ -199,13 +199,16 @@ export function mergeTooling(
   appDir: string,
   tooling: {
     devDependencies?: Readonly<Record<string, string>> | undefined
+    optionalPeerDependencies?: Readonly<Record<string, string>> | undefined
     scripts?: Readonly<Record<string, string>> | undefined
   },
-): { devDependencies: string[]; scripts: string[] } {
+): { devDependencies: string[]; optionalPeerDependencies: string[]; scripts: string[] } {
   const file = join(appDir, 'package.json')
   const manifest = JSON.parse(readFileSync(file, 'utf8')) as {
     dependencies?: Record<string, string>
     devDependencies?: Record<string, string>
+    peerDependencies?: Record<string, string>
+    peerDependenciesMeta?: Record<string, { optional?: boolean }>
     scripts?: Record<string, string>
   }
   const dev = manifest.devDependencies ?? {}
@@ -222,8 +225,31 @@ export function mergeTooling(
       .sort(([a], [b]) => a.localeCompare(b)),
   )
   manifest.scripts = { ...tooling.scripts, ...scripts }
+  // An optional peer is required for the plugin's tooling but never fetched by npm install: a present one satisfies it, and the plugin installs it on demand.
+  const peers = tooling.optionalPeerDependencies ?? {}
+  const addedPeers = Object.keys(peers).filter(
+    (name) => !(name in (manifest.peerDependencies ?? {})),
+  )
+  if (Object.keys(peers).length > 0) {
+    manifest.peerDependencies = { ...peers, ...(manifest.peerDependencies ?? {}) }
+    manifest.peerDependenciesMeta = {
+      ...Object.fromEntries(Object.keys(peers).map((name) => [name, { optional: true }])),
+      ...(manifest.peerDependenciesMeta ?? {}),
+    }
+    // A package this used to be a development dependency is no longer pulled in; the optional peer replaces it.
+    for (const name of Object.keys(peers)) {
+      if (manifest.dependencies !== undefined) {
+        delete manifest.dependencies[name]
+        if (Object.keys(manifest.dependencies).length === 0) delete manifest.dependencies
+      }
+      if (manifest.devDependencies !== undefined) {
+        delete manifest.devDependencies[name]
+        if (Object.keys(manifest.devDependencies).length === 0) delete manifest.devDependencies
+      }
+    }
+  }
   writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`)
-  return { devDependencies: addedDev, scripts: addedScripts }
+  return { devDependencies: addedDev, optionalPeerDependencies: addedPeers, scripts: addedScripts }
 }
 
 /** What an app runs before `dev`, `start`, `test` and `check`: refuses a Node too old to run it, in plain words, before anything that would fail confusingly (a plain CommonJS file, so any Node can read it). */

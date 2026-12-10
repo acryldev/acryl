@@ -50,6 +50,20 @@ test('characterization: an app without @acryldev/blends installs as today, with 
   assert.equal(existsSync(join(home, 'program')), false)
 }))
 
+test("an old app's Electron dev dependency becomes an optional peer, so npm install in the folder never pulls it back in", () => scratch(async root => {
+  const home = join(root, 'home')
+  const folder = blendsApp(root, 'old-electron')
+  mkdirSync(join(folder, 'plugins', 'desktop-shell'), { recursive: true })
+  writeFileSync(join(folder, 'package.json'), JSON.stringify({ name: 'old-electron', dependencies: { '@acryldev/blends': '^1.7.33' }, devDependencies: { electron: '44.9.3' } }))
+  const { npm } = fakeNpm()
+  const result = await installApp({ folder, home, npm, ...linux })
+  assert.equal(result.code, 0)
+  const pkg = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'))
+  assert.equal(pkg.devDependencies?.electron, undefined)
+  assert.equal(pkg.peerDependencies.electron, '44.9.3')
+  assert.deepEqual(pkg.peerDependenciesMeta.electron, { optional: true })
+}))
+
 test('the Program is named by the Blends version an app asks for; none for a range it cannot read', () => scratch(root => {
   assert.equal(programOf(blendsApp(root, 'a')), 'blends-1.7.33')
   assert.equal(programOf(blendsApp(root, 'b', { '@acryldev/blends': '~2.0.1' })), 'blends-2.0.1')

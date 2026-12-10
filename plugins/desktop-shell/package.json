@@ -58,5 +58,10 @@
     "build": "tsdown && tsc -p tsconfig.json --emitDeclarationOnly && node scripts/copy-assets.mjs",
     "prepack": "node scripts/copy-assets.mjs",
     "test": "node --experimental-strip-types --test tests/prepare.test.ts"
+  },
+  "peerDependenciesMeta": {
+    "electron": {
+      "optional": true
+    }
   }
 }

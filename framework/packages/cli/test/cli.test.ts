@@ -529,14 +529,16 @@ describe('init', () => {
 })
 
 describe('the desktop shell', () => {
-  it('init --desktop adds the plugin, electron as a development dependency, the script and the todo window address', async () => {
+  it('init --desktop adds the plugin, electron as an optional peer, the script and the todo window address', async () => {
     const session = fakeIo()
     expect(
       await runCli(['init', 'desk', '--template', 'todo', '--desktop', '-y'], session.io),
     ).toBe(0)
     const dir = join(scratch, 'desk')
     const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
-    expect(pkg.devDependencies.electron).toBe('44.9.3')
+    expect(pkg.peerDependencies.electron).toBe('44.9.3')
+    expect(pkg.peerDependenciesMeta.electron).toEqual({ optional: true })
+    expect(pkg.devDependencies?.electron).toBeUndefined()
     expect(pkg.dependencies.electron).toBeUndefined()
     expect(pkg.scripts.desktop).toBe('acryl-desktop')
     expect(pkg.acrylblends).toEqual({ desktopPath: '/todo' })
@@ -547,7 +549,7 @@ describe('the desktop shell', () => {
     expect(existsSync(join(dir, 'plugins/instance'))).toBe(false)
   })
 
-  it('a plain init has no electron, and add desktop brings it later without replacing a script the app has', async () => {
+  it('a plain init has no electron, and add desktop brings it later as an optional peer without replacing a script the app has', async () => {
     const session = fakeIo()
     expect(
       await runCli(['init', 'plain-desk', '--template', 'blank', '--bare', '-y'], session.io),
@@ -560,7 +562,9 @@ describe('the desktop shell', () => {
     writeFileSync(file, JSON.stringify(pkg))
     expect(await runCli(['add', 'desktop-shell', '--dir', dir], fakeIo().io)).toBe(0)
     const after = JSON.parse(readFileSync(file, 'utf8'))
-    expect(after.devDependencies.electron).toBe('44.9.3')
+    expect(after.peerDependencies.electron).toBe('44.9.3')
+    expect(after.peerDependenciesMeta.electron).toEqual({ optional: true })
+    expect(after.devDependencies?.electron).toBeUndefined()
     expect(after.scripts.desktop).toBe('echo mine')
   })
 })

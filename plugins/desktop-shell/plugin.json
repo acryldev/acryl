@@ -5,9 +5,6 @@
   "inject": ["appInstance"],
   "provides": [],
   "dependencies": {},
-  "devDependencies": {
-    "electron": "44.9.3"
-  },
   "scripts": {
     "desktop": "acryl-desktop"
   },
@@ -16,5 +13,8 @@
   "entries": {
     "": "launch.ts",
     "/main": "main.ts"
+  },
+  "optionalPeerDependencies": {
+    "electron": "44.9.3"
   }
 }
