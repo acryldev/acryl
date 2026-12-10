@@ -32,9 +32,6 @@ const SEALED = 'read-only'
 const LOCKFILE = '.package-lock.json'
 const NPM_INSTALL = Object.freeze(['install', '--no-audit', '--no-fund'])
 
-/** The binary's place inside Electron's `dist`, which Electron's own `index.js` reads from `path.txt` (its fallback is right on Linux only). */
-const ELECTRON_BINARY = Object.freeze({ darwin: 'Electron.app/Contents/MacOS/Electron', win32: 'electron.exe' })
-
 /** A copy is the app's own file: writable even when its source is a read-only Program file (copyFileSync keeps the mode). */
 const writable = (path) => { chmodSync(path, statSync(path).mode | 0o200) }
 
@@ -213,16 +210,6 @@ function place(from, to, platform) {
   if (existsSync(join(to, LOCKFILE))) utimesSync(join(to, LOCKFILE), now, now)
 }
 
-/** Electron's binary unpacked (its first use does it) and `path.txt` naming it; nothing when the app has no Electron or the unpack fails (offline). */
-function prepareElectron(folder, node, platform) {
-  const electron = join(folder, 'node_modules', 'electron')
-  if (!existsSync(join(electron, 'package.json'))) return
-  if (!existsSync(join(electron, 'dist'))) {
-    try { execFileSync(node, ['-e', "require('electron')"], { cwd: folder, stdio: 'ignore' }) } catch {}
-  }
-  if (existsSync(join(electron, 'dist')) && !existsSync(join(electron, 'path.txt'))) writeFileSync(join(electron, 'path.txt'), ELECTRON_BINARY[platform] ?? 'electron')
-}
-
 /**
  * Install the app in `folder`. `npm(args, cwd)` runs npm and resolves to its exit code (the caller's process, so its output reaches the person as
  * today). Returns npm's code and what happened to the Program: `used` (the app started from it), `made` (this install became it), `retired` (the
@@ -233,7 +220,7 @@ function prepareElectron(folder, node, platform) {
  * file must never be shared.
  */
 export async function installApp({
-  folder, home, npm, npmArgs = NPM_INSTALL, say = () => {}, platform = process.platform, node = process.execPath, device = path => statSync(path).dev,
+  folder, home, npm, npmArgs = NPM_INSTALL, say = () => {}, platform = process.platform, device = path => statSync(path).dev,
   verify = false,
 }) {
   const key = existsSync(join(folder, 'node_modules')) ? undefined : programOf(folder)
@@ -292,7 +279,6 @@ export async function installApp({
     return { code, program: 'retired' }
   }
 
-  prepareElectron(folder, node, platform)
   // Made beside its final place and renamed in, so a second install at the same time never sees half a Program.
   const making = `${program}.making-${process.pid}`
   rmSync(making, { recursive: true, force: true })

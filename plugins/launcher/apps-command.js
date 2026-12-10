@@ -67,7 +67,7 @@ async function reinstallApps(id, { home, out, err, node, platform, npm }) {
     if (!existsSync(join(app.path, 'package.json'))) { err(`${app.id}: no folder with a package.json at ${app.path}; skipped`); failed += 1; continue }
     out(`Reinstalling ${app.id} (${app.path}): only its packages; its own files and data stay as they are.`)
     try {
-      const { code } = await reinstallApp({ folder: app.path, home, npm, node, platform, say: line => out(`acryl: ${line}`) })
+      const { code } = await reinstallApp({ folder: app.path, home, npm, platform, say: line => out(`acryl: ${line}`) })
       if (code === 0) out(`${app.id}: reinstalled.`)
       else { err(`${app.id}: the install failed (exit ${code}); it has the packages it had before.`); failed += 1 }
     } catch (cause) {

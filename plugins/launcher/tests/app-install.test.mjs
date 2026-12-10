@@ -194,10 +194,10 @@ test('an app on another disk than the home installs as today, and says why', () 
   assert.match(lines.join('\n'), /another disk/u)
 }))
 
-test('Electron is unpacked before the Program is made, so every app shares one binary, and path.txt names it (Electron writes it only when it downloads)', () => scratch(async root => {
+test('the install never unpacks Electron: a desktop launch does, and a web-only app does not pay the 13 s', () => scratch(async root => {
   const home = join(root, 'home')
   const folder = blendsApp(root, 'desktop', { '@acryldev/blends': '^1.7.33', electron: '44.9.3' })
-  // A stand-in for electron's index.js: the first require unpacks dist, as Electron 44's does, but leaves no path.txt (the override case).
+  // A stand-in for electron's index.js: a require would unpack dist, as Electron 44's does.
   const electronIndex = "const fs=require('fs'),p=require('path');const d=p.join(__dirname,'dist');if(!fs.existsSync(d)){fs.mkdirSync(d);fs.writeFileSync(p.join(d,'electron'),'bin')}module.exports=p.join(d,'electron')\n"
   const { npm } = fakeNpm({ alsoWrite: cwd => writeFileSync(join(cwd, 'node_modules', 'electron', 'index.js'), electronIndex) })
   const withPackage = async (args, cwd) => {
@@ -208,8 +208,9 @@ test('Electron is unpacked before the Program is made, so every app shares one b
   const result = await installApp({ folder, home, npm: withPackage, ...linux })
   assert.equal(result.program, 'made')
   const program = join(home, 'program', 'blends-1.7.33', 'node_modules', 'electron')
-  assert.equal(existsSync(join(program, 'dist', 'electron')), true, 'the Program carries the unpacked binary')
-  assert.equal(readFileSync(join(program, 'path.txt'), 'utf8'), 'electron')
+  assert.equal(existsSync(join(program, 'package.json')), true, 'the Program carries the package')
+  assert.equal(existsSync(join(program, 'dist')), false, 'nothing was required, so nothing was unpacked')
+  assert.equal(existsSync(join(program, 'path.txt')), false)
 }))
 
 test('on macOS the Program is an APFS clone (cp -c), never a hard link', { skip: process.platform !== 'darwin' }, () => scratch(async root => {
