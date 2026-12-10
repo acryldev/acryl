@@ -228,7 +228,9 @@ function prepareElectron(folder, node, platform) {
  * today). Returns npm's code and what happened to the Program: `used` (the app started from it), `made` (this install became it), `retired` (the
  * install changed a Program file, so it is no longer shared) or `none` (installed as today: an app that has its packages already, one that is not on
  * a Blends version, one on another disk than the home). The Program is checked by file size and mtime plus its lockfile hash; `verify` (the CLI sets it
- * from ACRYL_VERIFY_PROGRAM=1) hashes the whole tree, as an older launcher's `sha256.json` is hashed once to migrate it.
+ * from ACRYL_VERIFY_PROGRAM=1) hashes the whole tree, as an older launcher's `sha256.json` is hashed once to migrate it. A Program this launcher made has
+ * no content baseline until an explicit verify, so a stat change retires it: conservative, because a plain touch costs one re-made Program and a changed
+ * file must never be shared.
  */
 export async function installApp({
   folder, home, npm, npmArgs = NPM_INSTALL, say = () => {}, platform = process.platform, node = process.execPath, device = path => statSync(path).dev,
@@ -266,21 +268,15 @@ export async function installApp({
     const cheap = before?.version === 2 && before.lockfile === now.lockfile && sameStats(before.files, now.files)
     if (before !== undefined && cheap && !verify) return { code, program: 'used' }
     let paths = []
-    if (before?.version === 2 && before.sha256 !== undefined) {
+    if (before?.sha256 !== undefined) {
+      // A version 1 manifest or a verified version 2 one: both carry the content baseline for the slow comparison.
       const nowHashes = hashes(join(program, 'node_modules'))
       paths = changedContent(before.sha256, nowHashes)
       if (paths.length === 0) {
         writeManifest(program, { ...now, sha256: before.sha256 })
         return { code, program: 'used' }
       }
-    } else if (before?.version === 1) {
-      const nowHashes = hashes(join(program, 'node_modules'))
-      paths = changedContent(before.sha256, nowHashes)
-      if (paths.length === 0) {
-        writeManifest(program, { ...now, sha256: before.sha256 })
-        return { code, program: 'used' }
-      }
-    } else if (before?.version === 2 && before.sha256 === undefined) {
+    } else if (before?.version === 2) {
       if (verify && before.lockfile === now.lockfile && sameStats(before.files, now.files)) {
         // An explicit verify on a Program made by this launcher: its content becomes the baseline the next checks use.
         writeManifest(program, { ...now, sha256: hashes(join(program, 'node_modules')) })
