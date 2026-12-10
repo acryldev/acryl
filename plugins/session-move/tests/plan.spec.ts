@@ -1,8 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { DshLogError, parseDshLog } from '../src/dsh-log.ts'
-import { planMove } from '../src/plan.ts'
+import { NOT_STARTED_TEXT, OUTCOME_UNKNOWN_TEXT, planMove } from '../src/plan.ts'
 
 const dir = join(import.meta.dirname, 'fixtures', 'dsh-v4')
 const fixture = (name: string): string => readFileSync(join(dir, `${name}.jsonl`), 'utf8')
@@ -71,6 +71,66 @@ describe('the plan of a move', () => {
     expect(plan.ok && plan.turns[0]!.steps[0]!.results[0]).toMatchObject({ isError: true })
   })
 
+  describe('stopped mid-work is movable, and says so', () => {
+    const call = (id: string): [string, Record<string, unknown>] => ['tool/call', { turn: 1, step: 1, callId: id, name: 'bash', arguments: '{}' }]
+    const calling = (id: string): Array<[string, Record<string, unknown>]> => [['turn/start', { turn: 1 }], ['step/start', { turn: 1, step: 1 }], user('go'), assistant(1, 1, [{ type: 'tool-call', id, name: 'bash', arguments: '{}' }])]
+
+    test('a log that ends right after tool results moves as it is, and the box is to be asked to continue', () => {
+      const plan = planMove(parseDshLog(log([...calling('c1'), call('c1'), result(1, 1, 'c1', 'ok'), ['step/end', { turn: 1, step: 1 }], ['turn/end', { turn: 1, reason: { kind: 'aborted', reason: { kind: 'user' } } }]])))
+      expect(plan.ok).toBe(true)
+      if (!plan.ok) return
+      expect(plan.turns[0]).toMatchObject({ endedBy: 'aborted', endsOpen: true })
+      expect(plan.turns[0]!.steps[0]!.results).toEqual([{ callId: 'c1', text: 'ok', isError: false }])
+      expect(plan.continueSuggested).toBe(true)
+      expect(plan.synthesizedResults).toBe(0)
+    })
+
+    test('a tool call with no result gets the outcome-unknown result DSH writes when it reopens the session, and the plan counts it', () => {
+      const plan = planMove(parseDshLog(log([...calling('c1'), call('c1'), ['step/end', { turn: 1, step: 1 }], ['turn/end', { turn: 1, reason: { kind: 'aborted', reason: { kind: 'user' } } }]])))
+      expect(plan.ok).toBe(true)
+      if (!plan.ok) return
+      expect(plan.turns[0]!.steps[0]!.results).toEqual([{ callId: 'c1', text: OUTCOME_UNKNOWN_TEXT, isError: true, synthetic: true }])
+      expect(plan.synthesizedResults).toBe(1)
+    })
+
+    test('a call the harness never recorded as started gets the not-started wording', () => {
+      const plan = planMove(parseDshLog(log([...calling('c1'), ['step/end', { turn: 1, step: 1 }], ['turn/end', { turn: 1, reason: { kind: 'aborted', reason: { kind: 'user' } } }]])))
+      expect(plan.ok && plan.turns[0]!.steps[0]!.results[0]).toEqual({ callId: 'c1', text: NOT_STARTED_TEXT, isError: true, synthetic: true })
+    })
+
+    test('a log cut off inside a turn (the process was killed) is an interrupted turn that moves', () => {
+      const plan = planMove(parseDshLog(log([...calling('c1'), call('c1')])))
+      expect(plan.ok).toBe(true)
+      if (!plan.ok) return
+      expect(plan.turns[0]).toMatchObject({ endedBy: 'interrupted', endsOpen: true })
+      expect(plan.turns[0]!.steps[0]!.results[0]).toMatchObject({ synthetic: true, isError: true })
+      expect(plan.continueSuggested).toBe(true)
+    })
+
+    test('a log cut off before the model answered moves the person\'s message alone', () => {
+      const plan = planMove(parseDshLog(log([['turn/start', { turn: 1 }], ['step/start', { turn: 1, step: 1 }], user('go')])))
+      expect(plan.ok && plan.turns[0]).toMatchObject({ input: 'go', steps: [], endedBy: 'interrupted', endsOpen: true })
+    })
+
+    test('a finished turn that left a call without a result is still a contradiction and is refused', () => {
+      const plan = planMove(parseDshLog(log([...calling('c1'), call('c1'), ['step/end', { turn: 1, step: 1 }], ['turn/end', { turn: 1, reason: { kind: 'completed' } }]])))
+      expect(plan.ok).toBe(false)
+    })
+
+    test('a finished chat does not ask the box to continue', () => {
+      const plan = planMove(parseDshLog(log(simple())))
+      expect(plan.ok && plan.continueSuggested).toBe(false)
+    })
+
+    test('the closer wording is the wording DSH itself writes (pinned against its source when the harness is checked out)', () => {
+      const repair = join(import.meta.dirname, '..', '..', '..', 'deepseek-harness', 'packages', 'core', 'session', 'src', 'repair.ts')
+      if (!existsSync(repair)) return
+      const source = readFileSync(repair, 'utf8')
+      expect(source).toContain(OUTCOME_UNKNOWN_TEXT)
+      expect(source).toContain(NOT_STARTED_TEXT)
+    })
+  })
+
   describe('refusals: what the converter cannot carry is named, never dropped', () => {
     const refusedWith = (events: Parameters<typeof log>[0], pattern: RegExp): void => {
       const plan = planMove(parseDshLog(log(events)))
@@ -91,20 +151,8 @@ describe('the plan of a move', () => {
       refusedWith([['turn/start', { turn: 1 }], ['step/start', { turn: 1, step: 1 }], user('one'), assistant(1, 1, [{ type: 'text', text: 'a' }]), ['step/end', { turn: 1, step: 1 }],
         ['step/start', { turn: 1, step: 2 }], user('interject'), assistant(1, 2, [{ type: 'text', text: 'b' }]), ['step/end', { turn: 1, step: 2 }], ['turn/end', { turn: 1, reason: { kind: 'completed' } }]], /while the agent was working/)
     })
-    test('a turn that is still open', () => {
-      refusedWith(simple().slice(0, 5), /unfinished turn/)
-    })
-    test('a tool call with no result', () => {
-      refusedWith([['turn/start', { turn: 1 }], ['step/start', { turn: 1, step: 1 }], user('go'), assistant(1, 1, [{ type: 'tool-call', id: 'c1', name: 'bash', arguments: '{}' }]),
-        ['tool/call', { turn: 1, step: 1, callId: 'c1', name: 'bash', arguments: '{}' }], ['step/end', { turn: 1, step: 1 }], ['turn/end', { turn: 1, reason: { kind: 'completed' } }]], /no result/)
-    })
     test('an event that changes earlier messages', () => {
       refusedWith([...simple().slice(0, 4), ['tool/result', { turn: 1, step: 1, message: { role: 'tool', toolCallId: 'x', content: [] } }, { op: 'replace', startSeq: 3, endSeq: 3 }], ...simple().slice(4)], /changes earlier messages/)
-    })
-    test('a turn that stops right after tool results, with no final model message', () => {
-      refusedWith([['turn/start', { turn: 1 }], ['step/start', { turn: 1, step: 1 }], user('go'), assistant(1, 1, [{ type: 'tool-call', id: 'c1', name: 'bash', arguments: '{}' }]),
-        ['tool/call', { turn: 1, step: 1, callId: 'c1', name: 'bash', arguments: '{}' }], result(1, 1, 'c1', 'ok'), ['step/end', { turn: 1, step: 1 }],
-        ['turn/end', { turn: 1, reason: { kind: 'aborted', reason: { kind: 'user' } } }]], /no final model message/)
     })
     test('a turn that ended in an error', () => {
       refusedWith([...simple().slice(0, 5), ['turn/end', { turn: 1, reason: { kind: 'error', error: { message: 'x', code: 'UNKNOWN' } } }]], /ended in error/)

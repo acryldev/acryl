@@ -30,7 +30,7 @@ describe('the box accepts what is written (its own import check, copied from web
     const plan = plans.find(([n]) => n === name)![1] as Extract<MovePlan, { ok: true }>
     const folder = scratch()
     // The box's reference: a session of this engine with nothing in it but one turn.
-    await writeDurableSession({ ...plan, turns: [{ input: 'x', steps: [{ blocks: [{ kind: 'text', text: 'y' }], results: [] }], endedBy: 'completed' }] }, { file: join(folder, 'reference.sqlite'), model: MODEL })
+    await writeDurableSession({ ...plan, turns: [{ input: 'x', steps: [{ blocks: [{ kind: 'text', text: 'y' }], results: [] }], endedBy: 'completed', endsOpen: false }] }, { file: join(folder, 'reference.sqlite'), model: MODEL })
     const reference = schemaOf(join(folder, 'reference.sqlite'))
     await writeDurableSession(plan, { file: join(folder, 'moved.sqlite'), model: MODEL })
     // What is sent is the consistent snapshot of the file, as `VACUUM INTO` makes it.
@@ -44,11 +44,26 @@ describe('the box accepts what is written (its own import check, copied from web
     const [[, plan]] = plans as unknown as [[string, Extract<MovePlan, { ok: true }>]]
     const folder = scratch()
     const withKey = { ...plan, turns: [{ ...plan.turns[0]!, input: `use sk-${'a'.repeat(30)}` }] }
-    await writeDurableSession({ ...plan, turns: [{ input: 'x', steps: [{ blocks: [{ kind: 'text', text: 'y' }], results: [] }], endedBy: 'completed' }] }, { file: join(folder, 'reference.sqlite'), model: MODEL })
+    await writeDurableSession({ ...plan, turns: [{ input: 'x', steps: [{ blocks: [{ kind: 'text', text: 'y' }], results: [] }], endedBy: 'completed', endsOpen: false }] }, { file: join(folder, 'reference.sqlite'), model: MODEL })
     await writeDurableSession(withKey, { file: join(folder, 'moved.sqlite'), model: MODEL })
     snapshot(join(folder, 'moved.sqlite'), join(folder, 'sent.sqlite'))
     const bytes = readFileSync(join(folder, 'sent.sqlite'))
     const sha256 = createHash('sha256').update(bytes).digest('hex')
     expect(() => checkSession(join(folder, 'sent.sqlite'), bytes, { bytes: bytes.length, sha256 }, schemaOf(join(folder, 'reference.sqlite')))).toThrow(/looks like a provider API key/)
+  })
+
+  test('a session stopped mid-work (tool results last, a synthesized result) passes the same check', async () => {
+    const [[, base]] = plans as unknown as [[string, Extract<MovePlan, { ok: true }>]]
+    const folder = scratch()
+    const midWork: Extract<MovePlan, { ok: true }> = {
+      ...base,
+      turns: [{ input: 'go', endedBy: 'aborted', endsOpen: true, steps: [{ blocks: [{ kind: 'toolCall', id: 'c1', name: 'bash', arguments: '{"command":"ls"}' }], results: [{ callId: 'c1', text: 'unknown', isError: true, synthetic: true }] }] }],
+    }
+    await writeDurableSession({ ...base, turns: [{ input: 'x', steps: [{ blocks: [{ kind: 'text', text: 'y' }], results: [] }], endedBy: 'completed', endsOpen: false }] }, { file: join(folder, 'reference.sqlite'), model: MODEL })
+    await writeDurableSession(midWork, { file: join(folder, 'moved.sqlite'), model: MODEL })
+    snapshot(join(folder, 'moved.sqlite'), join(folder, 'sent.sqlite'))
+    const bytes = readFileSync(join(folder, 'sent.sqlite'))
+    const sha256 = createHash('sha256').update(bytes).digest('hex')
+    expect(() => checkSession(join(folder, 'sent.sqlite'), bytes, { bytes: bytes.length, sha256 }, schemaOf(join(folder, 'reference.sqlite')))).not.toThrow()
   })
 })

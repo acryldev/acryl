@@ -15,7 +15,18 @@ export interface PlannedResult {
   readonly callId: string
   readonly text: string
   readonly isError: boolean
+  /** True for a result DSH never recorded: the one it writes when it reopens a session whose tool call has no result (see {@link OUTCOME_UNKNOWN_TEXT}). */
+  readonly synthetic?: true
 }
+
+/** The model-visible text DSH writes for a tool call that was recorded as started but has no result (`core/session/src/repair.ts`, cause `interrupted`). */
+export const OUTCOME_UNKNOWN_TEXT = 'The tool call was interrupted after it was recorded, but no result was durably recorded. Its outcome is unknown. Decide whether to retry from the tool semantics: retry only if the operation is read-only or idempotent; if it may have side effects, first verify external state or ask the user. Do not retry blindly.'
+
+/** The same for a call the harness had not yet recorded as started. */
+export const NOT_STARTED_TEXT = 'The tool call was interrupted before the Harness recorded it as started. Retry it if it is still needed.'
+
+/** The message offered to the person, to edit before it is sent to the box, when a session moved while it was working. */
+export const CONTINUE_TEXT = 'This session was moved to a box while you were working. Continue where you left off.'
 
 export interface PlannedStep {
   readonly blocks: readonly Block[]
@@ -26,8 +37,13 @@ export interface PlannedTurn {
   /** What the person asked: the one `user` message that opened the turn. */
   readonly input: string
   readonly steps: readonly PlannedStep[]
-  /** `aborted`: the person stopped the turn. What was said and done before is carried as it is. */
-  readonly endedBy: 'completed' | 'aborted'
+  /**
+   * `aborted`: the person stopped the turn. `interrupted`: the log ends inside the turn (the process was killed). What was said and done before is
+   * carried as it is.
+   */
+  readonly endedBy: 'completed' | 'aborted' | 'interrupted'
+  /** The turn stops with the model still to answer: no steps yet, or the last step is tool calls and their results. A box is asked to continue it. */
+  readonly endsOpen: boolean
 }
 
 export interface Refusal {
@@ -43,6 +59,10 @@ export type MovePlan =
       readonly turns: readonly PlannedTurn[]
       /** Events that stay in the local log, by type: the session's settings, titles, request headers, approvals. They are not model input in a box. */
       readonly leftHere: Readonly<Record<string, number>>
+      /** Results written for calls that had none (counted, never hidden). */
+      readonly synthesizedResults: number
+      /** The last turn stopped mid-work: the box is to get one message asking it to continue ({@link CONTINUE_TEXT}). */
+      readonly continueSuggested: boolean
       readonly eventsSeen: number
       readonly eventsCarried: number
       readonly eventsBoundary: number
@@ -85,10 +105,16 @@ const REFUSED_SOURCES: Readonly<Record<string, string>> = {
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const blocksOf = (value: unknown): Array<Record<string, unknown>> => (Array.isArray(value) ? value.filter(isRecord) : [])
 
+interface OpenStep {
+  blocks: Block[]
+  results: PlannedResult[]
+}
+
 interface OpenTurn {
   input: string | undefined
-  steps: Array<{ blocks: Block[]; results: PlannedResult[] }>
-  calls: Set<string>
+  steps: OpenStep[]
+  /** Every tool call the model made in this turn, with the step it is in and whether DSH recorded it as started (a `tool/call` event). */
+  offered: Map<string, { step: OpenStep; started: boolean }>
   answered: Set<string>
 }
 
@@ -101,9 +127,38 @@ export function planMove(log: DshLog): MovePlan {
   const leftHere: Record<string, number> = {}
   const left = (key: string): void => void (leftHere[key] = (leftHere[key] ?? 0) + 1)
   let carried = 0
+  let synthesized = 0
   let boundary = 0
   let turn: OpenTurn | undefined
   const step = () => turn?.steps.at(-1)
+  /**
+   * Finish a turn. A call with no result gets the result DSH itself writes when it reopens the session (the plan counts them). A turn that
+   * claims to have completed with a call unanswered is a contradiction and is refused.
+   */
+  const close = (finished: OpenTurn, kind: 'completed' | 'aborted' | 'interrupted', event: DshEvent | undefined): void => {
+    for (const [callId, call] of finished.offered) {
+      if (finished.answered.has(callId)) continue
+      if (kind === 'completed') {
+        refuse(event, 'tool/call', `the tool call ${callId} has no result in a turn that completed`)
+        continue
+      }
+      call.step.results.push({ callId, text: call.started ? OUTCOME_UNKNOWN_TEXT : NOT_STARTED_TEXT, isError: true, synthetic: true })
+      synthesized += 1
+    }
+    if (finished.input === undefined) {
+      refuse(event, 'turn/start', 'the turn has no message from the person')
+      return
+    }
+    // A step the log opened but the model never answered is not a step.
+    while (finished.steps.length > 0 && finished.steps.at(-1)!.blocks.length === 0) finished.steps.pop()
+    const last = finished.steps.at(-1)
+    const endsOpen = last === undefined || last.blocks.some((block) => block.kind === 'toolCall')
+    if (endsOpen && kind === 'completed') {
+      refuse(event, 'turn/end', 'the turn completed without a final model message')
+      return
+    }
+    turns.push({ input: finished.input, steps: finished.steps, endedBy: kind, endsOpen })
+  }
 
   for (const event of log.events) {
     const op = event.surfaceOp
@@ -115,7 +170,7 @@ export function planMove(log: DshLog): MovePlan {
       boundary += 1
       if (event.type === 'turn/start') {
         if (turn !== undefined) refuse(event, event.type, 'a turn starts inside a turn')
-        turn = { input: undefined, steps: [], calls: new Set(), answered: new Set() }
+        turn = { input: undefined, steps: [], offered: new Map(), answered: new Set() }
       } else if (event.type === 'step/start') {
         if (turn === undefined) refuse(event, event.type, 'a step starts outside a turn')
         else turn.steps.push({ blocks: [], results: [] })
@@ -127,13 +182,7 @@ export function planMove(log: DshLog): MovePlan {
         const reason = event.data.reason
         const kind = isRecord(reason) && typeof reason.kind === 'string' ? reason.kind : 'unknown'
         if (kind !== 'completed' && kind !== 'aborted') refuse(event, event.type, `the turn ended in ${kind}; only completed and stopped turns are carried`)
-        for (const id of turn.calls) if (!turn.answered.has(id)) refuse(event, 'tool/call', `the tool call ${id} has no result`)
-        const last = turn.steps.at(-1)
-        if (last !== undefined && last.blocks.some((block) => block.kind === 'toolCall')) {
-          refuse(event, event.type, 'the turn stops after tool calls with no final model message; a box would have to ask the model for the next step, which is not carried yet')
-        }
-        if (turn.input === undefined) refuse(event, event.type, 'the turn has no message from the person')
-        else if (kind === 'completed' || kind === 'aborted') turns.push({ input: turn.input, steps: turn.steps, endedBy: kind })
+        else close(turn, kind, event)
         turn = undefined
       }
       continue
@@ -168,14 +217,21 @@ export function planMove(log: DshLog): MovePlan {
         else if (block.type === 'tool-call') blocks.push({ kind: 'toolCall', id: String(block.id), name: String(block.name), arguments: typeof block.arguments === 'string' ? block.arguments : JSON.stringify(block.arguments ?? {}) })
         else refuse(event, event.type, `the model message holds ${String(block.type)}, which is not carried`)
       }
-      if (current === undefined) refuse(event, event.type, 'a model message outside a step')
-      else current.blocks.push(...blocks)
+      if (current === undefined || turn === undefined) refuse(event, event.type, 'a model message outside a step')
+      else {
+        current.blocks.push(...blocks)
+        for (const block of blocks) if (block.kind === 'toolCall') turn.offered.set(block.id, { step: current, started: false })
+      }
       carried += 1
       continue
     }
     if (event.type === 'tool/call') {
       if (turn === undefined) refuse(event, event.type, 'a tool call outside a turn')
-      else turn.calls.add(String(event.data.callId))
+      else {
+        const offered = turn.offered.get(String(event.data.callId))
+        if (offered === undefined) refuse(event, event.type, `the tool call ${String(event.data.callId)} was never made by the model`)
+        else offered.started = true
+      }
       carried += 1
       continue
     }
@@ -204,8 +260,9 @@ export function planMove(log: DshLog): MovePlan {
     const prefix = REFUSED_PREFIXES.find(([start]) => event.type.startsWith(start))
     refuse(event, event.type, prefix?.[1] ?? `the event type "${event.type}" has not been decided`)
   }
-  if (turn !== undefined) refuse(undefined, 'turn/start', 'the log ends in an unfinished turn: open the session once here so DSH closes it, then move it')
+  if (turn !== undefined) close(turn, 'interrupted', undefined)
   if (refusals.length === 0 && turns.length === 0) refuse(undefined, 'session', 'the session has no turn to move')
   if (refusals.length > 0) return { ok: false, refusals }
-  return { ok: true, turns, leftHere, eventsSeen: log.events.length, eventsCarried: carried, eventsBoundary: boundary }
+  const lastTurn = turns.at(-1)
+  return { ok: true, turns, leftHere, synthesizedResults: synthesized, continueSuggested: lastTurn !== undefined && (lastTurn.endsOpen || lastTurn.endedBy === 'interrupted'), eventsSeen: log.events.length, eventsCarried: carried, eventsBoundary: boundary }
 }

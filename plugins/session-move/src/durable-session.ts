@@ -85,7 +85,7 @@ export async function writeDurableSession(plan: OkPlan, options: WriteOptions): 
     harness = await Harness.open(await openNodeSqliteStorage(options.file), { models, registry }, BACKGROUND_CONTEXT)
     const root = await harness.root(BACKGROUND_CONTEXT, { agent: { model: REPLAY_MODEL } })
     for (const [index, turn] of plan.turns.entries()) {
-      faux.setResponses(turn.steps.map((step) =>
+      const responses: Array<ReturnType<typeof fauxAssistantMessage> | (() => ReturnType<typeof fauxAssistantMessage>)> = turn.steps.map((step) =>
         fauxAssistantMessage(
           step.blocks.map((block) => {
             if (block.kind === 'text') return fauxText(block.text)
@@ -93,7 +93,12 @@ export async function writeDurableSession(plan: OkPlan, options: WriteOptions): 
             return fauxToolCall(block.name, parseArguments(block) as never, { id: block.id })
           }),
           { stopReason: step.blocks.some((block) => block.kind === 'toolCall') ? 'toolUse' : 'stop' },
-        )))
+        ))
+      // A turn that stopped with the model still to answer ends the replay the way a stop does: the run is aborted when the engine asks the model
+      // for the next step. The engine writes no entry for that, so the file ends at the last tool result, and nothing resumes by itself.
+      // The abort is not awaited here: the run waits for this very call.
+      if (turn.endsOpen) responses.push(() => { void root.abort(BACKGROUND_CONTEXT); return fauxAssistantMessage([], { stopReason: 'aborted' }) })
+      faux.setResponses(responses)
       const submission = await root.submit({ type: 'input', requestId: `move-${index + 1}`, content: turn.input }, BACKGROUND_CONTEXT)
       await submission.wait(BACKGROUND_CONTEXT)
     }
@@ -140,7 +145,12 @@ export async function readDurableTurns(file: string): Promise<PlannedTurn[]> {
         turns.at(-1)?.steps.at(-1)?.results.push({ callId: String(message.toolCallId), text: textOf(message.content), isError: message.isError === true })
       }
     }
-    return turns.map((turn): PlannedTurn => ({ input: turn.input, steps: turn.steps as PlannedStep[], endedBy: 'completed' }))
+    return turns.map((turn): PlannedTurn => {
+      const last = turn.steps.at(-1)
+      // A file does not say a turn was stopped: one that ends with the model still to answer is open, any other is completed.
+      const endsOpen = last === undefined || last.blocks.some((block) => block.kind === 'toolCall')
+      return { input: turn.input, steps: turn.steps as PlannedStep[], endedBy: 'completed', endsOpen }
+    })
   } finally {
     await harness.close(BACKGROUND_CONTEXT)
   }
