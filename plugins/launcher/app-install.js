@@ -166,6 +166,8 @@ function prepareElectron(folder, node, platform) {
  * install changed a Program file, so it is no longer shared) or `none` (installed as today: an app that has its packages already, one that is not on
  * a Blends version, one on another disk than the home).
  */
+import { timed } from './timing.mjs'
+
 export async function installApp({
   folder, home, npm, npmArgs = NPM_INSTALL, say = () => {}, platform = process.platform, node = process.execPath, device = path => statSync(path).dev,
 }) {
@@ -180,12 +182,16 @@ export async function installApp({
     }
   }
   const existing = shared && existsSync(join(program, MANIFEST))
+  const sharedStarted = process.hrtime.bigint()
   if (existing) {
     say(`Starting from the shared ${key} already on this computer; only this app's own packages are added.`)
     sealProgram(program, platform)
     place(join(program, 'node_modules'), join(folder, 'node_modules'), platform)
   }
+  timed('shared-install', sharedStarted)
+  const installStarted = process.hrtime.bigint()
   const code = await npm([...npmArgs], folder)
+  timed('install', installStarted)
   if (code !== 0 || !shared) return { code, program: 'none' }
 
   if (existing) {
