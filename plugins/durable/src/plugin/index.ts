@@ -97,7 +97,15 @@ async function start(ctx: Context, config: DurableConfig): Promise<void> {
 		replaySafe: config.replaySafe,
 		maxRetries: config.maxRetries,
 		// Optional on purpose: an app without a tool registry still holds conversations.
-		tools: () => ctx.get("tools") as ToolsPort | undefined,
+		// A service that is not a tool port (DSH's own registry has `schemas()` and `execute()`, not `list()` and `call()`) is refused here, once per
+		// submit, with a warning: the conversation still runs, with no tools, instead of failing on the first call to a method that is not there.
+		tools: () => {
+			const service = ctx.get(config.tools as never) as Partial<ToolsPort> | undefined;
+			if (service === undefined) return undefined;
+			if (typeof service.list === "function" && typeof service.call === "function") return service as ToolsPort;
+			ctx.logger.warn("durable: the service `%s` is not a tool port (it needs list() and call()); no tools are offered", config.tools);
+			return undefined;
+		},
 		report: (error) => ctx.logger.warn("durable: %s", String(error)),
 		...(config.instructions === undefined ? {} : { instructions: config.instructions }),
 	});

@@ -32,7 +32,7 @@ replacement. Function (object) plugins, no `Service` subclass: `durable` provide
 - Provides `ctx.durable`: `sessions` (`open`, `submit`, `abort`, `entries`, `inbox`, `status`, `presence`, `watch`, `close`), `fetch(Request)`
   (the session server as a Web handler, for a host that serves it itself: a router mount, an in-process test), `address`.
 - Hard `inject: ['durableModels']`: the engine's `Models`. Missing: the fiber is PENDING and nothing is opened or listening.
-- Optional, read at each submit with `ctx.get('tools')`: the app's tool registry (`list()`, `call(name, input, { signal })`). An
+- Optional, read at each submit with `ctx.get(config.tools)` (default `tools`; a service without `list()` and `call()` is refused with a warning): the app's tool registry (`list()`, `call(name, input, { signal })`). An
   app with no registry still holds conversations; a tool registered later is offered to the next input without reopening
   anything (the bridge republishes its one engine extension, `app-tools`, which every open Harness reads at each use).
 - Events: none emitted. Durable facts: everything the engine commits (inputs, entries, tool calls and results, tasks), plus two entry
@@ -54,7 +54,7 @@ SQLite handle (tested).
 
 ## 4. Configuration and composition
 
-Validated by a Standard Schema `Config` written over plain types (no schema library): `dir` (required), `model` (default
+Validated by a Standard Schema `Config` written over plain types (no schema library): `dir` (required), `tools` (service name, default `tools`), `model` (default
 `{ provider: 'deepseek', modelId: 'deepseek-v4-flash' }`), `instructions`, `replaySafe` (tool names), `maxRetries` (default 3, spec FR-002),
 `server` (`host` default `127.0.0.1`, `port` 0 = free, `token`, `keepAliveMs`). `durable-models`: `apiKey`, `baseUrl`; the key falls back to
 `DEEPSEEK_API_KEY`, read at request time, and is never written to a session file (tested: the key reaches the endpoint, no

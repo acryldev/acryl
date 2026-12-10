@@ -141,6 +141,65 @@ describe("Loader activation", () => {
 		expect(seen[1]).toEqual(["echo", "shout"]);
 	});
 
+	test("config `tools` names the service that offers the tools: another service is read, `tools` is not", async () => {
+		const models = fauxModels();
+		const dsh = toolsService({ dshOnly: { description: "Not ours.", run: () => "no" } });
+		const mine = toolsService({ echo: { description: "Echoes.", run: (input) => `echo:${JSON.stringify(input)}` } });
+		const seen: string[][] = [];
+		models.faux.setResponses([
+			(request) => {
+				seen.push(getCurrentTools(request.messages).map((tool) => tool.name));
+				return fauxAssistantMessage([fauxText("done")]);
+			},
+		]);
+		const dir = tempDir();
+		const root = new Context();
+		cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+		const fibers = [
+			root.plugin(models.plugin),
+			root.plugin(dsh.plugin),
+			root.plugin({ name: "durable-tools-provider", apply: (ctx: Context) => void ctx.provide("durableTools", mine.port) } as never, undefined as never),
+			root.plugin(durable, { dir, model: FAUX_MODEL, server: { port: 0 }, tools: "durableTools" }),
+		];
+		for (const fiber of fibers) await fiber.await();
+		cleanup.push(async () => { for (const fiber of [...fibers].reverse()) await fiber.dispose(); });
+		const base = `http://127.0.0.1:${root.durable.address!.port}`;
+		expect((await post(`${base}/sessions/s1/submit`, { content: "go", wait: true })).status).toBe(200);
+		expect(seen[0]).toEqual(["echo"]);
+	});
+
+	test("a service that is not a tool port (no list and call) is refused with a warning: the chat still works, no tool is offered", async () => {
+		const models = fauxModels();
+		const seen: string[][] = [];
+		models.faux.setResponses([
+			(request) => {
+				seen.push(getCurrentTools(request.messages).map((tool) => tool.name));
+				return fauxAssistantMessage([fauxText("done")]);
+			},
+		]);
+		const dir = tempDir();
+		const root = new Context();
+		cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+		const fibers = [
+			root.plugin(models.plugin),
+			// The shape of DSH's own registry: schemas() and execute(), no list() and call().
+			root.plugin({ name: "dsh-tools", apply: (ctx: Context) => void ctx.provide("tools", { schemas: () => [], execute: async () => ({}) }) } as never, undefined as never),
+			root.plugin(durable, { dir, model: FAUX_MODEL, server: { port: 0 } }),
+		];
+		for (const fiber of fibers) await fiber.await();
+		cleanup.push(async () => { for (const fiber of [...fibers].reverse()) await fiber.dispose(); });
+		const base = `http://127.0.0.1:${root.durable.address!.port}`;
+		expect((await post(`${base}/sessions/s1/submit`, { content: "go", wait: true })).status).toBe(200);
+		expect(seen[0]).toEqual([]);
+	});
+
+	test("config `tools` must be a service name", async () => {
+		const models = fauxModels();
+		const root = new Context();
+		await root.plugin(models.plugin).await();
+		await expect(root.plugin(durable, { dir: tempDir(), tools: "" } as never).await()).rejects.toThrow(/tools/);
+	});
+
 	test("the model key comes from config, reaches the endpoint, and is never written to a session file", async () => {
 		const seen: string[] = [];
 		const endpoint = createServer((req, res) => {

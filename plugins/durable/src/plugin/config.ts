@@ -26,6 +26,8 @@ export interface DurableConfig {
 	replaySafe: string[];
 	/** Model request retries per run before it ends `unanswered` (spec 030 FR-002: 3). */
 	maxRetries: number;
+	/** The Cordis service that offers the tools (a `ToolsPort`: `list()` and `call()`). Default `tools`; a host whose own `tools` is another shape names a bridge service. */
+	tools: string;
 	/** Listen for the session server. Absent: no socket is opened; `ctx.durable.fetch` still serves requests in process. */
 	server?: ServerConfig;
 }
@@ -100,6 +102,8 @@ export const durableConfig = schema<DurableConfigInput, DurableConfig>("acryldev
 	const maxRetries = input.maxRetries ?? 3;
 	if (!Number.isInteger(maxRetries) || (maxRetries as number) < 0)
 		issues.push({ message: "must be an integer of 0 or more", path: ["maxRetries"] });
+	const tools = input.tools ?? "tools";
+	if (typeof tools !== "string" || tools.trim() === "") issues.push({ message: "must be the name of a service", path: ["tools"] });
 	if (input.instructions !== undefined && typeof input.instructions !== "string")
 		issues.push({ message: "must be a string", path: ["instructions"] });
 	const server = input.server === undefined ? undefined : validateServer(input.server === true ? {} : input.server, issues);
@@ -110,6 +114,7 @@ export const durableConfig = schema<DurableConfigInput, DurableConfig>("acryldev
 			model: { provider: provider as string, modelId: modelId as string },
 			replaySafe: replaySafe as string[],
 			maxRetries: maxRetries as number,
+			tools: tools as string,
 			...(input.instructions === undefined ? {} : { instructions: input.instructions as string }),
 			...(server === undefined ? {} : { server }),
 		},

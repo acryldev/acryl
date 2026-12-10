@@ -43,6 +43,10 @@ root.plugin(durableModels, { apiKey: process.env.DEEPSEEK_API_KEY }); // provide
 root.plugin(durable, { dir: "<home>/sessions", server: { port: 7070 } }); // PENDING until `durableModels` exists
 ```
 
+Tools come from the Cordis service named by the `tools` option (default `tools`), which must offer `list()` and `call()`. A host whose own
+`tools` has another shape (DSH's registry has `schemas()` and `execute()`) provides a bridge under another name and sets `tools: "<name>"`; a service
+that is not a tool port is refused with a warning and the conversation runs with no tools.
+
 `ctx.durable.sessions` opens one Harness per session id (`<dir>/<id>.sqlite`), bridges the app's `ctx.tools` into the engine (a
 tool is not run again after a kill unless listed in `replaySafe`), and closes everything in one disposer. With `server`, it serves
 HTTP and server-sent events: `POST /sessions/:id/submit` (`requestId` makes it idempotent; `whenBusy` queue, steer or reject; a
