@@ -49,7 +49,7 @@ export function apply(ctx: Context, config: AgentSessionsConfig = {}): void {
     ctx.logger.info('@acryldev/agent-sessions: off (set enabled: true to run chats on @acryldev/durable)')
     return
   }
-  ctx.provide('durableTools', dshToolsPort(ctx.tools as unknown as DshTools, { replaySafe: config.replaySafe ?? [], ...(config.allowTools === undefined ? {} : { allow: config.allowTools }) }))
+  ctx.provide('durableTools', dshToolsPort(ctx.get('tools') as DshTools, { replaySafe: config.replaySafe ?? [], ...(config.allowTools === undefined ? {} : { allow: config.allowTools }) }))
   ctx.plugin(durableModels, { ...config.models })
   ctx.plugin(durable, {
     dir: join(ctx.appInstance.home, 'durable'),
