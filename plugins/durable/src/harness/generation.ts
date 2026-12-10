@@ -371,8 +371,9 @@ export const GenerationTask = defineTask<GenerationInput, GenerationCheckpoint, 
 			// Sequential round: start the next call and wait for it.
 			await runtime.commit(async (tx): Promise<Next> => {
 				const live = await tx.doc(LiveDoc, runtime.conversationId);
+				const requestId = await firstRequestId(tx, live.run?.inputs ?? []);
 				const slot = live.tools?.find((slot) => slot.callId === next && slot.taskId === undefined);
-				const taskId = await createToolTask(tx, runtime, assistant, next, slot?.unoffered);
+				const taskId = await createToolTask(tx, runtime, assistant, next, slot?.unoffered, requestId);
 				if (slot !== undefined) slot.taskId = taskId;
 				const checkpoint: GenerationCheckpoint = {
 					phase: "tools",
@@ -506,12 +507,28 @@ function createToolTask(
 	assistant: EntryId,
 	callId: string,
 	unoffered: true | undefined,
+	requestId: string | undefined,
 ): Promise<TaskId<ToolTaskResult>> {
 	return tx.createTask(
 		ToolTask,
-		{ kind: "model", assistant, callId, ...(unoffered === undefined ? {} : { unoffered }) },
+		{
+			kind: "model",
+			assistant,
+			callId,
+			...(requestId === undefined ? {} : { requestId }),
+			...(unoffered === undefined ? {} : { unoffered }),
+		},
 		{ ownership: { kind: "task", taskId: runtime.taskId } },
 	);
+}
+
+/** The run's submission request ID: the first placed input that has one. Read before any table write in the commit. */
+async function firstRequestId(tx: Tx, inputs: readonly SubmissionId[]): Promise<string | undefined> {
+	for (const id of inputs) {
+		const record = await tx.submission(id);
+		if (record?.requestId !== undefined) return record.requestId;
+	}
+	return undefined;
 }
 
 /**
@@ -1177,6 +1194,8 @@ async function startToolRound(
 		);
 	await runtime.commit(async (tx): Promise<Next> => {
 		const live = await tx.doc(LiveDoc, conversationId);
+		// Before the first write of this commit: the submission reads must not follow appendAssistant.
+		const requestId = await firstRequestId(tx, live.run?.inputs ?? []);
 		const entry = await appendAssistant(tx, conversationId, message);
 		const slots: ToolSlot[] = [];
 		const tools: TaskId<ToolTaskResult>[] = [];
@@ -1188,7 +1207,7 @@ async function startToolRound(
 				slots.push({ callId: call.id, name: call.name, status: "pending", ...unoffered });
 				continue;
 			}
-			const taskId = await createToolTask(tx, runtime, entry.id, call.id, unoffered.unoffered);
+			const taskId = await createToolTask(tx, runtime, entry.id, call.id, unoffered.unoffered, requestId);
 			tools.push(taskId);
 			slots.push({ callId: call.id, name: call.name, taskId, status: "pending", ...unoffered });
 		}

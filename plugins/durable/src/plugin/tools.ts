@@ -1,4 +1,4 @@
-// Tools from the app's `ctx.tools` registry (the Blends/agent registry: `list()` and `call(name, input, { signal })`),
+// Tools from the app's `ctx.tools` registry (the Blends/agent registry: `list()` and `call(name, input, { signal, requestId })`),
 // presented to the engine as one extension. A tool the engine runs is committed before it starts; if the process is killed
 // mid-call it is NOT run again unless declared replay-safe, and the model is told it was interrupted.
 
@@ -14,7 +14,11 @@ export interface ToolsPort {
 		/** A tool may declare itself repeatable after a kill. */
 		readonly replay?: "safe" | "unsafe";
 	}>;
-	call(name: string, input: unknown, options?: { readonly signal?: AbortSignal }): Promise<unknown>;
+	call(
+		name: string,
+		input: unknown,
+		options?: { readonly signal?: AbortSignal; readonly requestId?: string },
+	): Promise<unknown>;
 }
 
 export const TOOLS_EXTENSION = "app-tools";
@@ -30,9 +34,13 @@ export function toolsExtension(port: ToolsPort, replaySafe: ReadonlySet<string>)
 			description: entry.description,
 			parameters: entry.parameters ?? { type: "object" },
 			...(replaySafe.has(entry.name) || entry.replay === "safe" ? { replay: "safe" as const } : {}),
-			async execute(args, _api, context) {
+			async execute(args, api, context) {
 				const signal = context.abortSignal;
-				const result = await port.call(entry.name, args, signal === undefined ? {} : { signal });
+				const requestId = api.requestId;
+				const result = await port.call(entry.name, args, {
+					...(signal === undefined ? {} : { signal }),
+					...(requestId === undefined ? {} : { requestId }),
+				});
 				return { output: [{ type: "text", text: textOf(result) }] };
 			},
 		}),
