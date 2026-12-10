@@ -21,6 +21,7 @@
     "model-key.js",
     "managed.js",
     "app-install.js",
+    "timing.mjs",
     "app-install-cli.mjs",
     "runtime.js",
     "release-contract.js",
