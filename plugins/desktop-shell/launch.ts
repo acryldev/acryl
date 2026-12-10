@@ -11,6 +11,7 @@ import { selectInstance } from '@acryldev/instance'
 import { acrylRoot, appIdOf, personHome } from '@acryldev/instance/home'
 import { APP_ROOT_ENV } from './app-root.ts'
 import { brandedElectron, iconFile } from './brand.ts'
+import { DESKTOP_DOWNLOAD_FAILED, prepareDesktopWindow } from './prepare.ts'
 
 /** The sysctl that makes the sandbox fail for an Electron without an AppArmor profile; its value, or `undefined` where it does not exist (every system but a recent Ubuntu). */
 export const RESTRICT_USERNS = '/proc/sys/kernel/apparmor_restrict_unprivileged_userns'
@@ -101,7 +102,15 @@ export function brandingOf(
  * app from ACRYLBLENDS_APP_ROOT (app-root.ts), since the shell is installed in node_modules, outside the app's tree.
  */
 export function launchDesktop(projectRoot: string, extra: readonly string[]): ChildProcess {
-  const electron = createRequire(import.meta.url)('electron') as string
+  // The one 13 s unpack of Electron happens here, on the first window, not in every app's install.
+  prepareDesktopWindow(projectRoot)
+  let electron: string
+  try {
+    electron = createRequire(import.meta.url)('electron') as string
+  } catch {
+    console.error(DESKTOP_DOWNLOAD_FAILED)
+    process.exit(1)
+  }
   // ACRYLBLENDS_DESKTOP_SANDBOX=1: the owner has given Electron an AppArmor profile and wants the sandbox.
   const blocked =
     process.env.ACRYLBLENDS_DESKTOP_SANDBOX !== '1' && sandboxBlocked(process.platform)
