@@ -39,7 +39,18 @@ Also:
   writes the durable file and snapshots it with `VACUUM INTO`; returns the file, its size and sha256, the findings and the continue message.
 - `scripts/refusal-report.ts <root>...`: counts only, no content: how many session folders move, and why the rest are refused.
 
+## The command: `acryl cloud`
+
+`acryl-session-move` (`src/cli.ts`, the bin `lib/bin.js`; `acryl cloud ...` runs it through npm) moves a session from a terminal, as a thin layer over the functions above:
+`list`, `send <session-id> --box <box-id> [--project <folder>] [--model provider/modelId] [--yes-remove-keys]`, `watch`, `resume`, `back`. `--help` says the rest.
+
+- The sessions folder is `--sessions <dir>`, else `$DSH_HOME/sessions`, else `<ACRYL home>/.dsh/sessions` (the ACRYL home from `@acryldev/instance/home`). The one used is printed.
+- The token is `WEBBOXES_TOKEN`, else the file `<home>/.secure-storage/webboxes/token`. It is only the `Authorization: Bearer` header; every printed line is redacted of it. The server is `WEBBOXES_URL` (default `https://webboxes.ai`, https only except for this computer).
+- `send` needs a write token and says what keys were found and where (never the text); on a terminal it asks, otherwise it needs `--yes-remove-keys`. `watch` needs only a read token.
+- `back` keeps the box's copy in `<ACRYL home>/session-move/<session-id>/<time>/`.
+- The package is publishable but not published; it depends on `@acryldev/durable` (not published either) and `@acryldev/instance`.
+
 ## Tests
 
 `pnpm run test`: 51 recorded DSH logs copied from the pinned harness (`tests/fixtures/dsh-v4`): 30 are plain chats and round-trip through a
-real durable file and through the box's check; the 21 others are refused with a reason each. Plus hand-written logs for each refusal.
+real durable file and through the box's check; the 21 others are refused with a reason each. Plus hand-written logs for each refusal. `tests/cli.spec.ts` runs the CLI against a local fake box (the box's own import check applied to what it receives).

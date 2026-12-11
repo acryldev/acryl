@@ -4,6 +4,7 @@
 //   acryl plugin <verb> ...       inside an app: the app's own door (publish, pull, ...); `plugins` means the same
 //   acryl blends <command> ...    the acrylblends command (add, upgrade, open, preflight, ...)
 //   acryl update                  acrylblends upgrade, in the app
+//   acryl cloud <command> ...     move an agent session to a WebBoxes box and back (@acryldev/session-move: list, send, watch, resume, back)
 //
 // The functions here only decide what to run; bin.js runs it. Nothing here touches the network or the disk except `existsSync` of the door file.
 import { existsSync } from 'node:fs'
@@ -11,11 +12,16 @@ import { basename, dirname, join, resolve, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /** The commands this module answers. `acryl` with anything else keeps its old meaning. */
-export const FORWARDED = ['new', 'make', 'create', 'plugin', 'plugins', 'blends', 'update']
+export const FORWARDED = ['new', 'make', 'create', 'plugin', 'plugins', 'blends', 'update', 'cloud']
 
 /** The package `acryl new` runs. `ACRYL_CREATE` pins another (a version, a tarball) without a new flag. */
 export const CREATE_SPEC = '@acryldev/create-blends@latest'
 export const BLENDS_SPEC = '@acryldev/blends'
+/**
+ * The package `acryl cloud` runs. It is not bundled into acryl: DSH's session persistence is a native addon and a worker file that a single bundle cannot carry,
+ * and acryl ships without dependencies. `ACRYL_CLOUD` pins another (a version, a tarball) without a new flag.
+ */
+export const CLOUD_SPEC = '@acryldev/session-move@latest'
 
 /**
  * The one install every place that installs an app runs (@acryldev/launcher app-install.js: it starts from the shared Program when one fits).
@@ -132,6 +138,7 @@ export function forwardCommand(argv, context) {
     return steps === undefined ? npmExec(context, spec, rest) : { steps }
   }
   if (command === 'blends') return npmExec(context, BLENDS_SPEC, rest)
+  if (command === 'cloud') return npmExec(context, env.ACRYL_CLOUD?.trim() || CLOUD_SPEC, rest)
   if (command === 'update') return npmExec(context, BLENDS_SPEC, ['upgrade', ...rest])
   // plugin | plugins: the door of the app this directory is in.
   const root = appRoot(cwd, context.exists)

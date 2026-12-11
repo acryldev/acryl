@@ -70,6 +70,7 @@ Every screen has a command a script or a coding agent can type:
 | `acryl update` | in an app folder: the newest frame and library plugins |
 | `acryl plugin publish <name>` / `acryl plugin pull <source>` | in an app folder: share a plugin, or add someone's |
 | `acryl blends <command>` | the acrylblends command (add, upgrade, open, preflight, ...) |
+| `acryl cloud <command>` | move an agent session to a WebBoxes box and back (list, send, watch, resume, back); run through npm as `@acryldev/session-move`, which is not bundled because DSH's session persistence is a native addon |
 | `acryl ade [--web \| --gui \| --tui]` | ACRYL ADE in the browser, a window, or the terminal agent |
 | `acryl model [set deepseek \| set orcarouter \| clear]` | the model key every app started from ACRYL gets |
 | `acryl --help` / `acryl --version` | every command / this package's version |
