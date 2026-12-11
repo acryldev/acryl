@@ -470,12 +470,18 @@
       "1375e35b1268237b3c57",
       "fd3468fc0ea4ebaa51b5",
       "7e3d86e371e41ad23d47",
-      "07ad2527f881d42aac4b"
+      "07ad2527f881d42aac4b",
+      "1248d6562136bbc4406d"
     ],
     "LICENSE": ["0f98259ccb0f4cafebe9"],
     "program-state.ts": ["a9af578875724dde6ef7"],
     "README.md": ["4bf5aee77421d9e9d055"],
-    "storage.ts": ["4e624086533815b07c2b", "03eb84e623d08bb64022", "50c22148dbb107913865"]
+    "storage.ts": [
+      "4e624086533815b07c2b",
+      "03eb84e623d08bb64022",
+      "50c22148dbb107913865",
+      "d2ea8a98532da21ab136"
+    ]
   },
   "kv": {
     "LICENSE": ["b84342464fb19baab24f"],
