@@ -1,3 +1,18 @@
+## 2026-12-11 - `acryl cloud`: move an ACRYL session to a WebBoxes box and back from the terminal (T102, decision D1c)
+
+- **What it is (`17f4235c8ecca4c30ba2b32e0dfde8e846c90e77`, `e358f9937684cfc3800566d48b83417cb5e48fb5`, `5c20dddaeed671a66804e4f1b763425a70a72aa8`):**
+  `plugins/session-move/src/cli.ts` (bin `acryl-session-move`) is a thin terminal layer over the package's own moves: `list`, `send`, `watch`,
+  `resume`, `back`. `acryl cloud <command>` in the `acryl` launcher passes the words through to it. The token is `WEBBOXES_TOKEN` or
+  `<home>/.secure-storage/webboxes/token`, sent only as the `Authorization` header and redacted from everything printed; keys found in a session
+  are named by what and where and need a y on a terminal or `--yes-remove-keys`.
+- **How the launcher runs it:** through npm as `@acryldev/session-move@latest` (`ACRYL_CLOUD` pins another), like `acryl blends`, not bundled: DSH's
+  session persistence loads a native addon and a worker file that one bundled file cannot carry, and `acryl` ships without dependencies.
+  `@acryldev/session-move` is now publishable (bin, runtime dependencies) but not published; `@acryldev/durable`, which it needs, is not either.
+- **Rules touched:** the bulkhead allows the CLI's one `DSH_HOME` read (`runtime/harness-runtime/tests/bulkhead.spec.ts`); the DSH import ceiling
+  went 77 to 78 (48 outside the seam) for the persistence import (`scripts/verify-layout.mjs`).
+- **Checked:** package `check` (build, typecheck, 245 tests, 12 of them run the CLI against a fake box that applies the box's own import check),
+  launcher tests (47), `verify-layout.mjs`. Not run: against webboxes.ai itself, and the root `typecheck` (a fresh worktree has no built packages).
+
 ## 2026-12-04 - @acryldev/webboxes-kit, the platform kit for Blends (WebBoxes.ai spec 028 FR-014 and FR-033, branch `028-kit`)
 
 - **What it is (`da37f59bf4b0d35723cbe534d1bf104b131554bc`):** `plugins/webboxes-kit`, one small library with four calls: `boxes.call(box, operation, input)`,
