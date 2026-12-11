@@ -11,8 +11,10 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs'
@@ -21,6 +23,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { hashFile, snapshotProgram } from '@acryldev/instance/program-state'
 import { installApp } from '@acryldev/launcher'
+import { hostCwd } from '../frame.ts'
 import {
   DESKTOP_DOWNLOAD_FAILED,
   PREPARING_DESKTOP,
@@ -71,6 +74,18 @@ const fakeUnpack = (staging: string): void => {
   writeFileSync(join(electron, 'dist', 'electron'), 'bin')
   writeFileSync(join(electron, 'path.txt'), 'electron')
 }
+
+test("the frame host's cwd is the app source's real folder, so its rows agree with the bundle overlay under a symlink", () => {
+  const real = mkdtempSync(join(tmpdir(), 'acryl-host-cwd-'))
+  const link = `${real}-link`
+  symlinkSync(real, link)
+  try {
+    assert.equal(hostCwd(link), realpathSync(real))
+  } finally {
+    rmSync(link, { force: true })
+    rmSync(real, { recursive: true, force: true })
+  }
+})
 
 test('a Program app unpacks once into the Program, syncs the app, and leaves the next install on used', () =>
   scratch(async (root) => {

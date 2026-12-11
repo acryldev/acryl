@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
@@ -68,6 +77,18 @@ test('the environment pins the home and the port; nothing else reads it', () => 
   assert.equal(chosen.name, 'shop')
   assert.deepEqual(chosen.port, { start: 0, scan: false })
   assert.equal(selectInstance({ projectRoot: appFolder('select'), env: isolated }).kind, 'project')
+})
+
+test('the root is the real path: an app folder reached through a symlink, and ROOT_ENV naming it, resolve to the real folder', () => {
+  const real = appFolder('linked-real')
+  const link = join(scratch, 'work', 'linked')
+  symlinkSync(real, link)
+  assert.equal(selectInstance({ projectRoot: link, env: isolated }).root, realpathSync(real))
+  assert.equal(
+    selectInstance({ projectRoot: '/elsewhere', env: { ...isolated, ACRYLBLENDS_ROOT: link } })
+      .root,
+    realpathSync(real),
+  )
 })
 
 test('ACRYLBLENDS_NAME names a folder app too, not only a pinned home (a WebBox names its app after the box: its folder is called acryl)', () => {

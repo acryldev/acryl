@@ -550,11 +550,22 @@ if (!app.requestSingleInstanceLock()) {
       created.webContents.on('will-redirect', (event, target, _inPlace, isMainFrame) => {
         if (navigation(target, origin, isMainFrame) !== 'stay') event.preventDefault()
       })
-      created.loadURL(address).catch((cause: unknown) => {
-        console.warn(
-          `desktop: the window could not load ${new URL(address).pathname}: ${cause instanceof Error ? cause.message : String(cause)}`,
+      // The host prints its address as soon as it listens, but the first load can still race its accept under a fresh or slow home: retry it, and say when
+      // the window shows the app, so a smoke can see the window itself rather than only the HTTP page.
+      const open = (attempt: number): void => {
+        void created.loadURL(address).then(
+          () => {
+            console.log(`desktop: the window shows ${new URL(address).pathname}`)
+          },
+          (cause: unknown) => {
+            console.warn(
+              `desktop: the window could not load ${new URL(address).pathname} (attempt ${String(attempt)}): ${cause instanceof Error ? cause.message : String(cause)}`,
+            )
+            if (attempt < 3) setTimeout(() => open(attempt + 1), 500 * attempt)
+          },
         )
-      })
+      }
+      open(1)
       return created
     }
     window = createWindow(frame ? undefined : startPath())

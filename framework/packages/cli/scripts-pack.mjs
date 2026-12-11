@@ -70,6 +70,7 @@ if (process.argv[2] === 'copy') {
     ['lib/arch-linux.mjs', 'lib/arch-linux.mjs'],
     ['lib/os-version.mjs', 'lib/os-version.mjs'],
     ['lib/deb.mjs', 'lib/deb.mjs'],
+    ['lib/pack-dependencies.mjs', 'lib/pack-dependencies.mjs'],
   ])
     cpSync(fileURLToPath(new URL(`../../scripts/${from}`, import.meta.url)), join(packTo, to))
 }

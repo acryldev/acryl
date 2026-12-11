@@ -18,6 +18,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -395,9 +396,16 @@ export function openProductStorage(options: {
 }): AppStorage {
   const platform = options.platform ?? process.platform
   const env = options.env ?? process.env
-  const root = acrylRoot(platform, env, options.home ?? personHome(env, platform))
+  let root = acrylRoot(platform, env, options.home ?? personHome(env, platform))
   const git = options.git ?? 'git'
   const state = openRoot(root, options.writtenBy)
+  // The real path: an app's source under a symlinked home (macOS's /tmp -> /private/tmp, a moved home) must agree with the bundle overlay, which resolves
+  // by the real path; the literal root made every app source path (and so every plugin row) disagree.
+  try {
+    root = realpathSync(root)
+  } catch {
+    // The root was just created or is unreadable; the literal path stands.
+  }
   if (state.kind !== 'current')
     throw new NewerLayoutError(
       state.kind === 'newer'

@@ -8,6 +8,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -212,6 +213,26 @@ test('chats: filed under the folder the app was in, they stay where the engine f
     workspaces: 0,
     branchChats: false,
   })
+})
+
+test('an app whose stored folder is the symlinked path re-attaches its chats once to the real path, with one readable copy', () => {
+  const data = join(scratch, 'data-of-linked-app')
+  const real = appFolder('linked-shop')
+  const link = `${real}-link`
+  symlinkSync(real, link)
+  // The state the engine wrote before the real-path fix: the stored folder and the chats under the symlinked path.
+  write(join(data, 'app-folder.json'), JSON.stringify({ root: link }))
+  write(join(data, 'sessions', chatKeyOf(link), 'session-1', 'log.jsonl'), '{}\n')
+  write(
+    join(data, 'storages', 'workspace.json'),
+    JSON.stringify({ tables: { workspaces: { w1: { path: link } } } }),
+  )
+  assert.deepEqual(followFolder(data, real), { sessions: true, workspaces: 1, branchChats: false })
+  // The chat is readable under the real path (a link to the old folder: one copy, no duplicates), and a second start changes nothing.
+  assert.equal(lstatSync(join(data, 'sessions', chatKeyOf(real))).isSymbolicLink(), true)
+  assert.equal(existsSync(join(data, 'sessions', chatKeyOf(real), 'session-1', 'log.jsonl')), true)
+  assert.equal(JSON.parse(readFileSync(join(data, 'app-folder.json'), 'utf8')).root, real)
+  assert.equal(followFolder(data, real), undefined)
 })
 
 test('chats: the folder name is the one DSH gives (separators become one dash, other characters ~XXXX)', () => {
