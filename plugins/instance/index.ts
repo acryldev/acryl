@@ -5,7 +5,8 @@
  * factories that always produce a consistent family (home, port, run lock), chosen once in `main.ts`. `selectInstance` is the only code
  * that reads the environment; every plugin reads the `appInstance` service instead.
  *
- * Pure apart from `selectInstance`, which reads the given environment object. Paths are built, never checked.
+ * Pure apart from `selectInstance`, which reads the given environment object and resolves the app folder's real path (Node names modules by it, and
+ * the bundle overlay resolves the Program by it too). Other paths are built, never checked.
  */
 import { createHash } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'

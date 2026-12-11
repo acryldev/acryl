@@ -222,6 +222,18 @@ export function packagedHostArgs(
   ]
 }
 
+/**
+ * The frame host's cwd: the app source's real path, because the host's rows name the app's files and the bundle overlay resolves them by the real path
+ * (macOS's /tmp -> /private/tmp, a moved or symlinked home). A folder that does not exist keeps its name: nothing in it can be imported anyway.
+ */
+export function hostCwd(root: string): string {
+  try {
+    return realpathSync(root)
+  } catch {
+    return root
+  }
+}
+
 /** Start the app's frame host as `npm run dev` does, in the app folder; its output is passed through to `write`. */
 export function startFrameHost(
   root: string,
@@ -240,15 +252,8 @@ export function startFrameHost(
     ? { program: command.file, args: command.args }
     : withoutInheritedDescriptors(command.file, command.args, platform)
   // The host leads its own process group on macOS and Linux, so a stop reaches npm, the host and every terminal it runs; Windows stops the tree with taskkill.
-  // The host's cwd is how its rows name the app's files; the real path, as the bundle overlay resolves them (macOS's /tmp -> /private/tmp, a moved home).
-  let realRoot = root
-  try {
-    realRoot = realpathSync(root)
-  } catch {
-    // A folder that does not exist keeps its name: nothing in it can be imported anyway.
-  }
   const child: ChildProcess = spawn(start.program, [...start.args], {
-    cwd: realRoot,
+    cwd: hostCwd(root),
     env: {
       ...env,
       ...(launch.runtime === undefined
