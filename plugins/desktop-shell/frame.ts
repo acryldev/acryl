@@ -4,7 +4,7 @@
  * the way `npm run dev` does and loads the address it prints. Nothing here imports electron: `main.ts` decides with these functions and owns the window.
  */
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { connect } from 'node:net'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -240,8 +240,15 @@ export function startFrameHost(
     ? { program: command.file, args: command.args }
     : withoutInheritedDescriptors(command.file, command.args, platform)
   // The host leads its own process group on macOS and Linux, so a stop reaches npm, the host and every terminal it runs; Windows stops the tree with taskkill.
+  // The host's cwd is how its rows name the app's files; the real path, as the bundle overlay resolves them (macOS's /tmp -> /private/tmp, a moved home).
+  let realRoot = root
+  try {
+    realRoot = realpathSync(root)
+  } catch {
+    // A folder that does not exist keeps its name: nothing in it can be imported anyway.
+  }
   const child: ChildProcess = spawn(start.program, [...start.args], {
-    cwd: root,
+    cwd: realRoot,
     env: {
       ...env,
       ...(launch.runtime === undefined
