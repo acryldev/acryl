@@ -76,6 +76,8 @@ generated Blend app the same names are the vendored plugin source in `plugins/ro
 - [Release notes @acryldev/create-blends 1.7.32](release-notes/create-blends-1.7.32.md) - released with blends 1.7.32
 - [Release notes @acryldev/blends 1.7.33](release-notes/blends-1.7.33.md) - the Dock and Cmd+Tab name a desktop app as its window does (desktop-shell 0.1.14)
 - [Release notes @acryldev/create-blends 1.7.33](release-notes/create-blends-1.7.33.md) - released with blends 1.7.33
+- [Release notes @acryldev/blends 1.7.45](release-notes/blends-1.7.45.md) - a packed desktop app starts in a symlinked home (instance, desktop-shell 0.2.1)
+- [Release notes @acryldev/create-blends 1.7.45](release-notes/create-blends-1.7.45.md) - released with blends 1.7.45
 - [Release notes @acryldev/blends 1.7.44](release-notes/blends-1.7.44.md) - a new app is faster to make (Electron on demand, desktop-shell 0.2.0, instance 0.2.0)
 - [Release notes @acryldev/create-blends 1.7.44](release-notes/create-blends-1.7.44.md) - released with blends 1.7.44
 - [Release notes @acryldev/blends 1.7.43](release-notes/blends-1.7.43.md) - a Blend declares what it offers and wants (manifest 0.1.4, blends-core 0.6.4)
