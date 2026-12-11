@@ -221,14 +221,14 @@ describe("one writer", () => {
 		const holder = spawn(process.execPath, ["--input-type=module", "-e", `import { acquireWriterLock } from ${JSON.stringify(lockModule)}; acquireWriterLock(${JSON.stringify(join(dir, "s1.sqlite"))}); console.log("HELD"); setInterval(() => {}, 1000)`], { stdio: ["ignore", "pipe", "inherit"] });
 		cleanup.push(() => void holder.kill("SIGKILL"));
 		const held = await new Promise<{ ok: boolean; why: string }>((resolve) => {
-		let said = "";
-		holder.stdout.on("data", (chunk) => {
-			said += String(chunk);
-			if (said.includes("HELD")) resolve({ ok: true, why: "" });
+			let said = "";
+			holder.stdout.on("data", (chunk) => {
+				said += String(chunk);
+				if (said.includes("HELD")) resolve({ ok: true, why: "" });
+			});
+			holder.once("exit", (code, signal) => resolve({ ok: false, why: `the holder exited (${code ?? signal}) before taking the lock: ${said.trim()}` }));
+			setTimeout(() => resolve({ ok: false, why: `the holder did not take the lock within 30 s: ${said.trim()}` }), 30_000).unref();
 		});
-		holder.once("exit", (code, signal) => resolve({ ok: false, why: `the holder exited (${code ?? signal}) before taking the lock: ${said.trim()}` }));
-		setTimeout(() => resolve({ ok: false, why: `the holder did not take the lock within 30 s: ${said.trim()}` }), 30_000).unref();
-	});
 		expect(held.ok, held.why).toBe(true);
 		const booted = await boot({ models, dir });
 		cleanup.push(async () => {

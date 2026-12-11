@@ -8,7 +8,7 @@ import type { JsonValue } from "../src/kernel/json.ts";
 import type { SqliteDatabase, SqliteValue } from "../src/kernel/sqlite/index.ts";
 import { registerStorageConformance } from "../src/testing/index.ts";
 import { afterEach, describe, expect, it } from "vitest";
-import { compileCounting } from "./kernel/sqlite/helpers.ts";
+import { compileAuthorized, compileCounting } from "./kernel/sqlite/helpers.ts";
 import { idFromNumber } from "../src/ids.ts";
 import { type SqliteStorage, SqliteStorage as SqliteStorageClass } from "../src/storage/sqlite/index.ts";
 import {
@@ -506,7 +506,7 @@ describe("Pico SqliteStorage", () => {
 	// once; `compileCounting` counts those prepares, so this holds on every Node (SQLite may still re-plan inside, which is
 	// the engine's and costs microseconds per distinct page size).
 	it(
-		"scans prepare their statements once, and a page of the same size prepares nothing again",
+		"scans prepare their statements once, and a page of another size prepares nothing again",
 		async () => {
 			const { db, compiles } = compileCounting();
 			const storage = await SqliteStorageClass.open(db);
@@ -532,6 +532,26 @@ describe("Pico SqliteStorage", () => {
 			expect(compiles()).toBe(prepared);
 			const pages = await scans(5);
 			expect(pages[0].items.length).toBe(1);
+			expect(compiles()).toBe(prepared);
+		},
+	);
+
+	// SQLite's own compiles, where node:sqlite can count them (setAuthorizer). A repeated page size compiles nothing inside
+	// SQLite; a changed bound LIMIT re-plans in Node 24.23's SQLite but not in 24.19's (probe on mbpi9win, 2026-12-11), so
+	// only the repeat is asserted.
+	it.skipIf(!("setAuthorizer" in DatabaseSync.prototype))(
+		"a repeated scan compiles nothing inside SQLite (skipped where node:sqlite has no setAuthorizer)",
+		async () => {
+			const { db, compiles } = compileAuthorized();
+			const storage = await SqliteStorageClass.open(db);
+			openStorages.add(storage);
+			await createRoot(storage);
+			const scan = () => storage.scanEntries({ conversationId: ROOT_CONVERSATION_ID }, 3, undefined, context);
+			await scan();
+			const before = compiles();
+			await scan();
+			await scan();
+			expect(compiles()).toBe(before);
 		},
 	);
 

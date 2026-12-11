@@ -140,3 +140,22 @@ function visiting(sql: string): string {
 		next === " WHERE " ? ` AS t${join} WHERE visit() AND ` : ` AS t${join} WHERE visit()${next}`,
 	);
 }
+
+/** SQLite's authorizer action code of a `SELECT` and its answer allowing it (https://sqlite.org/c3ref/c_alter_table.html). */
+const SQLITE_SELECT = 21;
+const SQLITE_OK = 0;
+
+/**
+ * A Node SQLite facade on `:memory:` counting the `SELECT`s SQLite itself compiles: its authorizer is asked only while a
+ * statement compiles, including SQLite's own re-preparations. Needs `DatabaseSync.prototype.setAuthorizer` (Node 24.4 has none).
+ */
+export function compileAuthorized(): { readonly db: NodeSqliteDatabase; compiles(): number } {
+	const database = new DatabaseSync(":memory:");
+	let compiles = 0;
+	// `@types/node` 22 doesn't declare `setAuthorizer`; callers skip where it is missing.
+	(database as unknown as { setAuthorizer(authorize: (action: number) => number): void }).setAuthorizer((action) => {
+		if (action === SQLITE_SELECT) compiles++;
+		return SQLITE_OK;
+	});
+	return { db: new NodeSqliteDatabase(database), compiles: () => compiles };
+}
