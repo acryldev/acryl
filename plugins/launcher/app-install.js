@@ -11,7 +11,7 @@ import {
   changedContent, changedStats, hashTree, programOf, readProgramState, sameStats, snapshotProgram, writeProgramState,
 } from '@acryldev/instance/program-state'
 import {
-  chmodSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, utimesSync,
+  chmodSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { basename, join, win32 } from 'node:path'
@@ -131,6 +131,26 @@ function place(from, to, platform) {
 }
 
 /**
+ * Old apps declare the desktop's Electron as a dev dependency (the desktop-shell plugin's tooling); it is an optional peer now, installed into the Program by
+ * the first desktop launch, so a web-only app's install never pulls its 14 packages or the 323 MB binary. The app's package.json stays honest: npm install in
+ * the folder keeps skipping it, and a present Electron satisfies the optional peer.
+ */
+function honestElectron(folder) {
+  const file = join(folder, 'package.json')
+  let pkg
+  try { pkg = JSON.parse(readFileSync(file, 'utf8')) } catch { return }
+  // The desktop shell is the app's package dependency (the ACRYL frame) or a copied plugin (a plain Cordis app's add desktop).
+  if (pkg.dependencies?.['@acryldev/desktop-shell'] === undefined && !existsSync(join(folder, 'plugins', 'desktop-shell'))) return
+  const version = pkg.devDependencies?.electron ?? pkg.dependencies?.electron
+  if (version === undefined) return
+  delete pkg.devDependencies.electron
+  if (pkg.dependencies !== undefined) delete pkg.dependencies.electron
+  pkg.peerDependencies = { ...(pkg.peerDependencies ?? {}), electron: version }
+  pkg.peerDependenciesMeta = { ...(pkg.peerDependenciesMeta ?? {}), electron: { optional: true } }
+  writeFileSync(file, `${JSON.stringify(pkg, null, 2)}\n`)
+}
+
+/**
  * Install the app in `folder`. `npm(args, cwd)` runs npm and resolves to its exit code (the caller's process, so its output reaches the person as
  * today). Returns npm's code and what happened to the Program: `used` (the app started from it), `made` (this install became it), `retired` (the
  * install changed a Program file, so it is no longer shared) or `none` (installed as today: an app that has its packages already, one that is not on
@@ -143,6 +163,7 @@ export async function installApp({
   folder, home, npm, npmArgs = NPM_INSTALL, say = () => {}, platform = process.platform, device = path => statSync(path).dev,
   verify = false,
 }) {
+  honestElectron(folder)
   const key = existsSync(join(folder, 'node_modules')) ? undefined : programOf(folder)
   const program = key === undefined ? undefined : join(home, PROGRAM_DIR, key)
   let shared = program !== undefined

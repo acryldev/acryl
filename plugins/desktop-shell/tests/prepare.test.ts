@@ -263,6 +263,79 @@ test('a Program changed before the launch is not blessed: the app falls back, an
     assert.equal(installed.program, 'retired', 'the launcher still sees the changed Program')
   }))
 
+test('a web-only app installs Electron into the Program on its first desktop launch and syncs the app', () =>
+  scratch(async (root) => {
+    const home = join(root, '.acryl')
+    const program = join(home, 'program', 'blends-1.7.43')
+    const programModules = join(program, 'node_modules')
+    mkdirSync(programModules, { recursive: true })
+    writeFileSync(join(programModules, '.package-lock.json'), '{"lock":1}\n')
+    writeFileSync(
+      join(program, 'program.json'),
+      JSON.stringify({
+        version: 2,
+        ...snapshotProgram(programModules),
+        sha256: { '.package-lock.json': hashFile(join(programModules, '.package-lock.json')) },
+      }),
+    )
+    const app = join(root, 'app')
+    mkdirSync(join(app, 'node_modules'), { recursive: true })
+    writeFileSync(
+      join(app, 'package.json'),
+      JSON.stringify({
+        dependencies: { '@acryldev/blends': '^1.7.43' },
+        peerDependencies: { electron: '44.9.3' },
+        peerDependenciesMeta: { electron: { optional: true } },
+      }),
+    )
+    let asked: string | undefined
+    const lines = prepareWith(root, app, {
+      installElectron: (staging, version) => {
+        asked = version
+        const electron = join(staging, 'node_modules', 'electron')
+        mkdirSync(join(electron, 'dist'), { recursive: true })
+        writeFileSync(join(electron, 'package.json'), '{"name":"electron","version":"44.9.3"}')
+        writeFileSync(join(electron, 'dist', 'electron'), 'bin')
+        writeFileSync(join(electron, 'path.txt'), 'electron')
+        writeFileSync(
+          join(staging, 'node_modules', '.package-lock.json'),
+          JSON.stringify({
+            lockfileVersion: 3,
+            packages: {
+              '': { name: 'acryl-desktop-runtime' },
+              'node_modules/electron': { version: '44.9.3' },
+            },
+          }),
+        )
+      },
+    })
+    assert.equal(asked, '44.9.3', "the app's optional peer names the version")
+    assert.deepEqual(lines, [PREPARING_DESKTOP])
+    assert.equal(
+      existsSync(join(program, 'node_modules', 'electron', 'dist', 'electron')),
+      true,
+      'the Program got the one Electron',
+    )
+    assert.equal(
+      existsSync(join(app, 'node_modules', 'electron', 'dist', 'electron')),
+      true,
+      'and the app was synced',
+    )
+    const app2 = join(root, 'app2')
+    mkdirSync(app2)
+    writeFileSync(
+      join(app2, 'package.json'),
+      JSON.stringify({ dependencies: { '@acryldev/blends': '^1.7.43' } }),
+    )
+    const installed = await installApp({
+      folder: app2,
+      home,
+      npm: async () => 0,
+      platform: 'linux',
+    })
+    assert.equal(installed.program, 'used', 'the Program state kept the next install on used')
+  }))
+
 test('the app-side fallback (no Program) and the offline message', () =>
   scratch((root) => {
     const app = join(root, 'plain')

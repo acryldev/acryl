@@ -17,13 +17,15 @@ import {
   mkdirSync,
   openSync,
   readdirSync,
+  readFileSync,
   renameSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { createRequire } from 'node:module'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { acrylRoot, personHome } from '@acryldev/instance/home'
 import {
   hashFile,
@@ -60,6 +62,8 @@ export interface PrepareOptions {
   readonly requireFrom?: (project: string) => unknown
   /** The Program-side unpack: run Electron in `staging` (the default) or write a stand-in dist in a test. */
   readonly unpack?: (staging: string) => void
+  /** The on-demand Electron install into `staging` (the default runs npm there); a stand-in in a test. */
+  readonly installElectron?: (staging: string, version: string) => void
   /** How long a waiting launch waits for the lock, and when a lock left by a dead one is stale. */
   readonly lockWaitMs?: number
   readonly lockStaleMs?: number
@@ -88,11 +92,7 @@ export function prepareDesktopWindow(projectRoot: string, options: PrepareOption
   const program = programOfApp(projectRoot, env, platform)
   const programElectron =
     program === undefined ? undefined : join(program, 'node_modules', 'electron')
-  if (
-    program !== undefined &&
-    programElectron !== undefined &&
-    existsSync(join(programElectron, 'package.json'))
-  ) {
+  if (program !== undefined && programElectron !== undefined && existsSync(program)) {
     return prepareFromProgram(program, programElectron, projectRoot, platform, options)
   }
   return prepareOwn(projectRoot, options)
@@ -126,6 +126,7 @@ function prepareFromProgram(
   }
   if (unpacked(programElectron)) {
     syncApp(programElectron, appElectron, platform)
+    syncMissingPackages(program, projectRoot, platform)
     return false
   }
   console.log(PREPARING_DESKTOP)
@@ -136,15 +137,24 @@ function prepareFromProgram(
     )
     return false
   }
+  const version = electronVersion(projectRoot)
   try {
-    if (!unpacked(programElectron)) {
-      // A staging left by an unpack that died is stale once we hold the lock; the finished pieces are renamed in, never left in place half-written.
-      for (const name of readdirSync(program))
-        if (name.startsWith('.preparing-') && name !== `.preparing-${process.pid}`)
-          rmSync(join(program, name), { recursive: true, force: true })
-      const staging = join(program, `.preparing-${process.pid}`)
-      rmSync(staging, { recursive: true, force: true })
-      mkdirSync(join(staging, 'node_modules'), { recursive: true })
+    const hasElectron = existsSync(join(programElectron, 'package.json'))
+    if (!hasElectron && version === undefined) {
+      console.error(
+        'desktop: this app does not name the Electron it needs, so the desktop window cannot be prepared.',
+      )
+      return false
+    }
+    // A staging left by an install that died is stale once we hold the lock; the finished pieces are renamed in, never left in place half-written.
+    for (const name of readdirSync(program))
+      if (name.startsWith('.preparing-') && name !== `.preparing-${process.pid}`)
+        rmSync(join(program, name), { recursive: true, force: true })
+    const staging = join(program, `.preparing-${process.pid}`)
+    rmSync(staging, { recursive: true, force: true })
+    mkdirSync(join(staging, 'node_modules'), { recursive: true })
+    let moved: string[] = []
+    if (hasElectron) {
       cpSync(programElectron, join(staging, 'node_modules', 'electron'), { recursive: true })
       const stagedElectron = join(staging, 'node_modules', 'electron')
       try {
@@ -164,16 +174,167 @@ function prepareFromProgram(
         if (existsSync(pathTxt)) renameSync(pathTxt, join(programElectron, 'path.txt'))
         else
           writeFileSync(join(programElectron, 'path.txt'), ELECTRON_BINARY[platform] ?? 'electron')
-        sealNew(programElectron, platform)
-        updateProgramState(program, stored)
       }
-      rmSync(staging, { recursive: true, force: true })
+    } else {
+      // The web-only install never brought Electron (it is an optional peer): install it into the Program now, under the lock, into the staging, and merge
+      // the finished package and its dependencies in only once the whole tree, dist included, is there.
+      if (options.installElectron !== undefined) options.installElectron(staging, version as string)
+      else installElectron(staging, version as string)
+      if (!existsSync(join(staging, 'node_modules', 'electron', 'dist'))) {
+        rmSync(staging, { recursive: true, force: true })
+        return false
+      }
+      moved = mergeStaged(staging, program)
     }
+    rmSync(staging, { recursive: true, force: true })
     if (!unpacked(programElectron)) return false
+    sealNew(
+      programElectron,
+      platform,
+      moved
+        .filter((rel) => rel !== '.package-lock.json')
+        .map((rel) => join(program, 'node_modules', rel)),
+    )
+    updateProgramState(program, stored)
     syncApp(programElectron, appElectron, platform)
+    syncMissingPackages(program, projectRoot, platform)
     return true
   } finally {
     release()
+  }
+}
+
+/** The Electron version the app declares: the launcher makes an old app's dev dependency an optional peer; the desktop-shell plugin names the tooling version. */
+function electronVersion(projectRoot: string): string | undefined {
+  const exact = (value: unknown): string | undefined =>
+    typeof value === 'string' && /^\d/u.test(value) ? value : undefined
+  try {
+    const pkg = JSON.parse(readFileSync(join(projectRoot, 'package.json'), 'utf8')) as {
+      dependencies?: Record<string, string>
+      devDependencies?: Record<string, string>
+      peerDependencies?: Record<string, string>
+    }
+    const version =
+      exact(pkg.peerDependencies?.electron) ??
+      exact(pkg.devDependencies?.electron) ??
+      exact(pkg.dependencies?.electron)
+    if (version !== undefined) return version
+  } catch {
+    // An app without a readable package.json: the plugin's own declaration below.
+  }
+  try {
+    const plugin = JSON.parse(
+      readFileSync(join(projectRoot, 'plugins', 'desktop-shell', 'plugin.json'), 'utf8'),
+    ) as {
+      devDependencies?: Record<string, string>
+      optionalPeerDependencies?: Record<string, string>
+    }
+    return (
+      exact(plugin.optionalPeerDependencies?.electron) ?? exact(plugin.devDependencies?.electron)
+    )
+  } catch {
+    return undefined
+  }
+}
+
+/** Install Electron into a staging folder: the npm install fetches the package and its dependencies, the require unpacks the binary and names it. */
+function installElectron(staging: string, version: string): void {
+  writeFileSync(
+    join(staging, 'package.json'),
+    JSON.stringify({
+      name: 'acryl-desktop-runtime',
+      private: true,
+      dependencies: { electron: version },
+    }),
+  )
+  execFileSync(
+    process.platform === 'win32' ? 'npm.cmd' : 'npm',
+    ['install', '--no-audit', '--no-fund'],
+    {
+      cwd: staging,
+      stdio: 'inherit',
+      shell: process.platform === 'win32',
+    },
+  )
+  execFileSync(process.execPath, ['-e', "require('electron')"], { cwd: staging, stdio: 'inherit' })
+}
+
+/** Move the staged packages the Program does not have yet into it, and add their entries to the Program's hidden lockfile; returns what moved. */
+function mergeStaged(staging: string, program: string): string[] {
+  const from = join(staging, 'node_modules')
+  const to = join(program, 'node_modules')
+  const moved: string[] = []
+  const place = (rel: string): void => {
+    if (existsSync(join(to, rel))) return
+    mkdirSync(dirname(join(to, rel)), { recursive: true })
+    renameSync(join(from, rel), join(to, rel))
+    moved.push(rel)
+  }
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    if (entry.name === '.package-lock.json' || !entry.isDirectory()) continue
+    if (entry.name.startsWith('@')) {
+      for (const child of readdirSync(join(from, entry.name), { withFileTypes: true }))
+        place(`${entry.name}/${child.name}`)
+    } else place(entry.name)
+  }
+  const stagedLock = join(from, '.package-lock.json')
+  const programLock = join(to, '.package-lock.json')
+  if (existsSync(stagedLock) && existsSync(programLock)) {
+    try {
+      const target = JSON.parse(readFileSync(programLock, 'utf8')) as {
+        packages?: Record<string, unknown>
+      }
+      const staged = JSON.parse(readFileSync(stagedLock, 'utf8')) as {
+        packages?: Record<string, unknown>
+      }
+      target.packages ??= {}
+      for (const [key, value] of Object.entries(staged.packages ?? {}))
+        if (key !== '' && target.packages[key] === undefined) target.packages[key] = value
+      chmodSync(programLock, 0o644)
+      writeFileSync(programLock, JSON.stringify(target))
+      moved.push('.package-lock.json')
+    } catch {
+      // The packages work without the hidden lockfile entry; the state update below still records the files.
+    }
+  }
+  return moved
+}
+
+/**
+ * Give the launching app every Program package it lacks (the on-demand Electron and its dependencies after a later install pruned them) by clone/link, no
+ * unpack, and its own stamped copy of the Program's hidden lockfile. Idempotent: a prepared app has them and only the lockfile is refreshed.
+ */
+function syncMissingPackages(
+  program: string,
+  projectRoot: string,
+  platform: NodeJS.Platform,
+): void {
+  const from = join(program, 'node_modules')
+  const to = join(projectRoot, 'node_modules')
+  const place = (rel: string): void => {
+    const target = join(to, rel)
+    if (existsSync(target)) return
+    const temp = `${target}.preparing-${process.pid}`
+    rmSync(temp, { recursive: true, force: true })
+    mkdirSync(dirname(temp), { recursive: true })
+    cloneTree(join(from, rel), temp, platform)
+    renameSync(temp, target)
+  }
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    if (entry.name === '.package-lock.json' || !entry.isDirectory()) continue
+    if (entry.name.startsWith('@')) {
+      for (const child of readdirSync(join(from, entry.name), { withFileTypes: true }))
+        if (child.isDirectory()) place(`${entry.name}/${child.name}`)
+    } else place(entry.name)
+  }
+  const programLock = join(from, '.package-lock.json')
+  if (existsSync(programLock)) {
+    const appLock = join(to, '.package-lock.json')
+    rmSync(appLock, { force: true })
+    copyFileSync(programLock, appLock)
+    chmodSync(appLock, 0o644)
+    const now = new Date()
+    utimesSync(appLock, now, now)
   }
 }
 
@@ -238,7 +399,7 @@ function linkTree(from: string, to: string): void {
 }
 
 /** The Program is read-only where it is shared: the new dist and binary name become read-only too (macOS programs are not sealed). */
-function sealNew(electron: string, platform: NodeJS.Platform): void {
+function sealNew(electron: string, platform: NodeJS.Platform, extra: readonly string[] = []): void {
   if (platform === 'darwin') return
   const seal = (path: string): void => {
     const mode = statSync(path).mode & 0o7777
@@ -254,6 +415,7 @@ function sealNew(electron: string, platform: NodeJS.Platform): void {
   if (existsSync(join(electron, 'dist'))) walk(join(electron, 'dist'))
   const pathTxt = join(electron, 'path.txt')
   if (existsSync(pathTxt)) seal(pathTxt)
+  for (const path of extra) if (existsSync(path)) walk(path)
 }
 
 /** Add only the new Electron files to the verified stored state; the rest of the Program was checked against it before the unpack. */
@@ -268,11 +430,12 @@ function updateProgramState(program: string, stored: ProgramState): void {
     const next = { ...sha256 }
     for (const path of Object.keys(files))
       if (next[path] === undefined) next[path] = hashFile(join(nodeModules, path))
+    if (after.lockfile !== null) next['.package-lock.json'] = after.lockfile
     sha256 = next
   }
   writeProgramState(program, {
     version: 2,
-    lockfile: stored.lockfile ?? after.lockfile,
+    lockfile: after.lockfile,
     files,
     ...(sha256 === undefined ? {} : { sha256 }),
   })

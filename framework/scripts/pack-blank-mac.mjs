@@ -498,6 +498,16 @@ if (appIcon === undefined)
     `no icon: neither ${join(app, 'assets', 'icon.png')} nor ACRYL Blends' logo in ${shell.root}`,
   )
 manifest.main = shell.main
+// The app declares Electron as an optional peer (the desktop shell installs it on demand), so electron-builder cannot read a runtime version from the app's
+// dependencies: it comes from the app's exact peer, else the desktop shell's tooling dependency, and is passed in the build config.
+const exactElectron = (value) => (typeof value === 'string' && /^\d+\.\d+\.\d+/u.test(value) ? value : undefined)
+const shellManifest = JSON.parse(readFileSync(join(shell.root, 'package.json'), 'utf8'))
+const electronVersion =
+  exactElectron(manifest.peerDependencies?.electron) ??
+  exactElectron(manifest.devDependencies?.electron) ??
+  exactElectron(manifest.dependencies?.electron) ??
+  exactElectron(shellManifest.devDependencies?.electron) ??
+  exactElectron(shellManifest.optionalPeerDependencies?.electron)
 manifest.productName = PRODUCT
 manifest.description = DESCRIPTION
 manifest.build = {
@@ -572,6 +582,7 @@ log(
 if (platform === 'mac')
   manifest.build.extraResources = [{ from: await productGit(arch), to: 'git' }]
 else log(`no bundled git on ${platform}: the app uses the git on the machine`)
+if (electronVersion !== undefined) manifest.build.electronVersion = electronVersion
 writeFileSync(join(app, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`)
 // The product's root in the OS per-user data folder is named after it; the first app the person gets is called Blank until they name it. The Program is
 // what stays in the bundle and is served from there (plugins/instance/bundle.ts): the packages, the generated host and its composition, and every
