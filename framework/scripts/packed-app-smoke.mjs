@@ -14,7 +14,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir, userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 
 const args = process.argv.slice(2)
@@ -42,8 +42,10 @@ const outDir =
     ? mkdtempSync(join(tmpdir(), 'packed-smoke-out-'))
     : resolve(outArgument)
 const mount = mkdtempSync(join(tmpdir(), 'packed-smoke-mount-'))
-// The two homes: the symlinked /tmp (macOS /tmp -> /private/tmp) and a real folder under ~/_testfield. Never ~/.acryl.
-const realBase = join(homedir(), '_testfield')
+// The two homes: the symlinked /tmp (macOS /tmp -> /private/tmp) and a real folder under the user's ~/_testfield. The real one comes from the OS user
+// record, not the process HOME: a run's HOME can itself be the symlinked throwaway (this smoke's run does), and the point is a non-symlinked path. Never ~/.acryl;
+// ~/_testfield/.metadata_never_index is left in place.
+const realBase = join(userInfo().homedir, '_testfield')
 mkdirSync(realBase, { recursive: true })
 const homes = [
   mkdtempSync(join('/tmp', 'packed-smoke-home-')),
