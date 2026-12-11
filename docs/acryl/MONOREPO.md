@@ -70,6 +70,7 @@ A Blend repository outside this one depends on published npm packages, never on 
 | `@acryldev/door` | how an agent in the app folder looks at the running app and acts on it, with approval | decide which tools the agent gets |
 | `@acryldev/db`, `@acryldev/kv` (+ their providers) | the storage ports an app plugin injects, and their conformance suites | choose a database for the app |
 | `@acryldev/webboxes-kit` | the WebBoxes.ai platform kit a Blend uses: `boxes.call`, `events.publish`, `events.on`, `agents.ask`, over the platform's broker, events and A2A endpoints, plus a local provider that runs two Blends on one machine | depend on any other workspace package, or reach webboxes.ai code: it speaks only the platform's HTTP endpoints |
+| `@acryldev/floo` | the Floo hosting kit a Blend uses: `flooMcpServer()` names Floo's MCP server so an agent can deploy and manage the Blend on Floo, and `flooRuntimeEnv()` reads the `PORT` and `DATABASE_URL` (Floo managed Postgres) the deployed app runs with | depend on any other workspace package, or deploy anything itself: deployment happens through the Floo MCP server |
 | `@acryldev/state`, `@acryldev/inspect` | observable state cells; what every running plugin requires and provides | render UI |
 | `@acryldev/control` | the host-neutral control plane: plugin lifecycle, agent control, providers | render any surface |
 | `@acryldev/harness-runtime` | composing the harness and the plugins a surface runs (the composition root) | own a surface's UI |

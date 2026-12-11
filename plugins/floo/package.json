@@ -1,0 +1,41 @@
+{
+  "bugs": {
+    "url": "https://github.com/acryldev/acryl/issues"
+  },
+  "description": "The Floo hosting kit for Blends: the Floo MCP server entry an agent uses to deploy and manage a Blend on Floo (hosting, managed Postgres, auth, scheduled jobs and storage), plus the PORT and DATABASE_URL environment the deployed app runs with",
+  "devDependencies": {
+    "@types/node": "^22.20.0",
+    "typescript": "6.0.3"
+  },
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0"
+  },
+  "exports": {
+    ".": {
+      "default": "./lib/index.js",
+      "types": "./lib/types/index.d.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/**",
+    "README.md"
+  ],
+  "homepage": "https://github.com/acryldev/acryl/tree/main/plugins/floo#readme",
+  "license": "MIT",
+  "main": "lib/index.js",
+  "name": "@acryldev/floo",
+  "repository": {
+    "directory": "plugins/floo",
+    "type": "git",
+    "url": "git+https://github.com/acryldev/acryl.git"
+  },
+  "scripts": {
+    "build": "tsc src/index.ts --outDir lib --declaration --declarationDir lib/types --module NodeNext --moduleResolution NodeNext --target ES2024 --strict --skipLibCheck",
+    "check": "pnpm run build && pnpm run typecheck",
+    "typecheck": "tsc src/index.ts --noEmit --module NodeNext --moduleResolution NodeNext --target ES2024 --strict --skipLibCheck"
+  },
+  "type": "module",
+  "types": "lib/types/index.d.ts",
+  "version": "0.1.0"
+}

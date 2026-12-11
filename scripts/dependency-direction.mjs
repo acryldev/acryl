@@ -33,6 +33,7 @@ export const FOUNDATION = new Set([
   '@acryldev/state',
   '@acryldev/web-server',
   '@acryldev/webboxes-kit',
+  '@acryldev/floo',
 ])
 
 /**
