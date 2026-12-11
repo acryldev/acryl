@@ -498,6 +498,17 @@ if (appIcon === undefined)
     `no icon: neither ${join(app, 'assets', 'icon.png')} nor ACRYL Blends' logo in ${shell.root}`,
   )
 manifest.main = shell.main
+// The app declares Electron as an optional peer (the desktop shell installs it on demand), so electron-builder cannot read a runtime version from the app's
+// dependencies: it comes from the app's exact peer, else the desktop shell's tooling dependency, and is passed in the build config.
+const exactElectron = (value) => (typeof value === 'string' && /^\d+\.\d+\.\d+/u.test(value) ? value : undefined)
+const shellManifest = JSON.parse(readFileSync(join(shell.root, 'package.json'), 'utf8'))
+const electronVersion =
+  exactElectron(manifest.peerDependencies?.electron) ??
+  exactElectron(manifest.devDependencies?.electron) ??
+  exactElectron(manifest.dependencies?.electron) ??
+  exactElectron(shellManifest.devDependencies?.electron) ??
+  exactElectron(shellManifest.optionalPeerDependencies?.electron)
+if (electronVersion !== undefined) manifest.build.electronVersion = electronVersion
 manifest.productName = PRODUCT
 manifest.description = DESCRIPTION
 manifest.build = {
