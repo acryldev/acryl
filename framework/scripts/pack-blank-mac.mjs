@@ -508,7 +508,6 @@ const electronVersion =
   exactElectron(manifest.dependencies?.electron) ??
   exactElectron(shellManifest.devDependencies?.electron) ??
   exactElectron(shellManifest.optionalPeerDependencies?.electron)
-if (electronVersion !== undefined) manifest.build.electronVersion = electronVersion
 manifest.productName = PRODUCT
 manifest.description = DESCRIPTION
 manifest.build = {
@@ -583,6 +582,7 @@ log(
 if (platform === 'mac')
   manifest.build.extraResources = [{ from: await productGit(arch), to: 'git' }]
 else log(`no bundled git on ${platform}: the app uses the git on the machine`)
+if (electronVersion !== undefined) manifest.build.electronVersion = electronVersion
 writeFileSync(join(app, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`)
 // The product's root in the OS per-user data folder is named after it; the first app the person gets is called Blank until they name it. The Program is
 // what stays in the bundle and is served from there (plugins/instance/bundle.ts): the packages, the generated host and its composition, and every
