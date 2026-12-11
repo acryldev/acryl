@@ -127,3 +127,4 @@ plugins/app-context/tests/.apps-*/
 .idea/
 z370n@*
 plugins/durable/lib/
+plugins/session-move/lib/

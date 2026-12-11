@@ -1,8 +1,7 @@
 {
   "name": "@acryldev/session-move",
   "version": "0.1.0",
-  "private": true,
-  "description": "Moving an ACRYL agent session to a box and back: the DSH session log as a durable session file, and the box's new entries as DSH log events",
+  "description": "Moving an ACRYL agent session to a WebBoxes box and back (acryl cloud): the DSH session log as a durable session file, and the box's new entries as DSH log events",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -12,6 +11,9 @@
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
+  "bin": {
+    "acryl-session-move": "./lib/bin.js"
+  },
   "exports": {
     ".": {
       "types": "./lib/index.d.ts",
@@ -38,15 +40,16 @@
     "check": "pnpm run build && pnpm run typecheck && pnpm run test"
   },
   "dependencies": {
-    "@acryldev/durable": "workspace:*"
-  },
-  "devDependencies": {
+    "@acryldev/durable": "workspace:*",
+    "@acryldev/instance": "workspace:^",
     "@deepseek-ai/cordis": "4.0.4",
-    "@deepseek-ai/dsh-attachment": "0.2.0-rc.2",
-    "@deepseek-ai/dsh-llm": "0.2.0-rc.2",
     "@deepseek-ai/dsh-session": "0.2.0-rc.2",
     "@deepseek-ai/dsh-session-persistence": "0.2.0-rc.2",
-    "@deepseek-ai/dsh-session-persistence-jsonl": "0.2.0-rc.2",
+    "@deepseek-ai/dsh-session-persistence-jsonl": "0.2.0-rc.2"
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-attachment": "0.2.0-rc.2",
+    "@deepseek-ai/dsh-llm": "0.2.0-rc.2",
     "@types/node": "^24.0.0",
     "tsdown": "0.23.0",
     "typescript": "6.0.3",
