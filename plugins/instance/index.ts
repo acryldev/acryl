@@ -8,7 +8,7 @@
  * Pure apart from `selectInstance`, which reads the given environment object. Paths are built, never checked.
  */
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { parse } from 'yaml'
@@ -246,7 +246,15 @@ export function selectInstance(options: {
   env?: Record<string, string | undefined>
 }): AppInstance {
   const env = options.env ?? {}
-  const projectRoot = env[ROOT_ENV]?.trim() || options.projectRoot
+  // The real path: Node names modules by it, and an app's source under a symlink (macOS's /tmp -> /private/tmp, a moved home) must agree with the bundle
+  // overlay, which resolves by the same real path; the literal path made every source plugin fail to import in such a home.
+  const chosenRoot = env[ROOT_ENV]?.trim() || options.projectRoot
+  let projectRoot = chosenRoot
+  try {
+    projectRoot = realpathSync(chosenRoot)
+  } catch {
+    // A folder that does not exist yet keeps its name; nothing in it can be imported anyway.
+  }
   const pinned = env[HOME_ENV]?.trim()
   return withRunEnv(
     pinned
