@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { hashFile, snapshotProgram } from '@acryldev/instance/program-state'
-import { installApp } from '../../launcher/app-install.js'
+import { installApp } from '@acryldev/launcher'
 import {
   DESKTOP_DOWNLOAD_FAILED,
   PREPARING_DESKTOP,

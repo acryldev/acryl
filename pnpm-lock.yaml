@@ -1296,6 +1296,9 @@ importers:
         specifier: workspace:*
         version: link:../node-server
     devDependencies:
+      '@acryldev/launcher':
+        specifier: workspace:^
+        version: link:../launcher
       '@deepseek-ai/cordis':
         specifier: 4.0.4
         version: 4.0.4(@deepseek-ai/cordis-plugin-include@1.0.9)(@deepseek-ai/cordis-plugin-loader@1.0.5)

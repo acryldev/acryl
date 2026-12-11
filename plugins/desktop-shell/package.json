@@ -52,7 +52,8 @@
     "@types/node": "^22.20.0",
     "electron": "44.9.3",
     "tsdown": "0.22.2",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "@acryldev/launcher": "workspace:^"
   },
   "scripts": {
     "build": "tsdown && tsc -p tsconfig.json --emitDeclarationOnly && node scripts/copy-assets.mjs",

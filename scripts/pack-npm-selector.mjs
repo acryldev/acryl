@@ -18,10 +18,10 @@ import { MINIMUM as MINIMUM_NODE } from '../distribution/acryl-npm-launcher/node
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const selectorSource = join(root, 'distribution', 'acryl-npm-launcher')
-// The Add to Applications opener and the model key reader it imports are copied into ~/.acryl/shortcuts from beside launcher.js (os-launchers.js),
-// and the one install of apps (app-install-cli.mjs and app-install.js) runs from there (managed.js INSTALL_CLI):
-// they are the launcher package's own files, shipped as they are, never kept twice.
-const fromLauncher = new Set(['shortcut-open.mjs', 'model-key.js', 'app-install.js', 'app-install-cli.mjs'])
+// The bundled launcher also writes these beside launcher.js (tui/bundle.mjs): the Add to Applications opener and the model key reader, the one install of
+// apps (app-install-cli.mjs and its app-install.js, bundled with the Program state it imports), and the timing helper. They come from the launcher's
+// source through the bundle; copying the raw files here would drop app-install.js's imports and the timing helper.
+const bundled = new Set(['launcher.js', 'shortcut-open.mjs', 'model-key.js', 'timing.mjs', 'app-install.js', 'app-install-cli.mjs'])
 const launcherSource = join(root, 'plugins', 'launcher')
 const selectorPackage = JSON.parse(readFileSync(join(selectorSource, 'package.json'), 'utf8'))
 // The launcher's own package.json lists what the selector ships; a second list here once left forward.js out of the tarball.
@@ -50,9 +50,11 @@ if (process.argv.includes('--print-manifest')) {
     const selector = join(staging, 'acryl')
     mkdirSync(selector, { recursive: true })
     for (const file of selectorFiles) {
-      // launcher.js is made, not kept: the terminal launcher (spec 050) bundled into one file with nothing to install.
+      // launcher.js is made, not kept: the terminal launcher (spec 050) bundled into one file with nothing to install; the bundle also writes the files
+      // beside it that the launcher's source owns (bundled).
       if (file === LAUNCHER_BUNDLE) { await bundleLauncher(join(selector, file)); continue }
-      const source = join(fromLauncher.has(file) ? launcherSource : selectorSource, file)
+      if (bundled.has(file)) continue
+      const source = join(selectorSource, file)
       if (!existsSync(source)) throw new Error(`pack-npm-selector: the launcher lists ${file} in files but it is missing`)
       cpSync(source, join(selector, file))
     }
