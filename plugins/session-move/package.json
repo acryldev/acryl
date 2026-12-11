@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/session-move",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Moving an ACRYL agent session to a WebBoxes box and back (acryl cloud): the DSH session log as a durable session file, and the box's new entries as DSH log events",
   "license": "MIT",
   "repository": {
