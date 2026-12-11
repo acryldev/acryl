@@ -258,7 +258,9 @@ for (const preset of ['standard', 'ptc', 'minimal', 'cordis']) {
 // Spec 051 T018 (2026-11-19), total 138 to 146 and outside the seam 104 to 112: the Blends frame's own plugins (@acryldev/blends-frame,
 // @acryldev/app-context) moved from framework/ide into the flat plugins/ folder, so their existing DSH imports (chat, sidebars, dsh-tools, dsh-llm;
 // eight lines, none new) are counted for the first time. Routing them through @acryldev/ui's seam is its own task.
-const DSH_IMPORT_CEILING = { total: 77, outsideSeam: 47 }
+// One deliberate raise (2026-12-11): total 77 to 78 and outside the seam 47 to 48 for `plugins/session-move/src/cli.ts`, `acryl cloud`'s terminal command. Its sole
+// capability is to open the person's own DSH session storage (`@deepseek-ai/dsh-session-persistence-jsonl`) to move a session; it has no engine to reach it through.
+const DSH_IMPORT_CEILING = { total: 78, outsideSeam: 48 }
 const SEAM_FILES = [
   /^runtime\/harness-runtime\/src\/engine-[a-z-]+\.ts$/,
   /^runtime\/web\/src\/index\.ts$/,

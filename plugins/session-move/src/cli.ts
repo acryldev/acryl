@@ -13,7 +13,6 @@ import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
 import { acrylRoot, personHome } from '@acryldev/instance/home'
 import { Context } from '@deepseek-ai/cordis'
-import { SessionId } from '@deepseek-ai/dsh-session'
 import JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import type { PersistenceLike } from './dsh-session.ts'
 import { CONTINUE_TEXT, planMove } from './plan.ts'
@@ -314,7 +313,7 @@ async function send(
   const work = mkdtempSync(join(tmpdir(), 'acryl-cloud-'))
   try {
     return await withPersistence(root, async (persistence) => {
-      const prepared = await prepareMoveToBox(persistence, SessionId(id as string), {
+      const prepared = await prepareMoveToBox(persistence, id as string, {
         workDir: join(work, 'session'),
         model,
       })
@@ -477,7 +476,7 @@ async function back(
     new Date().toISOString().replace(/[:.]/g, '-'),
   )
   return withPersistence(root, async (persistence) => {
-    const result = await takeBackFromBox(target(thread), persistence, SessionId(thread), {
+    const result = await takeBackFromBox(target(thread), persistence, thread, {
       model,
       workDir: saved,
     })
