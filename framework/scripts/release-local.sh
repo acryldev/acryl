@@ -338,7 +338,7 @@ prove() { # $1 label, rest: the npm create arguments
 prove scoped "@acryldev/blends@$version"
 if [ "$GO" = 1 ]; then
   home="$work/proof-cli"; mkdir -p "$home"
-  got=$(cd "$home" && HOME="$home" npm_config_cache="$home/.npm" npm exec --yes "@acryldev/blends@$version" -- --version 2>&1 | tail -1)
+  got=$(cd "$home" && HOME="$home" npm_config_cache="$home/.npm" npm_config_update_notifier=false npm exec --yes "@acryldev/blends@$version" -- --version 2>/dev/null | tail -1)
   [ "$got" = "$version" ] || die "npx @acryldev/blends@$version --version printed '$got'"
   echo "@acryldev/blends@$version --version: $got"
 else
