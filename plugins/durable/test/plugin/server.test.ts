@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, test } from "vitest";
 import { BACKGROUND_CONTEXT } from "../../src/kernel/context/index.ts";
 import { createRegistry, Harness } from "../../src/index.ts";
@@ -197,7 +198,7 @@ describe("one writer", () => {
 		await other.close();
 
 		// another process
-		const lockModule = join(import.meta.dirname, "../../src/plugin/lock.ts");
+		const lockModule = pathToFileURL(join(import.meta.dirname, "../../src/plugin/lock.ts")).href;
 		const child = spawnSync(process.execPath, ["--input-type=module", "-e", `import { acquireWriterLock } from ${JSON.stringify(lockModule)}; try { acquireWriterLock(${JSON.stringify(file)}); console.log("GOT IT") } catch (e) { console.log(e.name, e.message); process.exit(3) }`], { encoding: "utf8" });
 		expect(child.status).toBe(3);
 		expect(child.stdout).toMatch(/^WriterLocked .*already has a writer/);
@@ -215,11 +216,20 @@ describe("one writer", () => {
 		const models = fauxModels();
 		const dir = (await import("./support.ts")).tempDir();
 		// hold the lock of s1 from a child process that stays alive
-		const lockModule = join(import.meta.dirname, "../../src/plugin/lock.ts");
+		const lockModule = pathToFileURL(join(import.meta.dirname, "../../src/plugin/lock.ts")).href;
 		const { spawn } = await import("node:child_process");
 		const holder = spawn(process.execPath, ["--input-type=module", "-e", `import { acquireWriterLock } from ${JSON.stringify(lockModule)}; acquireWriterLock(${JSON.stringify(join(dir, "s1.sqlite"))}); console.log("HELD"); setInterval(() => {}, 1000)`], { stdio: ["ignore", "pipe", "inherit"] });
 		cleanup.push(() => void holder.kill("SIGKILL"));
-		await new Promise<void>((resolve) => holder.stdout.on("data", (chunk) => String(chunk).includes("HELD") && resolve()));
+		const held = await new Promise<{ ok: boolean; why: string }>((resolve) => {
+		let said = "";
+		holder.stdout.on("data", (chunk) => {
+			said += String(chunk);
+			if (said.includes("HELD")) resolve({ ok: true, why: "" });
+		});
+		holder.once("exit", (code, signal) => resolve({ ok: false, why: `the holder exited (${code ?? signal}) before taking the lock: ${said.trim()}` }));
+		setTimeout(() => resolve({ ok: false, why: `the holder did not take the lock within 30 s: ${said.trim()}` }), 30_000).unref();
+	});
+		expect(held.ok, held.why).toBe(true);
 		const booted = await boot({ models, dir });
 		cleanup.push(async () => {
 			await booted.stop();

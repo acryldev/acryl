@@ -72,7 +72,7 @@ export async function boot(options: {
 		url: (path) => `http://127.0.0.1:${root.durable.address?.port}${path}`,
 		async stop() {
 			for (const fiber of [...fibers].reverse()) await fiber.dispose();
-			if (options.dir === undefined) rmSync(dir, { recursive: true, force: true });
+			if (options.dir === undefined) rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
 		},
 	};
 }

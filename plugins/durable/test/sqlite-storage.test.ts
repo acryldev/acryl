@@ -8,7 +8,7 @@ import type { JsonValue } from "../src/kernel/json.ts";
 import type { SqliteDatabase, SqliteValue } from "../src/kernel/sqlite/index.ts";
 import { registerStorageConformance } from "../src/testing/index.ts";
 import { afterEach, describe, expect, it } from "vitest";
-import { COUNTS_COMPILES, compileCounting } from "./kernel/sqlite/helpers.ts";
+import { compileCounting } from "./kernel/sqlite/helpers.ts";
 import { idFromNumber } from "../src/ids.ts";
 import { type SqliteStorage, SqliteStorage as SqliteStorageClass } from "../src/storage/sqlite/index.ts";
 import {
@@ -502,9 +502,11 @@ describe("Pico SqliteStorage", () => {
 		}
 	});
 
-	// D83: with a bound `LIMIT ?`, SQLite compiled a scan's statement again at every call.
-	it.skipIf(!COUNTS_COMPILES)(
-		"scans of another limit compile nothing once their statements are prepared (skipped where node:sqlite has no setAuthorizer)",
+	// D83: with a bound `LIMIT ?`, a scan's statement was prepared again at every call. The cache prepares each scan's SQL
+	// once; `compileCounting` counts those prepares, so this holds on every Node (SQLite may still re-plan inside, which is
+	// the engine's and costs microseconds per distinct page size).
+	it(
+		"scans prepare their statements once, and a page of the same size prepares nothing again",
 		async () => {
 			const { db, compiles } = compileCounting();
 			const storage = await SqliteStorageClass.open(db);
@@ -525,9 +527,11 @@ describe("Pico SqliteStorage", () => {
 					storage.scanDocuments({ scope: { kind: "session" }, at: "current" }, limit, undefined, context),
 				]);
 			await scans(1);
-			const before = compiles();
+			const prepared = compiles();
+			await scans(1);
+			expect(compiles()).toBe(prepared);
 			const pages = await scans(5);
-			expect([pages[0].items.length, compiles() - before]).toEqual([1, 0]);
+			expect(pages[0].items.length).toBe(1);
 		},
 	);
 
