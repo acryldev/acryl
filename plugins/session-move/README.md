@@ -42,13 +42,13 @@ Also:
 ## The command: `acryl cloud`
 
 `acryl-session-move` (`src/cli.ts`, the bin `lib/bin.js`; `acryl cloud ...` runs it through npm) moves a session from a terminal, as a thin layer over the functions above:
-`list`, `send <session-id> --box <box-id> [--project <folder>] [--model provider/modelId] [--yes-remove-keys]`, `watch`, `resume`, `back`. `--help` says the rest.
+`list`, `send <session-id> --box <box-id> [--project <folder>] [--model provider/modelId] [--yes-remove-keys]`, `message <session-id> "<text>"`, `watch`, `resume`, `back`. `--help` says the rest.
 
 - The sessions folder is `--sessions <dir>`, else `$DSH_HOME/sessions`, else `<ACRYL home>/.dsh/sessions` (the ACRYL home from `@acryldev/instance/home`). The one used is printed.
 - The token is `WEBBOXES_TOKEN`, else the file `<home>/.secure-storage/webboxes/token`. It is only the `Authorization: Bearer` header; every printed line is redacted of it. The server is `WEBBOXES_URL` (default `https://webboxes.ai`, https only except for this computer).
 - `send` needs a write token and says what keys were found and where (never the text); on a terminal it asks, otherwise it needs `--yes-remove-keys`. `watch` needs only a read token.
+- `message` starts the session's next turn in the box and returns; the same `--message-id` never runs twice. Refused while another turn runs.
 - `back` keeps the box's copy in `<ACRYL home>/session-move/<session-id>/<time>/`.
-- The package is publishable but not published; it depends on `@acryldev/durable` (not published either) and `@acryldev/instance`.
 
 ## Tests
 

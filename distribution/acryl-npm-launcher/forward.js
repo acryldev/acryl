@@ -4,7 +4,7 @@
 //   acryl plugin <verb> ...       inside an app: the app's own door (publish, pull, ...); `plugins` means the same
 //   acryl blends <command> ...    the acrylblends command (add, upgrade, open, preflight, ...)
 //   acryl update                  acrylblends upgrade, in the app
-//   acryl cloud <command> ...     move an agent session to a WebBoxes box and back (@acryldev/session-move: list, send, watch, resume, back)
+//   acryl cloud <command> ...     move an agent session to a WebBoxes box and back (@acryldev/session-move: list, send, message, watch, resume, back)
 //
 // The functions here only decide what to run; bin.js runs it. Nothing here touches the network or the disk except `existsSync` of the door file.
 import { existsSync } from 'node:fs'

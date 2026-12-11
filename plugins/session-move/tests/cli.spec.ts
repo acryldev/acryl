@@ -162,7 +162,12 @@ async function fakeBox(
   })
   const reference = schemaOf(join(folder, 'reference.sqlite'))
   const seen: Seen[] = []
-  const received: { session?: Buffer; sessionFile?: string; workspace?: Buffer } = {}
+  const received: {
+    session?: Buffer
+    sessionFile?: string
+    workspace?: Buffer
+    message?: { messageId: string; content: string }
+  } = {}
   const streams: Array<() => void> = []
   const body = (request: IncomingMessage) =>
     new Promise<Buffer>((resolve) => {
@@ -230,6 +235,10 @@ async function fakeBox(
     if (action === 'workspace') {
       received.workspace = data
       return json(200, { branch: `import/${thread}`, commit: 'c0ffee'.repeat(6) })
+    }
+    if (action === 'message') {
+      received.message = JSON.parse(data.toString())
+      return json(202, { thread, messageId: received.message?.messageId, status: 'queued' })
     }
     if (action === 'resume') return json(200, { open: true, thread })
     if (action === 'watch') {
@@ -456,6 +465,43 @@ describe('acryl cloud (the session-move CLI)', () => {
       url: `/api/webboxes/${BOX}/sessions/local-1/watch`,
       authorization: `Bearer ${TOKEN}`,
     })
+  })
+
+  test('message gives the moved session its next message, and says how to follow it', async () => {
+    const box = await fakeBox()
+    const sent = await run(box.base, temp('home'), ['message', 'local-1', 'go on, please', '--box', BOX])
+    expect(sent.err).toBe('')
+    expect(sent.code).toBe(0)
+    expect(box.seen[0]).toMatchObject({
+      method: 'POST',
+      url: `/api/webboxes/${BOX}/sessions/local-1/message`,
+      authorization: `Bearer ${TOKEN}`,
+    })
+    expect(box.received.message?.content).toBe('go on, please')
+    expect(box.received.message?.messageId).toMatch(/^[A-Za-z0-9_-]{1,64}$/)
+    expect(sent.out).toContain(`acryl cloud watch local-1 --box ${BOX}`)
+  })
+
+  test('message: a lost answer or a failing server names the id that repeats it safely; a refusal does not', async () => {
+    const home = temp('home')
+    const words = ['message', 'local-1', 'go on', '--box', BOX]
+    const lost = await run('http://127.0.0.1:1', home, words, {
+      fetch: async () => {
+        throw new Error('network down')
+      },
+    })
+    expect(lost.code).toBe(1)
+    const id = /--message-id (\S+):/.exec(lost.err)?.[1] as string
+    const box = await fakeBox()
+    expect((await run(box.base, home, [...words, '--message-id', id])).code).toBe(0)
+    expect(box.received.message?.messageId).toBe(id)
+    const down = await fakeBox({ refuse: { status: 502, message: 'The agent did not answer.' } })
+    expect((await run(down.base, home, words)).err).toContain('--message-id')
+    const busy = await fakeBox({ refuse: { status: 409, message: 'The session is running a turn.' } })
+    const refused = await run(busy.base, home, words)
+    expect(refused.code).toBe(1)
+    expect(refused.err).toBe('The box refused it (409): The session is running a turn.')
+    expect((await run('', home, ['message', 'local-1', '--box', BOX])).code).toBe(2)
   })
 
   test('resume asks the box to open the session', async () => {

@@ -112,6 +112,28 @@ export async function watchBox(target: SendTarget, options: WatchOptions): Promi
 
 export type Resumed = { readonly ok: true; readonly status: unknown } | { readonly ok: false; readonly status: number; readonly message: string }
 
+export type Messaged =
+  | { readonly ok: true; readonly status: string; readonly reason?: string }
+  /** `uncertain`: the answer was lost or a server failed, so the box may have the message; sending the same id again cannot run it twice. */
+  | { readonly ok: false; readonly uncertain: boolean; readonly status?: number; readonly message: string }
+
+/** A message into the moved session: the turn it starts runs in the box. The same `messageId` again is the same turn. */
+export async function messageInBox(target: SendTarget, input: { readonly messageId: string; readonly content: string }): Promise<Messaged> {
+  let response: Response
+  try {
+    response = await target.fetch(url(target, 'message'), {
+      method: 'POST',
+      headers: { ...target.headers, 'content-type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+  } catch (error) {
+    return { ok: false, uncertain: true, message: error instanceof Error ? error.message : String(error) }
+  }
+  if (!response.ok) return { ok: false, uncertain: response.status >= 500, status: response.status, message: await boxSaid(response) }
+  const answer = (await response.json().catch(() => ({}))) as { status?: unknown; reason?: unknown }
+  return { ok: true, status: typeof answer.status === 'string' ? answer.status : 'queued', ...(typeof answer.reason === 'string' ? { reason: answer.reason } : {}) }
+}
+
 /** Open the session in the box if it is not open (opening is what resumes it); only while the box holds the lease. */
 export async function resumeInBox(target: SendTarget): Promise<Resumed> {
   const response = await target.fetch(url(target, 'resume'), { method: 'POST', headers: { ...target.headers } })

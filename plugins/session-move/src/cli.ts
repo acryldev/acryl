@@ -1,11 +1,12 @@
 /**
  * `acryl cloud`: move an ACRYL agent session (a DSH session) to a WebBoxes box and back, from a terminal. A thin layer over this package's own moves
- * (prepareMoveToBox, sendSessionToBox, bundleWorkspace, sendWorkspaceToBox, watchBox, resumeInBox, takeBackFromBox); it adds no move logic.
+ * (prepareMoveToBox, sendSessionToBox, bundleWorkspace, sendWorkspaceToBox, watchBox, resumeInBox, messageInBox, takeBackFromBox); it adds no move logic.
  *
  * The person's WebBoxes access token is read once and used only as the `Authorization: Bearer` header. Every line this prints passes through
  * {@link redact}, so the token cannot reach a terminal, a log or an error even by accident.
  */
 
+import { randomUUID } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -19,7 +20,7 @@ import { CONTINUE_TEXT, planMove } from './plan.ts'
 import { type OwnerLike, prepareMoveToBox } from './prepare.ts'
 import { type SendTarget, sendSessionToBox, sendWorkspaceToBox, THREAD } from './send.ts'
 import { takeBackFromBox } from './take-back.ts'
-import { type BoxEvent, resumeInBox, watchBox } from './watch.ts'
+import { type BoxEvent, messageInBox, resumeInBox, watchBox } from './watch.ts'
 import { bundleWorkspace, WorkspaceError } from './workspace.ts'
 
 /** What the CLI needs from its surroundings; the bin passes the process's, a test passes its own. */
@@ -64,6 +65,7 @@ Usage: acryl cloud <command> [options]      (the same as: ${TOOL} <command> [opt
 Commands:
   list                    the sessions on this computer: which can move, and why not
   send <session-id> --box <box-id>     move a session (and, with --project <folder>, its project folder) to a box
+  message <session-id> "<text>" --box <box-id>   give the moved session its next message; the turn runs in the box
   watch <session-id> --box <box-id>    watch the box run the session; Ctrl+C stops watching only
   resume <session-id> --box <box-id>   open the session in the box so it goes on running there
   back <session-id> --box <box-id>     take the session back: the box's new turns are added here
@@ -93,6 +95,12 @@ Moves the session to the box. The session must not be open in a window or anothe
   --yes-remove-keys     agree that anything that looks like a key is removed from the copy that is sent.
                         On a terminal you are asked instead; without a terminal this flag is required when keys are found.
 Your local session is not changed. Needs a token that can write.
+`,
+  message: `acryl cloud message <session-id> "<text>" --box <box-id> [--message-id <id>]
+
+Sends the session its next message. The box runs the turn; this command does not wait for it: "acryl cloud watch" follows it.
+Refused while the box runs another turn. Needs a token that can write.
+  --message-id <id>     repeat a message whose answer was lost: the same id never runs twice. The command prints the one to use.
 `,
   watch: `acryl cloud watch <session-id> --box <box-id>
 
@@ -350,7 +358,7 @@ async function send(
       io.out(`Open it: ${base}/dashboard/webboxes (box ${boxId})`)
       if (prepared.continueText !== undefined) {
         io.out(
-          `The session stopped mid-work. To go on, send this to it in the box (edit it first if you like): ${CONTINUE_TEXT}`,
+          `The session stopped mid-work. To go on there (change the text if you like):\n  acryl cloud message ${thread} "${CONTINUE_TEXT}" --box ${boxId}`,
         )
       }
       return code
@@ -440,6 +448,43 @@ async function watch(
   }
 }
 
+async function message(
+  io: CliIo,
+  id: string | undefined,
+  text: string | undefined,
+  values: Values,
+  target: (thread: string) => SendTarget,
+): Promise<number> {
+  const thread = threadOf(id)
+  const boxId = need(values.box, '--box <box-id>')
+  if (text === undefined || text.trim() === '')
+    throw new CliError('Say the message, in quotes. Try: acryl cloud message --help', 2)
+  const messageId = values['message-id'] ?? randomUUID()
+  const sent = await messageInBox(target(thread), { messageId, content: text })
+  if (!sent.ok) {
+    io.err(
+      sent.status === undefined
+        ? `No answer from the server: ${sent.message}`
+        : `The box refused it (${sent.status}): ${sent.message}`,
+    )
+    if (sent.uncertain)
+      io.err(
+        `It may have arrived. Send the same text again with --message-id ${messageId}: it cannot run twice.`,
+      )
+    return 1
+  }
+  if (sent.status === 'unanswered') {
+    io.err(`The box took the message but gave no answer to it${sent.reason === undefined ? '' : `: ${sent.reason}`}.`)
+    return 1
+  }
+  io.out(
+    sent.status === 'done'
+      ? `The box already ran this message. Bring the session home: acryl cloud back ${thread} --box ${boxId}`
+      : `The box has the message (${sent.status}). Follow it: acryl cloud watch ${thread} --box ${boxId}`,
+  )
+  return 0
+}
+
 async function resume(
   io: CliIo,
   id: string | undefined,
@@ -506,6 +551,7 @@ type Values = {
   model?: string | undefined
   sessions?: string | undefined
   'yes-remove-keys'?: boolean | undefined
+  'message-id'?: string | undefined
   help?: boolean | undefined
 }
 
@@ -535,6 +581,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
           model: { type: 'string' },
           sessions: { type: 'string' },
           'yes-remove-keys': { type: 'boolean' },
+          'message-id': { type: 'string' },
           help: { type: 'boolean', short: 'h' },
         },
       })
@@ -549,12 +596,13 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
       out(COMMAND_HELP[command]?.trimEnd() ?? '')
       return 0
     }
-    if (parsed.positionals.length > 1)
+    const words = command === 'message' ? 2 : 1
+    if (parsed.positionals.length > words)
       throw new CliError(
-        `Too many words: ${parsed.positionals.slice(1).join(' ')}. Try: acryl cloud ${command} --help`,
+        `Too many words: ${parsed.positionals.slice(words).join(' ')}. Try: acryl cloud ${command} --help`,
         2,
       )
-    const [id] = parsed.positionals
+    const [id, text] = parsed.positionals
     if (command === 'list') return await list(surroundings, values.sessions)
     const token = readToken(surroundings)
     secrets.push(token)
@@ -567,6 +615,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
       fetch: io.fetch,
     })
     if (command === 'send') return await send(surroundings, id, values, target, base)
+    if (command === 'message') return await message(surroundings, id, text, values, target)
     if (command === 'watch') return await watch(surroundings, id, values, target)
     if (command === 'resume') return await resume(surroundings, id, values, target)
     return await back(surroundings, id, values, target)
