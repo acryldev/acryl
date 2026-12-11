@@ -85,6 +85,8 @@ function main() {
 
   // 2. Pack.
   const out = mkdtempSync(join(tmpdir(), 'acryl-release-'))
+  // The bundled launcher inlines these two from their built lib/, which a fresh checkout does not have.
+  for (const name of ['@acryldev/app-persistence', '@acryldev/instance']) run('corepack', ['pnpm', '--filter', name, 'run', 'build'])
   run('node', ['scripts/pack-npm-selector.mjs', out], { stdio: ['ignore', 'pipe', 'inherit'] })
   const tarball = readdirSync(out).find(name => name === `acryl-${version}.tgz`)
   if (tarball === undefined) stop(`the pack made no acryl-${version}.tgz in ${out}`)
