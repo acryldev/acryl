@@ -36,6 +36,7 @@ import { desktopEntry, launcherScript, tarballName } from './lib/arch-linux.mjs'
 import { createSource, repositoryOnlyIn } from './lib/create-source.mjs'
 import { DEB_DEPENDS, debPackageName } from './lib/deb.mjs'
 import { osVersion, withManifestName, withManifestVersion } from './lib/os-version.mjs'
+import { productDependencies } from './lib/pack-dependencies.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 /**
@@ -414,27 +415,27 @@ for (let round = 1; round <= 4; round += 1) {
 
 // 3c. The packager keeps only what the app declares, and a dependency that arrived transitively (an optional one, say) is still needed at run time: every
 // installed package is declared, so the bundle carries exactly the tree that runs here.
-const declared = {}
+const before = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8'))
 // A package the app overrides (frame/packages.json `omit`: the LibreOffice engines as an empty placeholder) is declared with the override's own spec:
-// npm refuses a direct dependency that differs from its override (EOVERRIDE), which stopped every pack of acrylblends 1.5.19 apps.
-const overrides = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8')).overrides ?? {}
+// npm refuses a direct dependency that differs from its override (EOVERRIDE), which stopped every pack of acrylblends 1.5.19 apps. A local package
+// (file:, link:) keeps the app's own spec, so a branch's or a team's tarball is really what the product carries.
+const installed = {}
 for (const pkg of packagesIn(modules)) {
   const manifestPath = join(pkg.path, 'package.json')
   if (!existsSync(manifestPath)) continue
   const own = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  // electron is the runtime the packager brings, not a package of the app: it stays in devDependencies.
-  if (pkg.name === 'electron') continue
-  if (typeof overrides[pkg.name] === 'string') declared[pkg.name] = overrides[pkg.name]
-  else if (typeof own.version === 'string') declared[pkg.name] = own.version
+  if (typeof own.version === 'string') installed[pkg.name] = own.version
 }
-const before = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8'))
-const merged = { ...before.dependencies, ...declared }
-JSON.parse(JSON.stringify(before)) // the manifest is rewritten below with the product fields; dependencies travel with it
+const { dependencies: merged, declared } = productDependencies(
+  before.dependencies,
+  installed,
+  before.overrides,
+)
 writeFileSync(
   join(app, 'package.json'),
   `${JSON.stringify({ ...before, dependencies: merged }, null, 2)}\n`,
 )
-log(`declared ${String(Object.keys(declared).length)} installed packages`)
+log(`declared ${String(declared.length)} installed packages`)
 
 // 4. The product marker, and what Electron needs to find its main process and the packager its identity.
 // The product is ACRYL Blends; Blank is only the starting app a person's first app is made from. The name is the installed app's, the DMG's and the root
