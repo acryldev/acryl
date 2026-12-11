@@ -16,6 +16,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { controlCenterManifest } from './lib/launcher-manifest.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const pkg = join(root, 'plugins/launcher-desktop')
@@ -81,8 +82,13 @@ const manifestFile = join(app, 'package.json')
 const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'))
 const LIBRARY = '@acryldev/launcher'
 const libraryRange = `^${JSON.parse(readFileSync(join(root, 'plugins/launcher/package.json'), 'utf8')).version}`
-if (manifest.name !== 'ACRYL' || manifest.dependencies?.[LIBRARY] !== libraryRange) {
-  put(manifestFile, `${JSON.stringify({ ...manifest, name: 'ACRYL', dependencies: { ...manifest.dependencies, [LIBRARY]: libraryRange } }, null, 2)}\n`)
+const controlCenter = controlCenterManifest(manifest, libraryRange)
+if (
+  manifest.name !== controlCenter.name ||
+  manifest.dependencies?.[LIBRARY] !== libraryRange ||
+  manifest.devDependencies?.electron !== controlCenter.devDependencies?.electron
+) {
+  put(manifestFile, `${JSON.stringify(controlCenter, null, 2)}\n`)
   run(npm, ['install', '--no-audit', '--no-fund'], { cwd: app, shell: process.platform === 'win32' })
 }
 put(join(app, 'assets/icon.png'), readFileSync(join(pkg, 'blend/app-icon.png')))
