@@ -63,10 +63,10 @@ Usage: acryl cloud <command> [options]      (the same as: ${TOOL} <command> [opt
 
 Commands:
   list                    the sessions on this computer: which can move, and why not
-  send <session-id>       move a session (and its project folder) to a box
-  watch <session-id>      watch the box run the session; Ctrl+C stops watching only
-  resume <session-id>     open the session in the box so it goes on running there
-  back <session-id>       take the session back: the box's new turns are added here
+  send <session-id> --box <box-id>     move a session (and, with --project <folder>, its project folder) to a box
+  watch <session-id> --box <box-id>    watch the box run the session; Ctrl+C stops watching only
+  resume <session-id> --box <box-id>   open the session in the box so it goes on running there
+  back <session-id> --box <box-id>     take the session back: the box's new turns are added here
 
 Options for every command:
   --sessions <folder>     where the sessions are (default: $DSH_HOME/sessions, else <ACRYL home>/.dsh/sessions)
@@ -347,7 +347,7 @@ async function send(
         `Moved session ${thread} to box ${boxId}: ${kb(prepared.bytes)}, imported ${imported ? 'yes' : 'no'}, resumed ${resumed ? 'yes' : 'no'}, tool calls not repeated ${notRepeated}.`,
       )
       const code = await sendProject(io, persistence, thread, values.project, work, target(thread))
-      io.out(`Open it: ${base}/boxes/${boxId}`)
+      io.out(`Open it: ${base}/dashboard/webboxes (box ${boxId})`)
       if (prepared.continueText !== undefined) {
         io.out(
           `The session stopped mid-work. To go on, send this to it in the box (edit it first if you like): ${CONTINUE_TEXT}`,

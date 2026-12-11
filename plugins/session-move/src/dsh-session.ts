@@ -8,6 +8,7 @@
 
 import { dshEventsForTurns, type AppendOptions } from './dsh-events.ts'
 import { planMove, type PlannedTurn } from './plan.ts'
+import { stripKeys } from './secrets.ts'
 
 interface HandleLike {
   read(): Promise<{ readonly events: ReadonlyArray<{ readonly type: string; readonly seq: number; readonly data: Readonly<Record<string, unknown>> }> }>
@@ -55,10 +56,12 @@ export async function mergeBoxTurns(persistence: PersistenceLike, id: unknown, r
     const { events } = await handle.read()
     const local = planMove({ events: events.map((event) => ({ seq: event.seq, type: event.type, data: event.data })) })
     if (!local.ok) throw new DshSessionError(`the local session cannot take the box's turns: ${local.refusals.map((refusal) => refusal.reason).join('; ')}`)
-    if (released.length < local.turns.length || local.turns.some((turn, index) => released[index]!.input !== turn.input)) {
+    // The box holds the copy that was sent, keys removed; compare against the same removal, not the local text that still has them.
+    const sent = stripKeys(local).plan
+    if (released.length < sent.turns.length || sent.turns.some((turn, index) => released[index]!.input !== turn.input)) {
       throw new DshSessionError('the released session does not continue this one: its first turns are not the ones that moved')
     }
-    const added = released.slice(local.turns.length).map((turn) => ({ ...turn, endedBy: 'completed' as const }))
+    const added = released.slice(sent.turns.length).map((turn) => ({ ...turn, endedBy: 'completed' as const }))
     if (added.some((turn) => turn.endsOpen)) throw new DshSessionError('the box stopped a turn with the model still to answer; continue it in the box, or finish it there, then take the session back')
     if (added.length === 0) return { appended: 0, newTurns: 0 }
     const appended = dshEventsForTurns({ events: events.map((event) => ({ seq: event.seq, type: event.type, data: event.data })) }, added, options)

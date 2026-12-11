@@ -372,7 +372,7 @@ describe('acryl cloud (the session-move CLI)', () => {
     expect(findKey(db)).toBeNull()
     db.close()
     expect(box.received.session?.includes(Buffer.from(KEY))).toBe(false)
-    expect(sent.out).toContain(`Open it: ${box.base}/boxes/${BOX}`)
+    expect(sent.out).toContain(`Open it: ${box.base}/dashboard/webboxes (box ${BOX})`)
     expect(sent.out).toContain('No project folder was sent')
   })
 
@@ -492,6 +492,30 @@ describe('acryl cloud (the session-move CLI)', () => {
     const saved = /saved at (.+)$/m.exec(back.out)?.[1]
     expect(saved?.startsWith(join(home, '.acryl', 'session-move', 'local-1'))).toBe(true)
     expect(existsSync(saved as string)).toBe(true)
+  })
+
+  test('back after send --yes-remove-keys: the box holds the copy without the key, and its turns still come back', async () => {
+    const root = temp('sessions')
+    const home = temp('home')
+    await seed(root, 'local-1', finished(`use ${KEY}`))
+    const box = await fakeBox({
+      release: [turn('use [removed: a provider API key]', 'hello'), turn('one more', 'ok')],
+    })
+    const sent = await run(box.base, home, [
+      'send',
+      'local-1',
+      '--box',
+      BOX,
+      '--sessions',
+      root,
+      '--yes-remove-keys',
+    ])
+    expect(sent.code).toBe(0)
+    const back = await run(box.base, home, ['back', 'local-1', '--box', BOX, '--sessions', root])
+    expect(back.err).toBe('')
+    expect(back.code).toBe(0)
+    expect(back.out).toContain('1 new turn')
+    expect(await inputsOf(root, 'local-1')).toEqual([`use ${KEY}`, 'one more'])
   })
 
   test('a box that refuses is told in its words, and a token echoed in them is never printed', async () => {
