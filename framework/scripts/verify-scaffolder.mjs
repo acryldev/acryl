@@ -727,8 +727,9 @@ spec:
   log(
     'add kv: the port and the JSON-file provider copied, installed, type-check, and a plugin that injects kv reads and writes the file',
   )
-  // The desktop shell (spec 018): `init --desktop` adds electron as a development dependency and a script, the app's own code never imports electron, the whole app type-checks
-  // against electron's types, and the app's server starts and stops with no Electron involved (the project's own tests). The window itself is verify-desktop.mjs.
+  // The desktop shell (spec 018, on-demand Electron): `init --desktop` adds @acryldev/desktop-shell and its desktop script, and no electron: the shell declares
+  // electron an optional peer, so npm install leaves it out and the first desktop launch installs it on demand into the Program. The app's own code never imports
+  // electron, and the app type-checks and its server starts and stops with no Electron involved (the project's own tests). The window itself is verify-desktop.mjs.
   const desktop = join(scratch, 'desktop')
   // The shell on the framework alone: the frame a desktop app installs by default is the frame gates' (verify-ide-template, verify-desktop-door).
   capture(
@@ -738,10 +739,14 @@ spec:
   )
   const desktopPackage = JSON.parse(readFileSync(join(desktop, 'package.json'), 'utf8'))
   if (
-    desktopPackage.devDependencies?.electron === undefined ||
+    desktopPackage.devDependencies?.electron !== undefined ||
     desktopPackage.dependencies?.electron !== undefined
   )
-    fail('desktop: electron must be a development dependency only')
+    fail(
+      "desktop: init --desktop must not add electron; it is the desktop shell's optional peer, installed on demand at the first desktop launch",
+    )
+  if (desktopPackage.dependencies?.['@acryldev/desktop-shell'] === undefined)
+    fail('desktop: init --desktop must add @acryldev/desktop-shell')
   if (desktopPackage.scripts?.desktop !== 'acryl-desktop')
     fail('desktop: the desktop script is missing')
   if (desktopPackage.acrylblends?.desktopPath !== '/todo')
@@ -757,31 +762,28 @@ spec:
   for (const file of appSource(join(desktop, 'src')))
     if (/from 'electron'/.test(readFileSync(file, 'utf8')))
       fail(`desktop: ${file} imports electron; only the @acryldev/desktop-shell package may`)
-  capture(npm, ['install', '--no-audit', '--no-fund'], {
-    cwd: desktop,
-    env: { ...process.env, ELECTRON_SKIP_BINARY_DOWNLOAD: '1' },
-  })
-  // Electron 44 has no install script, so a plain install leaves the binary to the first `electron` run (which downloads it): nothing heavy is fetched at install, and the
-  // package ships the commands that do the lazy download.
-  const electronPackage = JSON.parse(
-    readFileSync(join(desktop, 'node_modules', 'electron', 'package.json'), 'utf8'),
+  capture(npm, ['install', '--no-audit', '--no-fund'], { cwd: desktop })
+  if (existsSync(join(desktop, 'node_modules', 'electron')))
+    fail(
+      "desktop: npm install installed electron; it is the desktop shell's optional peer and must be left to the first desktop launch",
+    )
+  const shellPackage = JSON.parse(
+    readFileSync(
+      join(desktop, 'node_modules', '@acryldev', 'desktop-shell', 'package.json'),
+      'utf8',
+    ),
   )
   if (
-    electronPackage.scripts?.postinstall !== undefined ||
-    existsSync(join(desktop, 'node_modules', 'electron', 'dist'))
+    shellPackage.peerDependencies?.electron === undefined ||
+    shellPackage.peerDependenciesMeta?.electron?.optional !== true
   )
     fail(
-      'desktop: electron now installs its binary at npm install; the desktop docs and verify-desktop must change',
+      'desktop: the desktop shell must declare electron an optional peer, which is what keeps npm install from fetching it',
     )
-  if (
-    electronPackage.bin?.electron === undefined ||
-    electronPackage.bin?.['install-electron'] === undefined
-  )
-    fail('desktop: electron no longer ships the electron and install-electron commands')
   capture(npm, ['run', 'check'], { cwd: desktop })
   capture(npm, ['test'], { cwd: desktop })
   log(
-    'desktop: init --desktop added electron as a development dependency, only the plugin imports it, the app type-checks and its tests (the server starts and stops without Electron) pass',
+    "desktop: init --desktop added the desktop shell with electron its optional peer, npm install left electron out, only the plugin imports it, the app type-checks without electron's types and its tests (the server starts and stops without Electron) pass",
   )
   // The `notes` template of create-acrylblends: a Cordis app made from the packed framework, whose own tests and type-check pass, and which takes the desktop shell
   // with one command. The window itself and the HTTP walk are the manual gates (verify-desktop.mjs, notes-probe.mjs).

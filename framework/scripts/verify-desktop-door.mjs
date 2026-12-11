@@ -119,14 +119,16 @@ try {
       scratch,
     )
   run('npm', ['install', '--no-audit', '--no-fund'], app)
-  if (!existsSync(join(app, 'node_modules', 'electron', 'dist'))) {
-    const installed = spawnSync(
-      process.execPath,
-      [join(app, 'node_modules', 'electron', 'install.js')],
-      { cwd: app, encoding: 'utf8' },
-    )
+  // The app installs no Electron (the shell's optional peer): the first desktop launch installs it on demand into the Program.
+  if (!existsSync(join(app, 'node_modules', 'electron'))) {
+    const installed = spawnSync('npm', ['run', 'desktop', '--', '--version'], {
+      cwd: app,
+      encoding: 'utf8',
+    })
     if (installed.status !== 0) {
-      log(`skipped: Electron could not be downloaded:\n${installed.stderr.slice(-300)}`)
+      log(
+        `skipped: the desktop launch could not install Electron:\n${installed.stderr.slice(-300)}`,
+      )
       process.exit(0)
     }
   }
@@ -527,17 +529,15 @@ try {
     if (!existsSync(join(frameApp, 'scripts', 'ide-host.mjs')))
       fail('the frame app has no scripts/ide-host.mjs')
     run('npm', ['install', '--no-audit', '--no-fund'], frameApp)
-    if (!existsSync(join(frameApp, 'node_modules', 'electron', 'dist'))) {
-      const installed = spawnSync(
-        process.execPath,
-        [join(frameApp, 'node_modules', 'electron', 'install.js')],
-        {
-          cwd: frameApp,
-          encoding: 'utf8',
-        },
-      )
+    if (!existsSync(join(frameApp, 'node_modules', 'electron'))) {
+      const installed = spawnSync('npm', ['run', 'desktop', '--', '--version'], {
+        cwd: frameApp,
+        encoding: 'utf8',
+      })
       if (installed.status !== 0)
-        fail(`Electron could not be installed in the frame app:\n${installed.stderr.slice(-300)}`)
+        fail(
+          `the desktop launch could not install Electron in the frame app:\n${installed.stderr.slice(-300)}`,
+        )
     }
     const frameAcryl = acrylAt(frameApp)
     // The blank template's page at /app answers its JSON; that text in the tile is the app's own page inside the frame.
