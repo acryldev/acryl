@@ -218,7 +218,7 @@ describe("one writer", () => {
 		// hold the lock of s1 from a child process that stays alive
 		const lockModule = pathToFileURL(join(import.meta.dirname, "../../src/plugin/lock.ts")).href;
 		const { spawn } = await import("node:child_process");
-		const holder = spawn(process.execPath, ["--input-type=module", "-e", `import { acquireWriterLock } from ${JSON.stringify(lockModule)}; acquireWriterLock(${JSON.stringify(join(dir, "s1.sqlite"))}); console.log("HELD"); setInterval(() => {}, 1000)`], { stdio: ["ignore", "pipe", "inherit"] });
+		const holder = spawn(process.execPath, ["--input-type=module", "-e", `import { acquireWriterLock } from ${JSON.stringify(lockModule)}; const lock = acquireWriterLock(${JSON.stringify(join(dir, "s1.sqlite"))}); globalThis.keptLock = lock; console.log("HELD"); setInterval(() => {}, 1000)`], { stdio: ["ignore", "pipe", "inherit"] });
 		cleanup.push(() => void holder.kill("SIGKILL"));
 		const held = await new Promise<{ ok: boolean; why: string }>((resolve) => {
 			let said = "";

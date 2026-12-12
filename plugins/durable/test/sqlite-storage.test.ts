@@ -8,7 +8,7 @@ import type { JsonValue } from "../src/kernel/json.ts";
 import type { SqliteDatabase, SqliteValue } from "../src/kernel/sqlite/index.ts";
 import { registerStorageConformance } from "../src/testing/index.ts";
 import { afterEach, describe, expect, it } from "vitest";
-import { compileAuthorized, compileCounting } from "./kernel/sqlite/helpers.ts";
+import { SQLITE_REPLANS_ORDERED_LIMITS, compileAuthorized, compileCounting } from "./kernel/sqlite/helpers.ts";
 import { idFromNumber } from "../src/ids.ts";
 import { type SqliteStorage, SqliteStorage as SqliteStorageClass } from "../src/storage/sqlite/index.ts";
 import {
@@ -539,8 +539,11 @@ describe("Pico SqliteStorage", () => {
 	// SQLite's own compiles, where node:sqlite can count them (setAuthorizer). A repeated page size compiles nothing inside
 	// SQLite; a changed bound LIMIT re-plans in Node 24.23's SQLite but not in 24.19's (probe on mbpi9win, 2026-12-11), so
 	// only the repeat is asserted.
-	it.skipIf(!("setAuthorizer" in DatabaseSync.prototype))(
-		"a repeated scan compiles nothing inside SQLite (skipped where node:sqlite has no setAuthorizer)",
+	// Skipped for a stated reason: Node 24.23's SQLite re-prepares an ordered, limited scan at every execution (measured
+	// on 24.23; 24.18 on Windows and 24.19 on macOS compile it once), so nothing this code writes can make a repeated
+	// scan compile nothing there. Our own cache is what the test above holds on every version.
+	it.skipIf(!("setAuthorizer" in DatabaseSync.prototype) || SQLITE_REPLANS_ORDERED_LIMITS)(
+		"a repeated scan compiles nothing inside SQLite (skipped where node:sqlite has no setAuthorizer or re-plans ordered limits, Node 24.23)",
 		async () => {
 			const { db, compiles } = compileAuthorized();
 			const storage = await SqliteStorageClass.open(db);

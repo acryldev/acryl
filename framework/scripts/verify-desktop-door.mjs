@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { FIRST_PAGE_MARKER } from '../packages/cli/templates/blank/src/first-page.ts'
+import { npmSpawn } from './lib/platform.mjs'
 import { devtools } from './lib/door-probe.mjs'
 import { assertFrame, evaluator } from './lib/frame-probe.mjs'
 import { frameSpecsEnv } from './lib/ide-specs.mjs'
@@ -121,14 +122,17 @@ try {
   run('npm', ['install', '--no-audit', '--no-fund'], app)
   // The app installs no Electron (the shell's optional peer): the first desktop launch installs it on demand into the Program.
   if (!existsSync(join(app, 'node_modules', 'electron'))) {
-    const installed = spawnSync('npm', ['run', 'desktop', '--', '--version'], {
+    // On Windows npm is `npm.cmd`, which Node spawns only through the shell (the repo's npmSpawn says so once); a failed
+    // spawn has no stderr at all, so the reason comes from the error when the output is empty.
+    const npm = npmSpawn()
+    const installed = spawnSync(npm.command, ['run', 'desktop', '--', '--version'], {
       cwd: app,
       encoding: 'utf8',
+      ...npm.options,
     })
     if (installed.status !== 0) {
-      log(
-        `skipped: the desktop launch could not install Electron:\n${installed.stderr.slice(-300)}`,
-      )
+      const why = installed.stderr ?? installed.error?.message ?? ''
+      log(`skipped: the desktop launch could not install Electron:\n${String(why).slice(-300)}`)
       process.exit(0)
     }
   }

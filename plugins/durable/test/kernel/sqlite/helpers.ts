@@ -149,6 +149,34 @@ const SQLITE_OK = 0;
  * A Node SQLite facade on `:memory:` counting the `SELECT`s SQLite itself compiles: its authorizer is asked only while a
  * statement compiles, including SQLite's own re-preparations. Needs `DatabaseSync.prototype.setAuthorizer` (Node 24.4 has none).
  */
+/**
+ * Whether this Node's SQLite re-prepares an ordered, limited scan at every execution. Measured: Node 24.23 does (one
+ * SELECT compiled again per run of `SELECT ... WHERE conversation_id = ? ORDER BY id DESC LIMIT +?`); Node 24.18 on
+ * Windows and 24.19 on macOS do not, with the limit literal or bound and whichever index the planner uses. Not a
+ * Windows difference, a Node/SQLite one.
+ */
+export const SQLITE_REPLANS_ORDERED_LIMITS = (() => {
+	if (!("setAuthorizer" in DatabaseSync.prototype)) return false;
+	const database = new DatabaseSync(":memory:");
+	try {
+		database.exec("CREATE TABLE probe (id INTEGER PRIMARY KEY, bucket INTEGER NOT NULL, payload TEXT NOT NULL)");
+		database.exec("CREATE INDEX probe_bucket ON probe (bucket, id)");
+		for (let i = 1; i <= 8; i++) database.prepare("INSERT INTO probe VALUES (?, 1, '{}')").run(i);
+		let compiles = 0;
+		(database as unknown as { setAuthorizer(authorize: (action: number) => number): void }).setAuthorizer((action) => {
+			if (action === SQLITE_SELECT) compiles++;
+			return SQLITE_OK;
+		});
+		const statement = database.prepare("SELECT payload FROM probe WHERE bucket = ? ORDER BY id DESC LIMIT +?");
+		statement.all(1, 4);
+		const first = compiles;
+		statement.all(1, 4);
+		return compiles !== first;
+	} finally {
+		database.close();
+	}
+})();
+
 export function compileAuthorized(): { readonly db: NodeSqliteDatabase; compiles(): number } {
 	const database = new DatabaseSync(":memory:");
 	let compiles = 0;
