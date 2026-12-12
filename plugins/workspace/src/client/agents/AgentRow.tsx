@@ -1,11 +1,13 @@
-/** One agent in Settings > Agents: on/off, default, install page, and its launch command and arguments. */
+/** One agent in Settings > Agents: its version with Update and Remove, on/off, default, install page, and its launch command and arguments. */
 
 import { useState } from 'react'
 import type { AgentSettingsEntry } from '../../agents/contract.ts'
 import type { PreferencesPatch } from '../../agents/preferences.ts'
 import { joinArguments, splitArguments } from '../../agents/argument-text.ts'
 import { AgentIcon } from '../tabs/AgentIcon.tsx'
+import type { InstallState } from './agents-section-model.ts'
 import { ChevronIcon, ExternalLinkIcon, Segmented } from './controls.tsx'
+import { InstallControls } from './InstallControls.tsx'
 
 export interface AgentRowProps {
   readonly entry: AgentSettingsEntry
@@ -13,9 +15,12 @@ export interface AgentRowProps {
   /** @throws an Error whose message says what to fix. */
   onChange(patch: PreferencesPatch): Promise<void>
   onRemove(id: string): Promise<void>
+  readonly installState: InstallState
+  onInstall(id: string): Promise<void>
+  onUninstall(id: string): Promise<void>
 }
 
-export function AgentRow({ entry, isDefault, onChange, onRemove }: AgentRowProps) {
+export function AgentRow({ entry, isDefault, onChange, onRemove, installState, onInstall, onUninstall }: AgentRowProps) {
   const [open, setOpen] = useState(false)
   const [command, setCommand] = useState(entry.command === entry.defaultCommand ? '' : entry.command)
   const [args, setArgs] = useState(joinArguments(entry.kind === 'known' ? entry.args : []))
@@ -44,6 +49,7 @@ export function AgentRow({ entry, isDefault, onChange, onRemove }: AgentRowProps
           <code className="dshAgentsRowCommand">{entry.preview}</code>
         </div>
         <div className="dshAgentsRowControls">
+          {installState.kind === 'installed' && <InstallControls entry={entry} state={installState} onInstall={onInstall} onUninstall={onUninstall} />}
           <Segmented
             label={`${entry.label} in the + menu`}
             value={entry.enabled ? 'on' : 'off'}

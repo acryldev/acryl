@@ -110,6 +110,7 @@ describe('Settings > Agents status hooks switch', () => {
     const agents = new AgentsState({
       list: async () => [], add: async () => [], remove: async () => [],
       settings: async () => current,
+      installView: async () => { throw new Error('no installs') }, install: async () => { throw new Error('no installs') }, uninstall: async () => { throw new Error('no installs') },
       change: async (patch) => { changes.push(patch); if (patch.statusHooks !== undefined) current = { ...current, statusHooks: patch.statusHooks }; return current },
     })
     await agents.refresh()

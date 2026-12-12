@@ -137,7 +137,7 @@ function sidebarProps(shell: WorkspaceShellState, collapsed = false, projects: P
     panels,
     groups,
     status: makeStatus().state,
-    agents: new AgentsState({ list: async () => [], add: async () => [], remove: async () => [], settings: async () => { throw new Error('no settings') }, change: async () => { throw new Error('no settings') } }),
+    agents: new AgentsState({ list: async () => [], add: async () => [], remove: async () => [], settings: async () => { throw new Error('no settings') }, change: async () => { throw new Error('no settings') }, installView: async () => { throw new Error('no installs') }, install: async () => { throw new Error('no installs') }, uninstall: async () => { throw new Error('no installs') } }),
     collapsed,
     width: 280,
     renderUpstream: () => <div data-testid="upstream">upstream sidebar</div>,

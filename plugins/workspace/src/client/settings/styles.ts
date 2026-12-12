@@ -60,6 +60,9 @@ const CSS = `
 .dshAgentsPreview [data-muted] { color: var(--dsw-alias-label-secondary, inherit); }
 .dshAgentsFormActions { display: flex; justify-content: flex-end; }
 .dshAgentsError { color: #f87171; font-size: 12px; }
+.dshAgentsInstallError { flex: 1 1 100%; text-align: right; }
+.dshAgentsVersion { flex: none; color: var(--dsw-alias-label-secondary, inherit); font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
+.dshAgentsVersion[data-outdated] { color: #f59e0b; }
 `
 
 /** @returns disposer, for one owning `ctx.effect`. */
