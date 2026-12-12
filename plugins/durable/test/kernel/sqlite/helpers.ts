@@ -146,10 +146,6 @@ const SQLITE_SELECT = 21;
 const SQLITE_OK = 0;
 
 /**
- * A Node SQLite facade on `:memory:` counting the `SELECT`s SQLite itself compiles: its authorizer is asked only while a
- * statement compiles, including SQLite's own re-preparations. Needs `DatabaseSync.prototype.setAuthorizer` (Node 24.4 has none).
- */
-/**
  * Whether this Node's SQLite re-prepares an ordered, limited scan at every execution. Measured: Node 24.23 does (one
  * SELECT compiled again per run of `SELECT ... WHERE conversation_id = ? ORDER BY id DESC LIMIT +?`); Node 24.18 on
  * Windows and 24.19 on macOS do not, with the limit literal or bound and whichever index the planner uses. Not a
@@ -177,6 +173,10 @@ export const SQLITE_REPLANS_ORDERED_LIMITS = (() => {
 	}
 })();
 
+/**
+ * A Node SQLite facade on `:memory:` counting the `SELECT`s SQLite itself compiles: its authorizer is asked only while a
+ * statement compiles, including SQLite's own re-preparations. Needs `DatabaseSync.prototype.setAuthorizer` (Node 24.4 has none).
+ */
 export function compileAuthorized(): { readonly db: NodeSqliteDatabase; compiles(): number } {
 	const database = new DatabaseSync(":memory:");
 	let compiles = 0;
