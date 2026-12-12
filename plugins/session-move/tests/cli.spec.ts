@@ -153,7 +153,10 @@ interface Seen {
  * what it received, streams two entries on watch, and releases a copy that holds the turns it was given.
  */
 async function fakeBox(
-  options: { release?: PlannedTurn[]; refuse?: { status: number; message: string } } = {},
+  options: {
+    release?: PlannedTurn[]
+    refuse?: { status: number; message: string; code?: string }
+  } = {},
 ) {
   const folder = temp('box')
   await writeDurableSession(planOf([turn('x', 'y')]), {
@@ -199,6 +202,7 @@ async function fakeBox(
     if (options.refuse !== undefined)
       return json(options.refuse.status, {
         error: options.refuse.status,
+        ...(options.refuse.code ? { code: options.refuse.code } : {}),
         message: options.refuse.message,
       })
     const data = await body(request)
@@ -580,6 +584,19 @@ describe('acryl cloud (the session-move CLI)', () => {
     ])
     expect(refused.code).toBe(1)
     expect(refused.err).toContain('The box refused it (403): The token [token] cannot write.')
+  })
+
+  test('back while a turn runs in the box: refused, the local session untouched, and it says how to try again', async () => {
+    const root = temp('sessions')
+    await seed(root, 'local-1', finished())
+    const box = await fakeBox({
+      refuse: { status: 409, code: 'turn_running', message: 'A turn is running in this session in the box.' },
+    })
+    const refused = await run(box.base, temp('home'), ['back', 'local-1', '--box', BOX, '--sessions', root])
+    expect(refused.code).toBe(1)
+    expect(refused.err).toContain('The box refused it (409): A turn is running')
+    expect(refused.err).toContain(`acryl cloud watch local-1 --box ${BOX}, then run back again`)
+    expect(await inputsOf(root, 'local-1')).toEqual(['hi'])
   })
 
   test('without a token it says where to make one and where to save it, then uses the saved file', async () => {

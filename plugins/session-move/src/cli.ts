@@ -532,8 +532,12 @@ async function back(
       io.out(`The box's copy is saved at ${result.file}`)
       return 0
     }
-    if (result.reason === 'box-refused')
+    if (result.reason === 'box-refused') {
       io.err(`The box refused it (${result.status}): ${result.message}`)
+      // the box keeps the session and nothing changed here: it can simply be asked again once the turn ends
+      if (result.code === 'turn_running')
+        io.err(`Follow the turn with: acryl cloud watch ${thread} --box ${values.box}, then run back again.`)
+    }
     else io.err(result.message)
     if ('file' in result) io.err(`The box's copy is saved at ${result.file}`)
     return 1

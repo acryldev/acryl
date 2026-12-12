@@ -40,16 +40,18 @@ export type Sent =
   | { readonly ok: false; readonly reason: 'changed' | 'bad-thread'; readonly message: string }
   | { readonly ok: false; readonly reason: 'box-refused'; readonly status: number; readonly message: string }
 
-/** The box's own words from a JSON error answer `{ error, message }`, else the status. */
-export async function boxSaid(response: Response): Promise<string> {
+/** The box's own words and refusal code from a JSON error answer `{ error, code?, message }`, else the status. */
+export async function boxAnswer(response: Response): Promise<{ readonly message: string; readonly code?: string }> {
   try {
-    const said = (await response.json()) as { message?: unknown }
-    if (typeof said.message === 'string') return said.message
+    const said = (await response.json()) as { message?: unknown; code?: unknown }
+    if (typeof said.message === 'string') return { message: said.message, ...(typeof said.code === 'string' ? { code: said.code } : {}) }
   } catch {
     // Not JSON: the status alone says it.
   }
-  return `The box answered ${response.status}.`
+  return { message: `The box answered ${response.status}.` }
 }
+
+export const boxSaid = async (response: Response): Promise<string> => (await boxAnswer(response)).message
 
 export async function sendSessionToBox(prepared: Extract<Prepared, { ok: true }>, target: SendTarget, options: SendOptions): Promise<Sent> {
   if (prepared.findings.length > 0 && options.keyRemovalConfirmed !== true) return { ok: false, reason: 'confirm-key-removal', findings: prepared.findings }
