@@ -18,16 +18,20 @@ function registry(): WorkspacePtyRegistry {
 
 describe('a PTY agent that is not installed', () => {
   it.each([
-    ['pi', 'npm i -g @earendil-works/pi-coding-agent'],
-    ['claude', 'npm i -g @anthropic-ai/claude-code'],
-    ['codex', 'npm i -g @openai/codex'],
+    ['pi', 'npm install -g @earendil-works/pi-coding-agent'],
+    ['claude', 'npm install -g @anthropic-ai/claude-code'],
+    ['codex', 'npm install -g @openai/codex'],
   ])('%s: the error carries the install command', async (id, command) => {
     await expect(registry().start(id)).rejects.toThrow(`command not found in PATH: ${id} - install it with: ${command}`)
   })
 
-  it('an agent without a single install command keeps the plain message', async () => {
-    const failure = registry().start('aider')
-    await expect(failure).rejects.toThrow('command not found in PATH: aider')
+  it('a pip agent names its pip package', async () => {
+    await expect(registry().start('aider')).rejects.toThrow('command not found in PATH: aider - install it with: pip install aider-chat')
+  })
+
+  it('an agent without an install recipe keeps the plain message', async () => {
+    const failure = registry().start('goose')
+    await expect(failure).rejects.toThrow('command not found in PATH: goose')
     await expect(failure).rejects.not.toThrow('install it with')
   })
 })
