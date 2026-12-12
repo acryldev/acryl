@@ -34,10 +34,15 @@ function parseView(value: unknown): WorkspacePtyView {
   }
 }
 
+/** The Host's JSON answer. Anything else (a proxy's web page while the app's server is asleep or restarting) becomes a plain error, never a JSON parse error. */
 async function readJson(response: Response): Promise<unknown> {
   const text = await response.text()
   if (text.length === 0) return {}
-  return JSON.parse(text) as unknown
+  try {
+    return JSON.parse(text) as unknown
+  } catch {
+    throw new Error(`the app's server did not answer (HTTP ${response.status}); it may be asleep or restarting, so try again in a moment`)
+  }
 }
 
 export interface TerminalSize {
@@ -69,7 +74,8 @@ export function createWorkspacePtyApi(fetcher: FetchLike = fetch): WorkspacePtyA
       })
       const body = await readJson(response)
       if (!response.ok) {
-        const message = isObject(body) && typeof body.error === 'string' ? body.error : 'workspace PTY spawn failed'
+        const message = isObject(body) && typeof body.error === 'string' ? body.error
+          : isObject(body) && typeof body.message === 'string' ? body.message : 'workspace PTY spawn failed'
         throw new Error(message)
       }
       return parseView(body)
