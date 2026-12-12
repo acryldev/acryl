@@ -1,3 +1,40 @@
+## 2026-12-12 - Durable's test script on Windows, and every main check green
+
+- **The change (`db97fd5cead1c63a2e66084f95fd4b82a51b8ab5`).** `plugins/durable`'s `test` script was `A=0 vitest && ...`, and a Windows shell does not take a variable before a command. It is `node scripts/test.mjs` now: the suites run twice, the second with `PI_DURABLE_DOCUMENT_RETENTION_MS=0` set by the script, then the kill-resume proof. `verify-desktop-door.mjs`'s imports were sorted in the same commit.
+- **Why.** With `44bc795917876e6f8a4f2b8d88e8ce11b5308fdf` (the Windows fixes of the previous entry) this is what closes the last failing package of the "Whole test suite (native Windows)" job. All of main's checks were green for the first time since 2026-12-10: the Windows job runs durable's 2,193 passing tests, the Framework job's verify:desktop passes, and the macOS side is unchanged.
+- **How it was checked.** The durable suite and the proof on mbpi9win under the CI's Node 24.23 (2,193 passed, 9 skipped, twice, proof PASS in both modes) and on macOS under Node 24.19 (2,202 passed, 4 skipped, twice).
+
+## 2026-12-12 - Durable writes 210 KB a step, not 318 KB: the task upsert named columns it did not change
+
+- **What was measured (`ad95bce914c402280f2bf14627d324dd543d82e7`, T106).** The durable engine wrote about 0.32 MB of disk per agent step (59 MB for 24 turns, against 4.1 MB for the loop engine) while the session file was only 0.9 MB after 183 steps: write amplification inside `plugins/durable`. Memory (+50 MB idle) and step time were measured too and stay out of this ticket.
+- **The cause (`6d990b7d478b194e27c91efa1e4dc1d88510b947`).** SQLite rewrites an index entry for every indexed column a `SET` names, changed or not. The task upsert named all five indexed columns, so each of the 8 task writes of a step rewrote the row and five indexes (7 pages of write-ahead log each). The task is now written by the narrowest of three upserts.
+- **The narrowest write (`ea1f6faf569a9f9125ef2193de582d5524b8bdfa`).** Exactly one of three upserts writes a task row: the record alone when every indexed column is as stored, the status and the record when only the status changed, all columns otherwise. A record-only change costs 2 pages of log instead of 7.
+- **How it was checked.** `test/plugin/write-volume.test.ts` runs 40 steps and counts the write-ahead log bytes per step: 318,476 before, 218,360 after the first narrowing, 210,017 after the three-way upsert, 31% less disk than before; the test pins at most 230,000 bytes a step and the pages of one task write (2, 3, 8).
+- **Still open.** The first hypothesis, the agent document checkpointing on every operation (`checkpointWhen: () => true` in `plugins/durable/src/harness/agent.ts`), is untouched: the remaining write volume is still the whole agent state per step, and the T106 note in `specs/001` records it.
+
+## 2026-12-12 - The packed acryl refuses an import the published package lacks, and a fresh checkout can pack it
+
+- **The change (`481ca46de97ad7677cf2be0c0fd2fb9eddb8dcde`).** `distribution/acryl-npm-launcher/tui/bundle.mjs` checks the bundle rolldown produced: if any chunk imports a bare package, the pack fails with a sentence naming it, because the published launcher has no `node_modules` and such a file cannot start. A test covers it (`bundle.test.mjs`). `scripts/release-acryl.mjs` builds before packing.
+- **The cause.** A dry run of 0.4.1 from a fresh checkout packed a launcher that imported `@acryldev/instance`; rolldown only warned, and every acryl app made by that launcher failed to start.
+- **The CI break it left (`ac7c9a7da8f467eeb7f93f202195671900f8197d`).** The bundle inlines `@acryldev/app-persistence` and `@acryldev/instance` from their built `lib/`, which a fresh checkout does not have, so the packer refused and main CI was red from `481ca46de97ad7677cf2be0c0fd2fb9eddb8dcde` until `ac7c9a7da8f467eeb7f93f202195671900f8197d`. `scripts/pack-npm-selector.mjs` now builds the two libraries before it packs.
+
+## 2026-12-11 - The acryl 0.4.1 release: `acryl cloud`
+
+- **The release (`c4227fb807189639a3a1da3950318a43daa52254`, tag `acryl-v0.4.1`, tag object `92d0e9e521dd328a76b345651dac5f103e728afb` on `481ca46de97ad7677cf2be0c0fd2fb9eddb8dcde`).** The release prep names `@acryldev/session-move` 0.1.1 (a take-back after a key removal) and acryl 0.4.1; the tag sits on the bundle fix above, so the published launcher both carries `acryl cloud` and refuses a bundle that could not start.
+- **What it adds.** `acryl cloud <command>` moves an agent session to a WebBoxes box and back from the terminal: `list`, `send`, `message`, `watch`, `resume`, `back`, through `@acryldev/session-move` as a separate npm package (not bundled: DSH's session persistence is a native addon). The launcher's forwarder, help and README name it.
+- **How it was checked.** The release prep and the bundle and packer fixes above are on main; the package ships with its own suite, and `acryl cloud`'s further moves were proved against a real box in the two entries below.
+
+## 2026-12-12 - `acryl cloud back` refused during a turn says how to try again (session-move 0.1.3)
+
+- **The change (`7e1a1d26890f90857d08f672283982f7ebab1130`).** `back` now reads the box's refusal: when WebBoxes answers `409` with code `turn_running`, the CLI says `Follow the turn with: acryl cloud watch <session> --box <box>, then run back again.` instead of a bare status. The local session is left untouched, and a test covers the refusal with a scripted box.
+- **The platform side.** WebBoxes guards the release: a session being taken back while its box runs a turn is refused with `409 turn_running` (webboxesai spec 030), so the two sides agree on the code the CLI reads.
+
+## 2026-12-11 - `acryl cloud message`: a moved session's next turn runs in the box (session-move 0.1.2)
+
+- **The change (`d497b423bccd607eece0a39eb39593c50d3ca137`).** `acryl cloud message <session-id> "<text>" --box <box-id>` starts the session's next turn in the box and returns; the same `--message-id` never runs twice, and a turn already running is refused. The CLI's usage, the launcher's forwarder, help and README list it, and the package is 0.1.2.
+- **The platform side.** The session is messaged through WebBoxes' message route for it (webboxesai spec 030), the same route the box's own chat uses, so the turn is one task in that session.
+- **How it was checked.** Proven end to end on a real box on 2026-12-12: a moved session took a message and its turn ran in the box, with `resume` showing the answer.
+
 ## 2026-12-12 - The three Windows checks: a spawn that cannot start npm, a lock a finalizer let go, an engine that re-plans, a timer floor
 
 - **`44bc795917876e6f8a4f2b8d88e8ce11b5308fdf`.** The Framework job's verify:desktop crashed on `installed.stderr.slice(-300)`: the script spawned a bare `npm`, which Node cannot start on Windows (npm is `npm.cmd`), and a failed spawn has no stderr at all (status null, an ENOENT error). It uses the repo's `npmSpawn` now and takes the reason from the error. Measured on mbpi9win: the bare call errors with `typeof stderr === "undefined"`, `npmSpawn` runs and exits 0.
