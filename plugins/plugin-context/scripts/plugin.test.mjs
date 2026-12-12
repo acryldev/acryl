@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { test } from 'node:test'
+import { parse as parseYaml } from 'yaml'
 import { previousStagedDir, lintPackageDir, installLocalPlugin, materializeRequiredAcrylPackages, listLocalPlugins, removeLocalPlugin, reloadLocalPlugins, syncOnStartup, ensureProfileBundle, pinPublicHoistPattern, describeInstalledExtensions } from '../lib/install.js'
 import { discoverPlugins, globalPluginsDir, installState } from '../lib/reconcile.js'
 import { captureBlend, verifyBlend, writeBlend, readBundleRows } from '../lib/blend-capture.js'
@@ -243,7 +244,10 @@ test('skills: frontmatter parses, and the real pack lists its skills with real d
   // DSH refuses a name outside its skill-name rule, and that refusal ends every turn (a package-shaped `@acryldev/desktop-shell` did, spec 051
   // T038): each name is that rule's shape and its own folder's name.
   for (const dir of readdirSync(join(root, 'skills'))) {
-    const parsed = parseSkill(readFileSync(join(root, 'skills', dir, 'SKILL.md'), 'utf8'))
+    const text = readFileSync(join(root, 'skills', dir, 'SKILL.md'), 'utf8')
+    const parsed = parseSkill(text)
+    // Strict YAML, as Pi and other agents read it: an unquoted ": " in a description is an error there (owner hit it in a box, 2026-12-12).
+    assert.equal(typeof parseYaml(text.split('\n---')[0].replace(/^---\n/u, '')).description, 'string', `skills/${dir}`)
     assert.match(parsed.name, /^[a-z0-9]+(?:-[a-z0-9]+)*$/u, `skills/${dir}`)
     assert.equal(parsed.name, dir)
   }
