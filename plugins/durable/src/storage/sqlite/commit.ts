@@ -437,15 +437,42 @@ export class PendingWrites {
 			["id", "conversation_id", "head", "commit_seq", "record"],
 			this.#entries,
 		);
+		// A task is written on every step of a run, in each of its states, and nearly always only its record or its status changes. SQLite
+		// keeps an index entry up to date for every indexed column a `SET` names, whether its value changed or not: one upsert naming
+		// them all rewrote the row and all five indexes (7 pages of the write-ahead log for a record of a few hundred bytes). So a row is
+		// written in the narrowest way that is right, one upsert for each case (a row already stored by an earlier one is equal in the
+		// next one's test and is left alone; a new row is inserted by the first): the record alone when the indexed columns are as
+		// stored (1 page), the status and the record when only the status changed (2 to 3 pages), all columns otherwise.
+		// Every row ends as `excluded` says.
+		const taskColumns = ["id", "conversation_id", "kind", "status", "abort_requested", "background", "record"];
+		const tasks = [...this.#tasks.values()];
+		const column = (name: string) => `${tables.tasks}.${name} IS excluded.${name}`;
+		const fixed = ["conversation_id", "kind", "abort_requested", "background"].map(column).join(" AND ");
 		await insertRows(
 			executor,
 			tables.tasks,
-			["id", "conversation_id", "kind", "status", "abort_requested", "background", "record"],
-			[...this.#tasks.values()],
-			`ON CONFLICT(id) DO UPDATE SET conversation_id = excluded.conversation_id, kind = excluded.kind,
-				status = excluded.status, abort_requested = excluded.abort_requested,
-				background = excluded.background, record = excluded.record`,
+			taskColumns,
+			tasks,
+			`ON CONFLICT(id) DO UPDATE SET record = excluded.record WHERE ${fixed} AND ${column("status")}`,
 		);
+		if (tasks.length > 0) {
+			await insertRows(
+				executor,
+				tables.tasks,
+				taskColumns,
+				tasks,
+				`ON CONFLICT(id) DO UPDATE SET status = excluded.status, record = excluded.record WHERE ${fixed}`,
+			);
+			await insertRows(
+				executor,
+				tables.tasks,
+				taskColumns,
+				tasks,
+				`ON CONFLICT(id) DO UPDATE SET conversation_id = excluded.conversation_id, kind = excluded.kind,
+					status = excluded.status, abort_requested = excluded.abort_requested,
+					background = excluded.background, record = excluded.record WHERE NOT (${fixed})`,
+			);
+		}
 		await insertRows(
 			executor,
 			tables.submissions,
