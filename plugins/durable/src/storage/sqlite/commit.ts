@@ -440,8 +440,8 @@ export class PendingWrites {
 		// A task is written on every step of a run, in each of its states, and nearly always only its record or its status changes. SQLite
 		// keeps an index entry up to date for every indexed column a `SET` names, whether its value changed or not: one upsert naming
 		// them all rewrote the row and all five indexes (7 pages of the write-ahead log for a record of a few hundred bytes). So a row is
-		// written in the narrowest way that is right, one upsert for each case (a row already stored by an earlier one is equal in the
-		// next one's test and is left alone; a new row is inserted by the first): the record alone when the indexed columns are as
+		// written in the narrowest way that is right, one upsert for each case (each row is written by exactly one of them: the first writes a new row and
+		// a record-only change, the second only when the status differs, the third only when a fixed column differs): the record alone when the indexed columns are as
 		// stored (1 page), the status and the record when only the status changed (2 to 3 pages), all columns otherwise.
 		// Every row ends as `excluded` says.
 		const taskColumns = ["id", "conversation_id", "kind", "status", "abort_requested", "background", "record"];
@@ -461,7 +461,8 @@ export class PendingWrites {
 				tables.tasks,
 				taskColumns,
 				tasks,
-				`ON CONFLICT(id) DO UPDATE SET status = excluded.status, record = excluded.record WHERE ${fixed}`,
+				`ON CONFLICT(id) DO UPDATE SET status = excluded.status, record = excluded.record
+					WHERE ${fixed} AND NOT (${column("status")})`,
 			);
 			await insertRows(
 				executor,
