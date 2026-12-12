@@ -84,7 +84,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest --run && PI_DURABLE_DOCUMENT_RETENTION_MS=0 vitest --run && node scripts/kill-resume-proof.mjs",
+    "test": "node scripts/test.mjs",
     "check": "pnpm run build && pnpm run typecheck && pnpm run test"
   },
   "dependencies": {
