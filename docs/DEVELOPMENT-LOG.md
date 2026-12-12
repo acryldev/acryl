@@ -10,18 +10,18 @@
 - **The cause (`6d990b7d478b194e27c91efa1e4dc1d88510b947`).** SQLite rewrites an index entry for every indexed column a `SET` names, changed or not. The task upsert named all five indexed columns, so each of the 8 task writes of a step rewrote the row and five indexes (7 pages of write-ahead log each). The task is now written by the narrowest of three upserts.
 - **The narrowest write (`ea1f6faf569a9f9125ef2193de582d5524b8bdfa`).** Exactly one of three upserts writes a task row: the record alone when every indexed column is as stored, the status and the record when only the status changed, all columns otherwise. A record-only change costs 2 pages of log instead of 7.
 - **How it was checked.** `test/plugin/write-volume.test.ts` runs 40 steps and counts the write-ahead log bytes per step: 318,476 before, 218,360 after the first narrowing, 210,017 after the three-way upsert, 31% less disk than before; the test pins at most 230,000 bytes a step and the pages of one task write (2, 3, 8).
-- **Still open.** The first hypothesis, the agent document checkpointing on every operation (`checkpointWhen: () => true` in `plugins/durable/src/harness/agent.ts`), is untouched: the remaining write volume is still the whole agent state per step, and the T106 note in `specs/001` records it.
+- **Still open.** Not the agent document: its checkpoint on every operation (`checkpointWhen: () => true` in `plugins/durable/src/harness/agent.ts`) was measured and ruled out (`document_revisions` grows 0.8 KB a step). About 50 pages a step remain, from the two new task rows a step (the table and its five indexes) and the 8 commits a step; the two ways to cut them, a migration of the three low-selectivity task indexes and batching a step's task transitions, are engine design decisions and stay open under T106. Smaller pages (1 KiB) were tried and dropped: fewer log bytes, not fewer device writes.
 
 ## 2026-12-12 - The packed acryl refuses an import the published package lacks, and a fresh checkout can pack it
 
 - **The change (`481ca46de97ad7677cf2be0c0fd2fb9eddb8dcde`).** `distribution/acryl-npm-launcher/tui/bundle.mjs` checks the bundle rolldown produced: if any chunk imports a bare package, the pack fails with a sentence naming it, because the published launcher has no `node_modules` and such a file cannot start. A test covers it (`bundle.test.mjs`). `scripts/release-acryl.mjs` builds before packing.
-- **The cause.** A dry run of 0.4.1 from a fresh checkout packed a launcher that imported `@acryldev/instance`; rolldown only warned, and every acryl app made by that launcher failed to start.
+- **The cause.** A dry run of 0.4.1 from a fresh checkout packed a launcher that imported `@acryldev/instance`; rolldown only warned, and `acryl apps` in the packed launcher failed to start (`Cannot find package '@acryldev/instance'`). It was caught before publishing.
 - **The CI break it left (`ac7c9a7da8f467eeb7f93f202195671900f8197d`).** The bundle inlines `@acryldev/app-persistence` and `@acryldev/instance` from their built `lib/`, which a fresh checkout does not have, so the packer refused and main CI was red from `481ca46de97ad7677cf2be0c0fd2fb9eddb8dcde` until `ac7c9a7da8f467eeb7f93f202195671900f8197d`. `scripts/pack-npm-selector.mjs` now builds the two libraries before it packs.
 
 ## 2026-12-11 - The acryl 0.4.1 release: `acryl cloud`
 
 - **The release (`c4227fb807189639a3a1da3950318a43daa52254`, tag `acryl-v0.4.1`, tag object `92d0e9e521dd328a76b345651dac5f103e728afb` on `481ca46de97ad7677cf2be0c0fd2fb9eddb8dcde`).** The release prep names `@acryldev/session-move` 0.1.1 (a take-back after a key removal) and acryl 0.4.1; the tag sits on the bundle fix above, so the published launcher both carries `acryl cloud` and refuses a bundle that could not start.
-- **What it adds.** `acryl cloud <command>` moves an agent session to a WebBoxes box and back from the terminal: `list`, `send`, `message`, `watch`, `resume`, `back`, through `@acryldev/session-move` as a separate npm package (not bundled: DSH's session persistence is a native addon). The launcher's forwarder, help and README name it.
+- **What it adds.** `acryl cloud <command>` moves an agent session to a WebBoxes box and back from the terminal: `list`, `send`, `watch`, `resume`, `back` (and `message` once session-move 0.1.2 came out: `acryl cloud` runs `@acryldev/session-move@latest`, so no new acryl was needed), through `@acryldev/session-move` as a separate npm package (not bundled: DSH's session persistence is a native addon). The launcher's forwarder, help and README name it.
 - **How it was checked.** The release prep and the bundle and packer fixes above are on main; the package ships with its own suite, and `acryl cloud`'s further moves were proved against a real box in the two entries below.
 
 ## 2026-12-12 - `acryl cloud back` refused during a turn says how to try again (session-move 0.1.3)
@@ -32,8 +32,8 @@
 ## 2026-12-11 - `acryl cloud message`: a moved session's next turn runs in the box (session-move 0.1.2)
 
 - **The change (`d497b423bccd607eece0a39eb39593c50d3ca137`).** `acryl cloud message <session-id> "<text>" --box <box-id>` starts the session's next turn in the box and returns; the same `--message-id` never runs twice, and a turn already running is refused. The CLI's usage, the launcher's forwarder, help and README list it, and the package is 0.1.2.
-- **The platform side.** The session is messaged through WebBoxes' message route for it (webboxesai spec 030), the same route the box's own chat uses, so the turn is one task in that session.
-- **How it was checked.** Proven end to end on a real box on 2026-12-12: a moved session took a message and its turn ran in the box, with `resume` showing the answer.
+- **The platform side.** WebBoxes added a route for it (`POST /api/webboxes/<box>/sessions/<thread>/message`, webboxesai spec 030): the box's own chat reaches only the box's main thread, so before it nothing could give a moved session a new turn. The message id becomes the engine's request id, so a retry never runs a turn twice.
+- **How it was checked.** Proven end to end on a real box on 2026-12-12: a moved session took a message, its turn ran in the box with the real model (a tool call, a file written), `watch` showed it, a second message during the turn was refused with `409 turn_running`, and `back` brought the new turn home into the local session.
 
 ## 2026-12-12 - The three Windows checks: a spawn that cannot start npm, a lock a finalizer let go, an engine that re-plans, a timer floor
 
