@@ -45,6 +45,8 @@ if (process.argv.includes('--print-manifest')) {
   console.log(JSON.stringify(selectorManifest()))
 } else {
   const outDir = resolve(process.argv[2] ?? 'release-artifacts/npm')
+  // The bundled launcher inlines these two from their built lib/, which a fresh checkout does not have (the bundle refuses to pack without them).
+  for (const name of ['@acryldev/app-persistence', '@acryldev/instance']) execShim('corepack', ['pnpm', '--filter', name, 'run', 'build'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] })
   const staging = mkdtempSync(join(tmpdir(), 'acryl-npm-'))
   try {
     const selector = join(staging, 'acryl')
