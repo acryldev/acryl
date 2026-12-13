@@ -5,7 +5,10 @@ Copyright (c) 2026 Earendil Inc. The upstream license text is in [LICENSE](LICEN
 checkers inside pi-schema is in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES/typebox-LICENSE).
 
 - Source: `https://github.com/earendil-works/pi`, commit `203feefb97725c489576acdab3669b173778442d` (2026-12-04), packages
-  `durable` (pi-durable 1.8.0), `chord`, `schema`, `telemetry` and `ai` (all 1.8.0).
+  `durable` (pi-durable 1.8.0), `chord`, `schema`, `telemetry` and `ai` (all 1.8.0); brought to commit
+  `fd7752ffd` (2026-12-13, pi-durable 1.10.0) on 2026-12-13: upstream's changes to every ported durable file and test, the
+  retry patterns of `ai/src/utils/retry.ts`, and `codemode/src/names.ts` as `src/codemode/names.ts` (the tool task's
+  name matching needs it; the rest of code mode stays out).
 - Decision: owner, 2026-12-04, webboxesai spec 030 question 1, option C (port, after the spike of option A).
 - The first commit of this directory in git (`durable: verbatim copy of pi-durable 1.8.0 ...`) is the unchanged upstream
   text at the paths below. Every later commit is a change; `git diff <that commit> HEAD -- plugins/durable` reviews all of
