@@ -92,7 +92,7 @@ describe('scenario: "add my repo at /p/proj as a project" (US2, T042)', () => {
       projects: fakeProjects({ addProjectByPath }), groups: new WorkspaceGroups(), status: makeStatus().state,
       // No DSH pages contributed: the left pane lists none.
       panels: { list: () => NO_PANELS, subscribe: () => () => {}, active: () => null, select: () => {} },
-      agents: new AgentsState({ list: async () => [], add: async () => [], remove: async () => [], settings: async () => { throw new Error('none') }, change: async () => { throw new Error('none') } }),
+      agents: new AgentsState({ list: async () => [], add: async () => [], remove: async () => [], settings: async () => { throw new Error('none') }, change: async () => { throw new Error('none') }, installView: async () => { throw new Error('none') }, install: async () => { throw new Error('none') }, uninstall: async () => { throw new Error('none') } }),
     } as unknown as ProjectsSidebarProps
     render(<ProjectsSidebar {...props} />)
     const ai = agent()
@@ -139,7 +139,7 @@ describe('scenario: settings for coding agents, through the + menu and Settings 
 
   it('adds an agent from Settings > Agents by name and command, without knowing the page', async () => {
     const add = vi.fn(async () => [])
-    const agents = new AgentsState({ list: async () => [], add, remove: async () => [], settings: async () => ({ permissions: 'manual', defaultAgent: 'auto', statusHooks: true, agents: [] }), change: async () => { throw new Error('none') } })
+    const agents = new AgentsState({ list: async () => [], add, remove: async () => [], settings: async () => ({ permissions: 'manual', defaultAgent: 'auto', statusHooks: true, agents: [] }), change: async () => { throw new Error('none') }, installView: async () => { throw new Error('none') }, install: async () => { throw new Error('none') }, uninstall: async () => { throw new Error('none') } })
     await agents.refresh()
     render(<AgentsPanel agents={agents} />)
     const ai = agent()
