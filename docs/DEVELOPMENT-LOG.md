@@ -1,3 +1,16 @@
+## 2026-12-12 - Coding agents: install, update and remove from Settings > Agents (T107 slice 1)
+
+- **The ticket (`7768f4d35c013bdc57727e924921ba3a04ac967b`, `8dfeb389362931acdf69ab4060ba628e55a4f8a3`).** Spec 001 T107: every catalog coding agent can be installed, updated and activated from ACRYL (owner 2026-12-12). The requirements live in webboxesai spec 001 TD-009; T107 points there.
+- **The recipes and the routes (`4db3fe4d2005e2bb6a65b6d5c17133b031d265fb`).** The catalog's free-text install command became a typed recipe: an npm package, a pip package with its entry script, or a release binary with a url and sha256 per platform (19 agents). The Host builds every command from the recipe; a request names only an agent id. Routes list each agent's installed and newest version (npm registry or PyPI), install or update, and remove. One operation at a time, the npm cache emptied after, `install_not_possible` when the global npm prefix needs root, every process cancelled when the plugin is disposed.
+- **The rows (`fb2ef3437eabf39027ccfa3907e9c5a2e6c5df0f`).** Settings > Agents shows three states from one projection: installed (version, "X is out" or "up to date", Update, and Remove for what sits in the agents folder), installable (Install and its size), or the install page link with the host's reason. Versions load only when the section opens.
+- **A row layout fix on the way (`c65fd8897d22a4abbee46ae32415f486c2ea401c`).** Every agent name was dimmed and the controls wrapped only for disabled agents, from a bad edit in `658d05ed0`; dimming is for disabled agents again.
+- **How it was checked.** Unit and render tests for the recipe, the service (a scripted machine), the route and the rows. Still owed under T107: AG-05 (activating an installed agent: skills pointers and MCP config) and a real-box proof after the next ACRYL Blends release.
+
+## 2026-12-12 - Two box-facing fixes: a sleeping box's terminal, and skill descriptions Pi can read
+
+- **The terminal (`f1daed901a0f96863bda3edf5de3854e303f1a45`).** Starting a terminal in a box that sleeps behind a proxy got a web page back, and the client showed a JSON parse error. It now says the box is not answering, and a JSON refusal shows its own message (`pty-api-answers.spec.ts`).
+- **The skills (`52f583001f23a0ae767c793979d4bb20297990c4`).** Three skill descriptions in `plugins/plugin-context` held an unquoted `: `, which Pi rejects as YAML, so Pi in a box skipped them. They are quoted, and the skills test now parses every frontmatter as strict YAML.
+
 ## 2026-12-12 - Durable's test script on Windows, and every main check green
 
 - **The change (`db97fd5cead1c63a2e66084f95fd4b82a51b8ab5`).** `plugins/durable`'s `test` script was `A=0 vitest && ...`, and a Windows shell does not take a variable before a command. It is `node scripts/test.mjs` now: the suites run twice, the second with `PI_DURABLE_DOCUMENT_RETENTION_MS=0` set by the script, then the kill-resume proof. `verify-desktop-door.mjs`'s imports were sorted in the same commit.
