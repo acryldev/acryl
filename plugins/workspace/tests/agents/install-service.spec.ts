@@ -39,7 +39,8 @@ describe('AgentInstaller.view', () => {
     const none = fresh()
     none.missing.add('npm')
     expect((await new AgentInstaller(none.ports).view()).host).toMatchObject({ canInstall: false, reason: expect.stringContaining('npm was not found') })
-    if (process.getuid?.() === 0) return
+    // POSIX permissions: Windows ignores a folder's mode bits, and root writes anywhere
+    if (process.platform === 'win32' || process.getuid?.() === 0) return
     const locked = fresh()
     chmodSync(join(locked.prefix, 'bin'), 0o555)
     const host = (await new AgentInstaller(locked.ports).view()).host
@@ -121,7 +122,8 @@ describe('AgentInstaller.install and remove', () => {
       const m = fresh()
       m.downloads.set(url, body)
       await new AgentInstaller(m.ports, [tool(sha256)]).install('tool')
-      expect(statSync(join(m.prefix, 'bin', 'tool')).mode & 0o111).not.toBe(0)
+      // Windows has no execute bit
+      if (process.platform !== 'win32') expect(statSync(join(m.prefix, 'bin', 'tool')).mode & 0o111).not.toBe(0)
       expect(existsSync(join(m.prefix, 'bin', 'tool.part'))).toBe(false)
       await new AgentInstaller(m.ports, [tool(sha256)]).remove('tool')
       expect(existsSync(join(m.prefix, 'bin', 'tool'))).toBe(false)
