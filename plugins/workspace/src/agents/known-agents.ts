@@ -80,7 +80,7 @@ export const KNOWN_AGENTS = [
   agent('openclaw', 'OpenClaw', 'openclaw', 'https://github.com/openclaw/openclaw', '#ef4444', [], undefined, { kind: 'npm', name: 'openclaw' }),
 ] as const satisfies readonly KnownAgent[]
 
-for (const agent of KNOWN_AGENTS) if ('install' in agent) assertInstallRecipe(agent.install)
+for (const agent of KNOWN_AGENTS) if ('install' in agent && agent.install !== undefined) assertInstallRecipe(agent.install)
 
 export type KnownAgentId = (typeof KNOWN_AGENTS)[number]['id']
 
