@@ -13,6 +13,7 @@ import type { SwitchRequests } from './switch-request.ts'
 import type { GitSyncPort } from './git-sync.ts'
 import { RemoteChips } from './RemoteSync.tsx'
 import { feedbackPlace, type FeedbackApi } from './feedback.ts'
+import { whereRunning } from './where-running.ts'
 
 /** A chat on the branch, as the left panel lists it. */
 export interface ChatRow {
@@ -579,7 +580,7 @@ export function LeftPanel({ state, readState, chats, versions, tabs, feedback, b
       )}
       <div className="acrylBlendsLeftFoot">
         <span className="acrylBlendsDot" data-live />
-        Running locally · port {window.location.port || (window.location.protocol === 'https:' ? '443' : '80')}
+        {whereRunning(window.location)}
       </div>
     </>
   )

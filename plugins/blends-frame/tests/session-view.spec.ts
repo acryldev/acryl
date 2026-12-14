@@ -83,3 +83,14 @@ describe('the session panel reads', () => {
     expect([ev(1, 'user'), ev(2, 'tool'), { ...ev(3, 'result'), tool: 'Bash' }, ev(4)].map(eventLabel)).toEqual(['Asked', 'Ran', 'Output · Bash', 'Agent'])
   })
 })
+
+describe('the left panel foot', () => {
+  it('says local for a loopback address and names the host otherwise', async () => {
+    const { whereRunning } = await import('../src/client/where-running.ts')
+    const at = (hostname: string, port = '', protocol = 'http:') => whereRunning({ hostname, host: port === '' ? hostname : `${hostname}:${port}`, port, protocol })
+    expect(at('127.0.0.1', '3080')).toBe('Running locally · port 3080')
+    expect(at('localhost', '', 'https:')).toBe('Running locally · port 443')
+    expect(at('[::1]', '43120')).toBe('Running locally · port 43120')
+    expect(at('session-proof-2.webboxes.ai', '', 'https:')).toBe('Running at session-proof-2.webboxes.ai')
+  })
+})
