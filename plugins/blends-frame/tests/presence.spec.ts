@@ -17,8 +17,8 @@ describe('who has the frame open', () => {
     presence.seen({ tab: 'tab-dana-one', id: DANA, name: 'Dana', level: 1 })
     presence.seen({ tab: 'tab-alex-two', id: ALEX, name: 'Alex Doe', level: 4 })
     expect(presence.view().people).toEqual([
-      { id: ALEX, name: 'Alex Doe', level: 4, since: 1000, agent: null, status: null },
-      { id: DANA, name: 'Dana', level: 1, since: 2000, agent: null, status: null },
+      { id: ALEX, name: 'Alex Doe', level: 4, since: 1000, agent: null, status: null, tab: null, shared: false },
+      { id: DANA, name: 'Dana', level: 1, since: 2000, agent: null, status: null, tab: null, shared: false },
     ])
     now = 2000 + AWAY_MS + 1
     presence.seen({ tab: 'tab-dana-one', id: DANA, name: 'Dana', level: 1 })

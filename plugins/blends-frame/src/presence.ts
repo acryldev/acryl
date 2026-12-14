@@ -5,7 +5,7 @@
  * one local person, and the list holds one entry per open page with no name.
  */
 
-import type { AgentPresenceStatus, PresenceView, PresentPerson } from './contract.ts'
+import type { AgentPresenceStatus, PresenceView, PresentPerson, SessionEvent } from './contract.ts'
 import { SessionShare } from './session-share.ts'
 
 /** How long a page that stopped asking still counts as here: longer than one long poll plus a retry. */
@@ -53,7 +53,8 @@ export class Presence {
       const key = entry.agent === undefined ? person : `${person}\u0000${entry.agent}`
       const known = people.get(key)
       if (known !== undefined && known.since <= entry.since) continue
-      people.set(key, { id: entry.id ?? null, name: entry.name ?? null, level: entry.level ?? null, since: entry.since, agent: entry.agent ?? null, status: entry.status ?? null })
+      const agentRow = entry.agent !== undefined
+      people.set(key, { id: entry.id ?? null, name: entry.name ?? null, level: entry.level ?? null, since: entry.since, agent: entry.agent ?? null, status: entry.status ?? null, tab: agentRow ? entry.tab : null, shared: agentRow && this.sessions.has(entry.tab) })
     }
     return { seq: this.seq, people: [...people.values()].sort((a, b) => a.since - b.since) }
   }
@@ -69,6 +70,14 @@ export class Presence {
     }
     this.entries.set(asker.tab, { ...asker, since: known?.since ?? at, seen: at })
     this.changed()
+  }
+
+  /** An attached agent's session beat: its new events at visibility 2, or none at 1. Starting or stopping to share changes the list, so viewers see the View button come and go. */
+  share(input: { tab: string; owner: string | null; name: string | null; agent: string; status: string; visibility: 1 | 2; events: readonly SessionEvent[] }): number {
+    const before = this.sessions.has(input.tab)
+    const last = this.sessions.beat(input)
+    if (this.sessions.has(input.tab) !== before) this.changed()
+    return last
   }
 
   /** A page said it is leaving (closed, detached). */

@@ -48,6 +48,22 @@ body[data-dsh-desktop-platform="darwin"] .acrylBlendsBar { padding-left: 78px; }
 .acrylBlendsAgent::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--bf-faint); }
 .acrylBlendsAgent[data-status="working"]::before { background: var(--bf-ok); }
 .acrylBlendsAgent[data-status="waiting"]::before { background: var(--bf-warn); }
+.acrylBlendsAgentRow { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.acrylBlendsAgentView { -webkit-app-region: no-drag; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--bf-accent); background: transparent; color: var(--bf-accent); font-size: 12px; cursor: pointer; white-space: nowrap; }
+.acrylBlendsAgentView:hover, .acrylBlendsAgentView[aria-pressed="true"] { background: var(--bf-accent); color: var(--bf-bg); }
+.acrylBlendsAgentNeeds { color: var(--bf-dim); white-space: nowrap; }
+@media (max-width: 900px) { .acrylBlendsAgentNeeds { display: none; } }
+.acrylBlendsSession { position: fixed; top: 0; right: 0; bottom: 0; z-index: 40; width: min(440px, 100vw); display: flex; flex-direction: column; background: var(--bf-bg); color: var(--bf-text); border-left: 1px solid var(--bf-border); box-shadow: -8px 0 24px rgb(0 0 0 / .18); -webkit-app-region: no-drag; }
+.acrylBlendsSession header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px 4px; font-size: 14px; color: var(--bf-strong); }
+.acrylBlendsSessionNote { margin: 0; padding: 0 16px 10px; font-size: 12px; line-height: 1.45; color: var(--bf-dim); }
+.acrylBlendsSessionBody { flex: 1; overflow-y: auto; padding: 6px 0 16px; }
+.acrylBlendsSessionBody .acrylBlendsSessionNote { padding-top: 6px; }
+.acrylBlendsSessionEvent { margin: 0 12px 10px; padding: 8px 10px; border-radius: 8px; font-size: 13px; }
+.acrylBlendsSessionEvent small { display: block; margin-bottom: 3px; font-size: 11px; color: var(--bf-dim); }
+.acrylBlendsSessionEvent p { margin: 0; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--bf-strong); }
+.acrylBlendsSessionEvent pre { margin: 0; font-size: 12px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--bf-strong); }
+.acrylBlendsSessionEvent[data-kind="user"] { background: var(--bf-surface-2); }
+.acrylBlendsSessionEvent[data-ok="false"] small { color: var(--bf-error); }
 .acrylBlendsWatching { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--bf-warn); color: var(--bf-warn); font-weight: 600; }
 .acrylBlendsGrow { flex: 1; }
 .acrylBlendsVersions { color: var(--bf-dim); font-size: 11px; white-space: nowrap; margin-right: 8px; user-select: text; }

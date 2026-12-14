@@ -14,6 +14,7 @@ import type { AppCanvasState } from './canvas/app-canvas.ts'
 import { AppCanvas } from './canvas/AppCanvas.tsx'
 import type { AppReloadStore } from './app-reload.ts'
 import { initialsOf, LEVEL_NAMES, type PresenceStore } from './presence.ts'
+import { mayView, SessionPanel } from './SessionPanel.tsx'
 import type { FrameStateStore } from './frame-state.ts'
 import type { SelectedElement, SelectionStore } from './selection.ts'
 import type { FrameViewState } from './view-state.ts'
@@ -68,9 +69,13 @@ const NO_PRESENCE: Pick<PresenceStore, 'getSnapshot' | 'subscribe'> = { getSnaps
 function PresenceStrip({ presence }: { readonly presence: Pick<PresenceStore, 'getSnapshot' | 'subscribe'> }) {
   const { people: rows, me } = useStore(presence)
   const watching = me?.level === 1
+  // The tab of the agent whose session is open; the panel goes when that agent leaves or stops sharing.
+  const [viewing, setViewing] = useState<string | null>(null)
+  const close = useCallback(() => { setViewing(null) }, [])
   // An attached agent (`acryl attach`, spec 039 FR-015) is a row of its own: shown beside the people, never counted as one.
   const people = rows.filter(row => row.agent === null)
   const agents = rows.filter(row => row.agent !== null)
+  const open = viewing === null ? undefined : agents.find(row => row.tab === viewing && mayView(row, me))
   if (people.length < 2 && agents.length === 0 && !watching) return null
   const shown = people.slice(0, 5)
   const agentLine = (row: (typeof agents)[number]) => `${row.name ?? 'Someone'} · ${row.agent ?? ''} · ${row.status ?? 'attached'}`
@@ -88,10 +93,16 @@ function PresenceStrip({ presence }: { readonly presence: Pick<PresenceStore, 'g
       </span>
       {people.length > 1 && <small>{people.length} here</small>}
       {agents.map(row => (
-        <span key={`${row.id ?? ''}:${row.agent ?? ''}`} className="acrylBlendsAgent" data-status={row.status ?? 'attached'} title={`${agentLine(row)}\nTheir own agent: its conversation is private; what it changes in the box shows like anyone's change.`}>
-          {initialsOf(row.name)} · {row.agent}
+        <span key={`${row.id ?? ''}:${row.agent ?? ''}`} className="acrylBlendsAgentRow">
+          <span className="acrylBlendsAgent" data-status={row.status ?? 'attached'} title={`${agentLine(row)}\n${row.shared ? 'Their own agent: they share its session with people who have Prompt access.' : 'Their own agent: its conversation is private; what it changes in the box shows like anyone\'s change.'}`}>
+            {initialsOf(row.name)} · {row.agent}
+          </span>
+          {mayView(row, me)
+            ? <button type="button" className="acrylBlendsAgentView" aria-pressed={viewing === row.tab} onClick={() => { setViewing(viewing === row.tab ? null : row.tab) }}>View session</button>
+            : row.shared && <small className="acrylBlendsAgentNeeds" title="This session is shown to people with Prompt access. Ask the box's owner to raise your level.">session shared, Prompt access needed</small>}
         </span>
       ))}
+      {open !== undefined && <SessionPanel row={open} onClose={close} />}
       {watching && <span className="acrylBlendsWatching" title="You can watch this box but not change it. Changing it needs the Prompt level; ask the owner.">Watching</span>}
     </span>
   )

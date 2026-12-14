@@ -868,6 +868,10 @@ export interface PresentPerson {
   /** Set on an attached coding agent's row (`Claude Code`): the row is that person's agent, not the person. */
   readonly agent: string | null
   readonly status: AgentPresenceStatus | null
+  /** An agent row's attach id, which a viewer reads its shared session by; null on a person's row (a page's own id stays private). */
+  readonly tab: string | null
+  /** The agent shares its session (attach level 2): people at Prompt or more, and its person, may read it. */
+  readonly shared: boolean
 }
 
 /** What an attached agent is doing, as its machine reports it. */
@@ -888,10 +892,12 @@ const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.is
 
 function parsePresentPerson(value: unknown): PresentPerson {
   if (!isRecord(value)) throw new Error('presence: person')
-  const { id, name, level, since, agent = null, status = null } = value
+  // An older frame sends no tab or shared: no session to view.
+  const { id, name, level, since, agent = null, status = null, tab = null, shared = false } = value
   if (!nullable(id, isString) || !nullable(name, isString) || !nullable(level, isNumber) || !isNumber(since)) throw new Error('presence: person fields')
   if (!nullable(agent, isString) || !nullable(status, isAgentPresenceStatus)) throw new Error('presence: agent fields')
-  return { id, name, level, since, agent, status }
+  if (!nullable(tab, isString) || typeof shared !== 'boolean') throw new Error('presence: session fields')
+  return { id, name, level, since, agent, status, tab, shared }
 }
 
 export function parsePresenceView(value: unknown): PresenceView {

@@ -51,6 +51,11 @@ export class SessionShare {
     return last
   }
 
+  /** Whether a tab's session is shared now (its presence row says so). */
+  has(tab: string): boolean {
+    return this.tabs.has(tab)
+  }
+
   /** The agent left, or its presence row went: its session goes with it. */
   left(tab: string): void {
     this.tabs.delete(tab)

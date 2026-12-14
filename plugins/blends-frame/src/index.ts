@@ -528,7 +528,7 @@ export function frameRoutes({ state, report = () => {}, plugins, graph, feedback
       const after = Number(c.req.query('after'))
       const view = c.req.query('after') !== undefined && Number.isInteger(after) ? await presence.wait(after, APP_POLL_MS) : presence.view()
       if (asker !== undefined) presence.seen(asker)
-      const me = asker === undefined ? undefined : { id: asker.id ?? null, name: asker.name ?? null, level: asker.level ?? null, since: Date.now(), agent: null, status: null }
+      const me = asker === undefined ? undefined : { id: asker.id ?? null, name: asker.name ?? null, level: asker.level ?? null, since: Date.now(), agent: null, status: null, tab: null, shared: false }
       return c.json(me === undefined ? view : { ...presence.view(), me })
     })
     // An attached agent's beat with its new turns (spec 039 step 6): the presence beat first, then the session at visibility 2.
@@ -546,7 +546,7 @@ export function frameRoutes({ state, report = () => {}, plugins, graph, feedback
       const events = parseSessionEvents(body, SESSION_EVENTS_PER_CALL)
       if (typeof events === 'string') return c.json(error(events), 400)
       presence.seen(asker)
-      const last = presence.sessions.beat({ tab: asker.tab, owner: asker.id ?? null, name: asker.name ?? null, agent: asker.agent, status: asker.status, visibility: visibility === '2' ? 2 : 1, events })
+      const last = presence.share({ tab: asker.tab, owner: asker.id ?? null, name: asker.name ?? null, agent: asker.agent, status: asker.status, visibility: visibility === '2' ? 2 : 1, events })
       return c.json({ last })
     })
     // A shared session, read by its person or by people at box level 2 or more; "not here" and "not shared" answer the same 404.
