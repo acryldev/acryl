@@ -84,6 +84,9 @@ interface SwitchAsk {
 }
 
 export interface LeftPanelProps {
+  /** A watcher of a shared box (WebBoxes spec 039): no Save point, which they may not make. */
+  readonly watching?: boolean
+
   readonly state: FrameState
   /** Read the frame state now (the unsaved count may have changed since the last poll); undefined when the Host could not be read. */
   readonly readState: () => Promise<FrameState | undefined>
@@ -105,7 +108,7 @@ export interface LeftPanelProps {
   readonly gitSync: GitSyncPort
 }
 
-export function LeftPanel({ state, readState, chats, versions, tabs, feedback, branches, branchChats, switchRequests, showTab, onVersionLabel, gitSync }: LeftPanelProps) {
+export function LeftPanel({ state, readState, chats, versions, tabs, feedback, branches, branchChats, switchRequests, showTab, onVersionLabel, gitSync, watching = false }: LeftPanelProps) {
   const subscribe = useCallback((listener: () => void) => chats.subscribe(listener), [chats])
   const chatRows = useSyncExternalStore(subscribe, () => chats.getSnapshot())
   const subscribeTabs = useCallback((listener: () => void) => tabs.subscribe(listener), [tabs])
@@ -483,9 +486,11 @@ export function LeftPanel({ state, readState, chats, versions, tabs, feedback, b
         <span className="acrylBlendsLabel">Versions</span>
         <span className="acrylBlendsPaneActions">
           <RemoteChips sync={gitSync} root={state.appRoot} revision={`${state.head ?? ''}:${String(state.upstreamHead ?? '')}`} />
-          <button type="button" className="acrylBlendsSmallButton" onClick={() => { if (secondClick(saving) === 'submit') void save(); else setSaving(current => (current === undefined ? '' : undefined)) }}>
-            Save point
-          </button>
+          {!watching && (
+            <button type="button" className="acrylBlendsSmallButton" onClick={() => { if (secondClick(saving) === 'submit') void save(); else setSaving(current => (current === undefined ? '' : undefined)) }}>
+              Save point
+            </button>
+          )}
         </span>
       </div>
       {saving !== undefined && (

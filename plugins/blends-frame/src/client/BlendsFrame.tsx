@@ -133,6 +133,7 @@ export function BlendsFrame({ layout, sidebar, canvas, selection, frameState, ap
   const state = useStore(frameState)
   const label = useStore(desktop ?? NO_DESKTOP)?.name
   const appError = useStore(appReload).error
+  const watching = useStore(presence ?? NO_PRESENCE).me?.level === 1
   const frameView = useStore(view)
   const scheme = useStore(themeSwitch)
   const activePanelId = useSyncExternalStore(layout.panelInfo.subscribe, () => layout.panelInfo.getSnapshot().activePanelId)
@@ -307,6 +308,7 @@ export function BlendsFrame({ layout, sidebar, canvas, selection, frameState, ap
         <aside className="acrylBlendsLeft" aria-label="Branches and versions" hidden={!leftOpen}>
           {state.status === 'ready' && (
             <LeftPanel
+              watching={watching}
               state={state.state}
               readState={() => frameState.current()}
               chats={chats}
@@ -352,6 +354,7 @@ export function BlendsFrame({ layout, sidebar, canvas, selection, frameState, ap
         </main>
         <aside className="acrylBlendsRight" aria-label="Agents" hidden={!rightOpen}>
           <RightPanel
+            watching={watching}
             chats={chats}
             tabs={tabs}
             tools={tools}

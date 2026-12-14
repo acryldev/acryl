@@ -33,6 +33,9 @@ const PlusIcon = () => (
 const PTY_NOTE = 'Claude, Codex and Pi run as they are, in a terminal. They drive the app from inside: they know the ACRYL app\'s architecture through its skills, extend it with Cordis plugins, and use the app\'s UI through @acryldev/control.'
 
 export interface RightPanelProps {
+  /** A watcher of a shared box (WebBoxes spec 039): the menu offers only what reads (Files, Git), not a new chat or terminal they may not start. */
+  readonly watching?: boolean
+
   readonly chats: ChatsPort
   readonly tabs: FrameTabs
   readonly tools: FrameTools
@@ -103,7 +106,7 @@ function TabLabel({ tab, chatTitle, fileLabel, showKind }: { readonly tab: Frame
   }
 }
 
-export function RightPanel({ chats, tabs, tools, versions, gitSync, state, branchChats, switchRequests, renderConversation, renderDetails, details, sidebar }: RightPanelProps) {
+export function RightPanel({ chats, tabs, tools, versions, gitSync, state, branchChats, switchRequests, renderConversation, renderDetails, details, sidebar, watching = false }: RightPanelProps) {
   const subscribeChats = useCallback((listener: () => void) => chats.subscribe(listener), [chats])
   const rows = useSyncExternalStore(subscribeChats, () => chats.getSnapshot())
   const subscribeTabs = useCallback((listener: () => void) => tabs.subscribe(listener), [tabs])
@@ -275,19 +278,25 @@ export function RightPanel({ chats, tabs, tools, versions, gitSync, state, branc
         </div>
         {menu && (
           <div className="acrylBlendsMenu" role="menu">
-            <div className="acrylBlendsMenuHead">Agents</div>
-            <button type="button" role="menuitem" className="acrylBlendsMenuItem" onClick={() => { void newChat() }}>
-              Chat <small>a new chat, your model</small>
-            </button>
-            {PTY_AGENTS.map(entry => (
-              <button key={entry.agent} type="button" role="menuitem" className="acrylBlendsMenuItem" onClick={() => { void start(entry.agent) }}>
-                {entry.label} <small>PTY</small>
-              </button>
-            ))}
+            {!watching && (
+              <>
+                <div className="acrylBlendsMenuHead">Agents</div>
+                <button type="button" role="menuitem" className="acrylBlendsMenuItem" onClick={() => { void newChat() }}>
+                  Chat <small>a new chat, your model</small>
+                </button>
+                {PTY_AGENTS.map(entry => (
+                  <button key={entry.agent} type="button" role="menuitem" className="acrylBlendsMenuItem" onClick={() => { void start(entry.agent) }}>
+                    {entry.label} <small>PTY</small>
+                  </button>
+                ))}
+              </>
+            )}
             <div className="acrylBlendsMenuHead">Tools</div>
-            <button type="button" role="menuitem" className="acrylBlendsMenuItem" onClick={() => { void start('shell') }}>
-              Terminal <small>shell</small>
-            </button>
+            {!watching && (
+              <button type="button" role="menuitem" className="acrylBlendsMenuItem" onClick={() => { void start('shell') }}>
+                Terminal <small>shell</small>
+              </button>
+            )}
             <button type="button" role="menuitem" className="acrylBlendsMenuItem" onClick={() => { openTool(FILES_TAB) }}>
               Files <small>tree; a file opens as a tab</small>
             </button>
