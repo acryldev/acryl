@@ -19,6 +19,7 @@ import type { PersistenceLike } from './dsh-session.ts'
 import { CONTINUE_TEXT, planMove } from './plan.ts'
 import { type OwnerLike, prepareMoveToBox } from './prepare.ts'
 import { type SendTarget, sendSessionToBox, sendWorkspaceToBox, THREAD } from './send.ts'
+import { attach } from './attach.ts'
 import { takeBackFromBox } from './take-back.ts'
 import { type BoxEvent, messageInBox, resumeInBox, watchBox } from './watch.ts'
 import { bundleWorkspace, WorkspaceError } from './workspace.ts'
@@ -69,6 +70,8 @@ Commands:
   watch <session-id> --box <box-id>    watch the box run the session; Ctrl+C stops watching only
   resume <session-id> --box <box-id>   open the session in the box so it goes on running there
   back <session-id> --box <box-id>     take the session back: the box's new turns are added here
+  attach --box <box-id> [--agent claude|codex|pi|<command>] [-- <agent options>]
+                          run your own coding agent here and show the box's team it is attached (also: acryl attach)
 
 Options for every command:
   --sessions <folder>     where the sessions are (default: $DSH_HOME/sessions, else <ACRYL home>/.dsh/sessions)
@@ -110,6 +113,13 @@ A token that can read is enough.
   resume: `acryl cloud resume <session-id> --box <box-id>
 
 Opens the session in the box, which makes it go on running there. Only while the box holds the session.
+`,
+  attach: `acryl attach --box <box-id> [--agent claude|codex|pi|<command>] [-- <agent options>]
+
+Runs your coding agent in this terminal (default claude) and shows the box's team that it is attached: "Alex · Claude Code · working".
+The agent stays yours (your login, your subscription); the team sees only that it is attached, its name and what it is doing, never its
+conversation. Claude Code reports working, waiting for you and idle itself; other agents show as attached. When the agent exits it is detached.
+A token that can read is enough.
 `,
   back: `acryl cloud back <session-id> --box <box-id> [--model provider/modelId] [--sessions <folder>]
 
@@ -556,6 +566,7 @@ type Values = {
   sessions?: string | undefined
   'yes-remove-keys'?: boolean | undefined
   'message-id'?: string | undefined
+  agent?: string | undefined
   help?: boolean | undefined
 }
 
@@ -586,6 +597,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
           sessions: { type: 'string' },
           'yes-remove-keys': { type: 'boolean' },
           'message-id': { type: 'string' },
+          agent: { type: 'string' },
           help: { type: 'boolean', short: 'h' },
         },
       })
@@ -600,7 +612,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
       out(COMMAND_HELP[command]?.trimEnd() ?? '')
       return 0
     }
-    const words = command === 'message' ? 2 : 1
+    const words = command === 'message' ? 2 : command === 'attach' ? Number.POSITIVE_INFINITY : 1
     if (parsed.positionals.length > words)
       throw new CliError(
         `Too many words: ${parsed.positionals.slice(words).join(' ')}. Try: acryl cloud ${command} --help`,
@@ -611,6 +623,10 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
     const token = readToken(surroundings)
     secrets.push(token)
     const base = readBase(surroundings)
+    if (command === 'attach') {
+      const box = need(values.box, '--box <box-id>')
+      return await attach({ base, token, box, agent: values.agent ?? 'claude', args: parsed.positionals, fetch: io.fetch, out, env: io.env })
+    }
     const target = (thread: string): SendTarget => ({
       base,
       boxId: need(values.box, '--box <box-id>'),
