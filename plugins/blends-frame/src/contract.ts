@@ -691,6 +691,8 @@ export function parseRealChats(value: unknown): RealChatsView {
 export const FRAME_APP_PATH = `${FRAME_API_PREFIX}/app`
 /** POST `{ session, label, page, selector }`: the element the chat message being sent is about, for the Host to hand to the agent as context. */
 export const FRAME_SELECTION_PATH = `${FRAME_API_PREFIX}/selection`
+/** POST `{ session }` at a send gesture in a shared box: who wrote the message (./speaker.ts). */
+export const FRAME_SPEAKER_PATH = `${FRAME_API_PREFIX}/speaker`
 
 /** Which code the app runs: a new `generation` means the app's files were loaded again; `error` is why the last load was refused (the last good code runs on). */
 export interface AppReloadView {

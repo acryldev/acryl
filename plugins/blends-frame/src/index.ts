@@ -20,6 +20,7 @@ import { error } from '@acryldev/loopback-http'
 import { INVALID_JSON, jsonBody, ownPage, privateApi, readJson } from '@acryldev/loopback-http/router'
 import { currentPerson } from '@acryldev/node-server/person'
 import { Presence, validTab } from './presence.ts'
+import { installSpeakerContext, SpeakerInbox } from './speaker.ts'
 import { storeRootOf } from '@acryldev/plugin-hub-core'
 import { GitRunner, Versions } from '@acryldev/versions'
 import * as workspaceHost from '@acryldev/workspace'
@@ -55,6 +56,7 @@ import {
   FRAME_REAL_CHATS_PATH,
   FRAME_BRANCH_CHATS_PATH,
   FRAME_SELECTION_PATH,
+  FRAME_SPEAKER_PATH,
   FRAME_BRANCHES_SWITCH_PATH,
   FRAME_FEEDBACK_PATH,
   FRAME_FEEDBACK_SEEN_PATH,
@@ -425,6 +427,8 @@ export interface FrameRoutesDeps {
   readonly appReload?: AppReloadPort
   /** Who has the frame open (WebBoxes spec 039). */
   readonly presence?: Presence
+  /** Who wrote each chat message in a shared box (./speaker.ts). */
+  readonly speakers?: SpeakerInbox
   /** The element picks waiting for the step that reads the message they belong to (./selection-context.ts). */
   readonly selection?: SelectionInbox
   /** Share the whole app to GitHub (Settings > Share), through the app's own share command. */
@@ -435,7 +439,7 @@ export interface FrameRoutesDeps {
   readonly appIconRoot?: string
 }
 
-export function frameRoutes({ state, report = () => {}, plugins, graph, feedback, branches, branchChats, chatSaves, shared, realChats, gitSync, snapshot, appReload, selection, appShare, teamRelease, appIconRoot, presence }: FrameRoutesDeps): Acryl {
+export function frameRoutes({ state, report = () => {}, plugins, graph, feedback, branches, branchChats, chatSaves, shared, realChats, gitSync, snapshot, appReload, selection, appShare, teamRelease, appIconRoot, presence, speakers }: FrameRoutesDeps): Acryl {
   const app = new Acryl()
   if (teamRelease !== undefined) {
     app.get(FRAME_APP_TEAM_RELEASE_PATH, ownPage, c => c.json(teamRelease.view()))
@@ -832,6 +836,16 @@ export function frameRoutes({ state, report = () => {}, plugins, graph, feedback
       }
     })
   }
+  if (speakers !== undefined) {
+    // The composer's send gesture in a shared box: the gate's person wrote the message about to reach this chat. Nothing to note without a gate.
+    app.post(FRAME_SPEAKER_PATH, ownPage, jsonBody(), async (c) => {
+      const session = sessionOf(await readJson(c))
+      if (session === undefined) return c.json(error('the note needs its chat'), 400)
+      const person = currentPerson()
+      if (person?.name !== undefined) speakers.add(session, { id: person.id, name: person.name })
+      return c.json({ ok: true }, 202)
+    })
+  }
   if (selection !== undefined) {
     // The composer's send gesture posts the pick here before the message reaches the Host: the next pre-step of that chat takes it once
     // (./selection-context.ts). Answered as accepted, never as applied: the message goes whether or not the pick arrives.
@@ -1144,9 +1158,18 @@ export function apply(ctx: Context, config: FrameConfig = {}): void {
       }),
       '@acryldev/blends-frame: the picked element as context',
     )
+    // Who wrote each message in a shared box (./speaker.ts): noted at the send gesture, taken at the step that reads the message.
+    const speakers = new SpeakerInbox()
+    ctx.effect(
+      () => installSpeakerContext(ctx, speakers, (cause) => {
+        ctx.logger.error(`@acryldev/blends-frame: the message's author did not reach the chat: ${cause instanceof Error ? cause.message : String(cause)}`)
+      }),
+      "@acryldev/blends-frame: the message's author as context",
+    )
     ctx.router.route('/', frameRoutes({
       state,
       selection: selectionInbox,
+      speakers,
       report: (cause) => {
         ctx.logger.error(`@acryldev/blends-frame: request failed: ${cause instanceof Error ? cause.message : String(cause)}`)
       },

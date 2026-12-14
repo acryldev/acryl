@@ -20,6 +20,7 @@ import { AppCanvasState } from './canvas/app-canvas.ts'
 import { ChatsStore, createRealChatsApi, type MainViewNavigation, type WorkspaceRegistration } from './chats.ts'
 import { AppReloadStore } from './app-reload.ts'
 import { PresenceStore } from './presence.ts'
+import { SpeakerNote, type SpeakerNoteProps } from './SpeakerNote.tsx'
 import { FrameStateStore, shouldReadOnTick } from './frame-state.ts'
 import { FILES_SEARCH_EVENT } from './FilesView.tsx'
 import { AgentsState, agentsSettingsPlugin, createWorkspaceAgentsApi, settingsSharedPlugin } from '@acryldev/workspace/ui'
@@ -517,6 +518,27 @@ export function apply(ctx: ClientContext): void {
 
   ctx.inject(['sessions'], (child) => {
     child.effect(() => chats.watch(child.sessions), '@acryldev/blends-frame: chats follow the sessions')
+  })
+
+  // Who wrote each message in a shared box (./SpeakerNote.tsx, ../speaker.ts).
+  ctx.plugin({
+    name: 'acryl-blends-frame-speaker',
+    inject: ['slots', 'sessions'],
+    apply(child: ClientContext): void {
+      child.slots.inject('conversation.input.overlay', () => child.slots.register({
+        name: 'conversation.input.overlay',
+        id: 'speaker',
+        order: 20,
+        inject: (sessionId): SpeakerNoteProps => {
+          const actx = child.sessions.scope(sessionId)
+          return {
+            sessionId,
+            named: () => presence.getSnapshot().me?.name != null,
+            draft: () => (actx === undefined ? undefined : actx.get('conversation')?.input.for(actx)?.state.getSnapshot().draft),
+          }
+        },
+      }, SpeakerNote))
+    },
   })
 
   // The element picked in the canvas is what the chat is about (docs/design/blends-frame-mockup.html, scenario 2): its chip sits at the left of
