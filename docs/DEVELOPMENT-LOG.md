@@ -1,3 +1,10 @@
+## 2026-12-14 - Attach level 2: an attached agent may show its session read-only (WebBoxes spec 039 step 6), blends 1.7.49, session-move 0.2.0
+
+- `3e964ad81040f761d505284a2922a151c1d5b7bc`: blends-frame takes an attached agent's turns on `POST /api/acryl-blends-frame/presence/session` (the presence beat plus events with rising n; 50 a call, 128 KiB, text at most 4000) and holds the newest 200 or 512 KiB per tab in memory, never on disk. `GET` the same path reads them for the person and people at box level 2 (Prompt) or more; Watch is refused, "not here" and "not shared" answer the same 404. The events go with the presence row, on leave and at visibility 1. Contract: webboxesai specs/039-shared-box-hosted-anywhere/step6-attach-level2.md.
+- `70c42d463aabe60b0a4b587884264fcc519115f4`: `acryl attach --share session [--share-results]`: the Claude Code hooks pass their input to the loopback listener; the prompt, one line per tool call and the answer at turn end become numbered events, sent at most every 5 s and as the 15 s beat. A box too old for sessions (404) falls back to level 1 and says so.
+- `df7dacb6ca8967f06e84d4225be46d2711309155`: release prep, and npm-publish.yml publishes one package outside the framework's release on a `pkg/<folder>/v<version>` tag (session-move 0.2.0 went out that way, with provenance). Blends 1.7.49 went through release-local.sh --go end to end with no manual step except the owner's approval.
+- WebBoxes side (runner pass-through, scrub, card "View session" panel) by WebBoxesAI_agent1, webboxesai a27194f6.
+
 ## 2026-12-14 - Blends 1.7.48, the first release published from GitHub with no npm token (trusted publishing), and builds that are the same on every machine (T104)
 
 - `888f50514a28d1ffbe532ba80d4aa8b43dee2cfa`: CSS module class names came from absolute file paths, so the same source built in another folder or on Linux CI gave different bytes, and every release republished unchanged packages. Virtual CSS modules are now named by their path inside the package; a build is byte-identical in any folder and on GitHub's runners (the GitHub dry run found every unchanged package "on npm, the same content").
