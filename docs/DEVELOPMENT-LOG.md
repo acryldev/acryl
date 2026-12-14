@@ -1,3 +1,11 @@
+## 2026-12-14 - Blends 1.7.48, the first release published from GitHub with no npm token (trusted publishing), and builds that are the same on every machine (T104)
+
+- `888f50514a28d1ffbe532ba80d4aa8b43dee2cfa`: CSS module class names came from absolute file paths, so the same source built in another folder or on Linux CI gave different bytes, and every release republished unchanged packages. Virtual CSS modules are now named by their path inside the package; a build is byte-identical in any folder and on GitHub's runners (the GitHub dry run found every unchanged package "on npm, the same content").
+- `4ec65459958d73be30afa4e345041b9a026ecfa5`: `.github/workflows/npm-publish.yml` publishes on a `blends-v*` tag: the pack job runs `release-local.sh --pack-out`, the publish job (environment `npm-release`, the owner is its required reviewer) publishes each tarball in dependency order with `--provenance`, skipping any version already on npm. `release-local.sh --go` now pushes the tag and follows that run; `--go --token` keeps the local path. The old framework-release.yml and release-tag.mjs are gone. Every one of the 75 packages trusts only npm-publish.yml with npm-release.
+- `ba0da8fdf527a569fa3179700d92983af08d0dc0`: release prep (ui 0.5.0, six frame packages 0.3.0, blends and create-blends 1.7.48).
+- `4e0c0524e9d9ff3d46317e2eedaec475ce1f451f`: `npm publish release/<file>` reads as a GitHub repository; it is now `./release/<file>`. `6e1f25aea1aae5c1dd31c5fc6b1b932605bce8c4`: the script follows the run of the tagged commit, not an older run of a re-pushed tag.
+- Result: run 49359997415 published the 9 packages, each with an SLSA provenance statement; `npm create @acryldev/blends@1.7.48` in an empty HOME made an app and the CLI answers 1.7.48. Tags `blends-v1.7.48` and `create-blends-v1.7.48` on 4e0c0524e.
+
 ## 2026-12-14 - `acryl attach`: your own coding agent shows in a shared box (WebBoxes spec 039 step 5, level 1)
 
 A person runs their own coding agent on their machine and the box's team sees that it is attached and what it is doing, never its conversation (owner 2026-12-14: personal agents stay private; own machine first; presence, then a read-only session, then messages).
