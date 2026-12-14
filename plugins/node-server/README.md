@@ -25,4 +25,16 @@ root.plugin(nodeServer, { port: 3000, hostname: '127.0.0.1', scan: 20 })
   middleware in a mounted `Acryl`. A client that goes away aborts `c.req.raw.signal`.
 - The platform's global `Request` and `Response` are left alone.
 
+## Who is attached, and the watch level (WebBoxes spec 039)
+
+Behind a gate that says who people are (a box hosted by WebBoxes), every request and WebSocket upgrade arrives with `x-webbox-person` (an account id), `x-webbox-name`
+(base64url) and `x-webbox-level` (1 watch, 2 prompt, 3 deploy, 4 admin); the gate drops any such header the client sent. The server reads them once, before any gate,
+raw route or the router: `currentPerson()` (from `@acryldev/node-server`) is the person of the request being served, in a route, a tool or a stream.
+
+- **Watch (level 1) changes nothing.** Every request that is not a GET, HEAD or OPTIONS, and not one of the Host's read calls (`/api/session/list`, `/api/acryl-workspace/files/read`, ...: the
+  last path segment is in the `READ_VERBS` of `src/person.ts`), is refused with a 403 `watch_only` and a message. A call the list has not met fails closed. The page driver's channel
+  (`/api/acryl-door/channel`, `/api/door/call`) is refused to a watcher whatever the method. Reads and live streams stay open.
+- **No `x-webbox-level` means no gate**: a laptop or a server of its own. Nothing is limited and `currentPerson()` is undefined, as before.
+- `GET /__webbox/levels` answers 204 with `x-webbox-levels: 1`, so a gate can tell that this Host enforces levels before it lets a watcher in.
+
 Row id and package name: `@acryldev/node-server`.

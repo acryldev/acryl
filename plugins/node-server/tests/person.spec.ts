@@ -1,0 +1,154 @@
+/** Who is attached and what a watcher may do (WebBoxes spec 039): the headers a gate sets, the one rule, and the server applying it to requests and upgrades. */
+import { connect } from 'node:net'
+import { Context } from '@deepseek-ai/cordis'
+import { Acryl, apply as routerApply, name as routerName } from '@acryldev/router'
+import { afterEach, describe, expect, it } from 'vitest'
+import * as nodeServer from '../src/index.ts'
+import { currentPerson, LEVELS_PATH, mayRequest, mayUpgrade, personOf } from '../src/person.ts'
+
+const PERSON = '00000000-0000-4000-8000-000000000001'
+const watch = { id: PERSON, name: 'Ana', level: 1 }
+const prompt = { id: PERSON, name: 'Ana', level: 2 }
+
+describe('personOf: the headers of a gate', () => {
+  it('reads the person, the name (base64url) and the level; nothing without a level means no gate', () => {
+    expect(personOf({ 'x-webbox-person': PERSON, 'x-webbox-name': Buffer.from('Ana Ñ').toString('base64url'), 'x-webbox-level': '2' })).toEqual({ id: PERSON, name: 'Ana Ñ', level: 2 })
+    expect(personOf({ 'x-webbox-level': '1' })).toEqual({ id: undefined, name: undefined, level: 1 })
+    expect(personOf({})).toBeUndefined()
+    expect(personOf({ 'x-webbox-person': PERSON })).toBeUndefined()
+    for (const bad of ['0', '5', '2.5', 'abc', '', '-1']) expect(personOf({ 'x-webbox-level': bad }), bad).toBeUndefined()
+    expect(personOf({ 'x-webbox-level': '3', 'x-webbox-person': 'not-a-uuid' })?.id).toBeUndefined()
+    expect(personOf({ 'x-webbox-level': '3', 'x-webbox-name': 'x'.repeat(500) })?.name).toBeDefined()
+  })
+})
+
+describe('mayRequest: the watch level reads and never changes', () => {
+  it('lets every read and live stream through, by GET or by the Host\'s read calls', () => {
+    for (const [method, path] of [
+      ['GET', '/'], ['GET', '/app'], ['GET', '/plugins/events'], ['GET', '/api/acryl-blends-frame/app?after=3'], ['GET', '/api/acryl-versions/log?path=%2Fworkspace'],
+      ['GET', '/api/acryl-workspace/pty/stream'], ['HEAD', '/'], ['OPTIONS', '/api/session/prompt'],
+      ['POST', '/api/session/list'], ['POST', '/api/session/modelCatalog'], ['POST', '/api/agentPresets/list'], ['POST', '/api/permissionPresets/catalog'],
+      ['POST', '/api/commands/list'], ['POST', '/api/skills/list'], ['POST', '/api/settings/describe'], ['POST', '/api/acryl-blends-frame/versions/shared'],
+      ['POST', '/api/acryl-workspace/files/read'], ['POST', '/api/acryl-workspace/files/tree'], ['POST', '/api/acryl-workspace/git/status'], ['POST', '/api/acryl-workspace/git/diff'],
+    ] as const) expect(mayRequest(watch, method, path), `${method} ${path}`).toBe(true)
+  })
+
+  it('refuses every change: a prompt and a new chat, a file write, terminal input, a save point and a restore, a branch, git, the door', () => {
+    for (const [method, path] of [
+      ['POST', '/api/session/prompt'], ['POST', '/api/session/create'], ['POST', '/api/session/uploadFileBinary'],
+      ['POST', '/api/acryl-workspace/files/write'], ['POST', '/api/acryl-workspace/pty'], ['POST', '/api/acryl-workspace/pty/input'],
+      ['POST', '/api/acryl-workspace/pty/resize'], ['POST', '/api/acryl-workspace/pty/close'],
+      ['POST', '/api/acryl-versions/save'], ['POST', '/api/acryl-versions/restore'], ['POST', '/api/acryl-versions/share'],
+      ['POST', '/api/acryl-blends-frame/branches/new'], ['POST', '/api/acryl-blends-frame/branches/switch'],
+      ['POST', '/api/acryl-workspace/git/commit'], ['POST', '/api/acryl-workspace/git/stage'], ['POST', '/api/acryl-blends-frame/git/push'],
+      ['PUT', '/api/anything'], ['PATCH', '/api/anything'], ['DELETE', '/api/anything'], ['POST', '/api/never-heard-of-it'],
+      ['POST', '/api/acryl-door/channel/answer'], ['GET', '/api/acryl-door/channel'], ['GET', '/api/acryl-door/channel/ws'], ['POST', '/api/door/call'],
+    ] as const) expect(mayRequest(watch, method, path), `${method} ${path}`).toBe(false)
+  })
+
+  it('reads the path alone: a query or an encoded segment does not turn a write into a read', () => {
+    expect(mayRequest(watch, 'POST', '/api/session/prompt?x=/list')).toBe(false)
+    expect(mayRequest(watch, 'POST', '/api/session/prompt#/list')).toBe(false)
+    expect(mayRequest(watch, 'POST', '//evil.example/api/session/list/../prompt')).toBe(false)
+    expect(mayRequest(watch, 'post', '/api/session/prompt')).toBe(false)
+  })
+
+  it('does not limit a person above the watch level', () => {
+    for (const level of [2, 3, 4]) {
+      expect(mayRequest({ ...prompt, level }, 'POST', '/api/session/prompt')).toBe(true)
+      expect(mayRequest({ ...prompt, level }, 'POST', '/api/acryl-door/channel/answer')).toBe(true)
+      expect(mayUpgrade({ ...prompt, level }, '/api/acryl-door/channel/ws')).toBe(true)
+    }
+  })
+
+  it('refuses a watcher the door\'s socket and leaves the app\'s other sockets alone', () => {
+    expect(mayUpgrade(watch, '/api/acryl-door/channel/ws?x=1')).toBe(false)
+    expect(mayUpgrade(watch, '/__hmr')).toBe(true)
+  })
+})
+
+const contexts: Context[] = []
+afterEach(async () => {
+  while (contexts.length > 0) await contexts.pop()?.fiber.dispose()
+})
+
+async function boot(): Promise<Context> {
+  const ctx = new Context()
+  contexts.push(ctx)
+  await ctx.plugin({ name: routerName, apply: routerApply })
+  await ctx.plugin(nodeServer, {})
+  ctx.router.route(
+    '/',
+    new Acryl()
+      .get('/who', (c) => c.json(currentPerson() ?? null))
+      .get('/state', (c) => c.json({ ok: true }))
+      .post('/api/session/prompt', (c) => c.json({ sent: true }))
+      .post('/api/session/list', (c) => c.json({ items: [] })),
+  )
+  return ctx
+}
+const ask = (ctx: Context, path: string, headers: Record<string, string> = {}, method = 'GET') => fetch(`${ctx.nodeServer.url}${path}`, { method, headers })
+const gate = (level: number) => ({ 'x-webbox-person': PERSON, 'x-webbox-name': Buffer.from('Ana').toString('base64url'), 'x-webbox-level': String(level) })
+
+describe('the server applies it', () => {
+  it('a watcher reads and is refused every change with a message; the refused call never reaches the router', async () => {
+    const ctx = await boot()
+
+    expect((await ask(ctx, '/state', gate(1))).status).toBe(200)
+    expect((await ask(ctx, '/api/session/list', gate(1), 'POST')).status).toBe(200)
+    const refused = await ask(ctx, '/api/session/prompt', gate(1), 'POST')
+    expect(refused.status).toBe(403)
+    expect(refused.headers.get('x-webbox-refused')).toBe('watch')
+    expect(((await refused.json()) as { error: { code: string; message: string } }).error).toMatchObject({ code: 'watch_only', message: expect.stringContaining('Prompt level') })
+  })
+
+  it('a person at Prompt or above, or nobody behind a gate, is served as before', async () => {
+    const ctx = await boot()
+
+    expect((await ask(ctx, '/api/session/prompt', gate(2), 'POST')).status).toBe(200)
+    expect((await ask(ctx, '/api/session/prompt', gate(4), 'POST')).status).toBe(200)
+    expect((await ask(ctx, '/api/session/prompt', {}, 'POST')).status).toBe(200)
+    // a bad level is no level: the Host is not behind a gate that says who people are
+    expect((await ask(ctx, '/api/session/prompt', { 'x-webbox-level': 'abc' }, 'POST')).status).toBe(200)
+  })
+
+  it('the route sees the person of its own request, and a request without one sees none', async () => {
+    const ctx = await boot()
+
+    expect(await (await ask(ctx, '/who', gate(3))).json()).toEqual({ id: PERSON, name: 'Ana', level: 3 })
+    expect(await (await ask(ctx, '/who')).json()).toBeNull()
+    const [a, b] = await Promise.all([ask(ctx, '/who', { ...gate(1), 'x-webbox-person': '00000000-0000-4000-8000-00000000000a' }), ask(ctx, '/who', gate(2))])
+    expect(((await a.json()) as { level: number }).level).toBe(1)
+    expect(((await b.json()) as { level: number }).level).toBe(2)
+  })
+
+  it('answers the gate\'s question whether levels are enforced, before anything else, for anyone', async () => {
+    const ctx = await boot()
+
+    for (const headers of [gate(1), gate(4), {}]) {
+      const answer = await ask(ctx, LEVELS_PATH, headers)
+      expect(answer.status).toBe(204)
+      expect(answer.headers.get('x-webbox-levels')).toBe('1')
+    }
+  })
+
+  it('refuses a watcher\'s upgrade to the door\'s socket with a 403 before any handshake, and does not touch the server for others', async () => {
+    const ctx = await boot()
+    const { port } = ctx.nodeServer
+    const upgrade = (path: string, headers: Record<string, string>) =>
+      new Promise<string>((resolve) => {
+        const socket = connect(port, '127.0.0.1', () => {
+          const lines = [`GET ${path} HTTP/1.1`, `Host: 127.0.0.1:${port}`, 'Connection: Upgrade', 'Upgrade: websocket', 'Sec-WebSocket-Version: 13', 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==', ...Object.entries(headers).map(([k, v]) => `${k}: ${v}`)]
+          socket.write(`${lines.join('\r\n')}\r\n\r\n`)
+        })
+        let data = ''
+        socket.on('data', (chunk) => { data += chunk.toString() })
+        socket.on('close', () => { resolve(data.split('\r\n')[0] ?? '') })
+        setTimeout(() => { socket.destroy() }, 500)
+      })
+
+    expect(await upgrade('/api/acryl-door/channel/ws', gate(1))).toBe('HTTP/1.1 403 Forbidden')
+    expect(await upgrade('/api/acryl-door/channel/ws', gate(2))).not.toBe('HTTP/1.1 403 Forbidden')
+    expect((await ask(ctx, '/state')).status).toBe(200)
+  })
+})

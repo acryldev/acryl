@@ -1,0 +1,93 @@
+/**
+ * Who is attached to this app, as the box's gate tells it (WebBoxes spec 039): the gate in front of a hosted box sets `x-webbox-person` (the account id),
+ * `x-webbox-name` (their name, base64url) and `x-webbox-level` (1 watch, 2 prompt, 3 deploy, 4 admin) on every request and upgrade it passes, after it has
+ * dropped any such header the client sent. This file turns those headers into one `Person` and decides, in one place, what a person of that level may do to the
+ * app: at the watch level every change is refused, every read and every live stream stays open.
+ *
+ * No `x-webbox-level` means the app is not behind such a gate (a laptop, a server of its own): `personOf` returns nothing and the Host behaves as it always did,
+ * one local person at full level. The level is never taken from a message body or a query: only the header, which the gate owns.
+ */
+import { AsyncLocalStorage } from 'node:async_hooks'
+import type { IncomingHttpHeaders } from 'node:http'
+
+/** The lowest level: reads everything, changes nothing. */
+export const WATCH_LEVEL = 1
+/** The path the gate asks to learn that this Host enforces levels; answered before any other rule, for everyone. */
+export const LEVELS_PATH = '/__webbox/levels'
+
+export interface Person {
+  /** The account id the gate vouches for; absent when the gate knew a level but not who (a session whose person cookie is gone). */
+  readonly id: string | undefined
+  readonly name: string | undefined
+  /** 1 watch, 2 prompt, 3 deploy, 4 admin: the person's box level at the gate. */
+  readonly level: number
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u
+const first = (value: string | string[] | undefined): string | undefined => (Array.isArray(value) ? value[0] : value)
+
+/** The person of a request, or undefined when it did not come through a gate that says who people are. */
+export function personOf(headers: IncomingHttpHeaders): Person | undefined {
+  const level = Number(first(headers['x-webbox-level']))
+  if (!Number.isInteger(level) || level < 1 || level > 4) return undefined
+  const id = first(headers['x-webbox-person'])
+  let name: string | undefined
+  try {
+    const raw = first(headers['x-webbox-name'])
+    name = raw ? Buffer.from(raw, 'base64url').toString('utf8').slice(0, 80) || undefined : undefined
+  } catch {
+    name = undefined
+  }
+  return { id: id && UUID.test(id) ? id : undefined, name, level }
+}
+
+/** The person whose request is being served, for any code that runs because of it (a route, a tool, a stream); undefined for a local person. */
+const store = new AsyncLocalStorage<Person>()
+export const currentPerson = (): Person | undefined => store.getStore()
+export const runAs = <T>(person: Person | undefined, work: () => T): T => (person === undefined ? work() : store.run(person, work))
+
+/**
+ * Requests that read although they are POSTs: the Host's remote calls are POSTs of every kind (`/api/session/list` reads, `/api/session/create` writes), so a
+ * method alone cannot tell. The last path segment names the read; a verb not here is a write at the watch level, so a call this list has not met fails
+ * closed, with a message, and is added here once someone has looked at it.
+ */
+const READ_VERBS = new Set([
+  'list', 'get', 'catalog', 'describe', 'modelCatalog', 'read', 'tree', 'entry', 'status', 'diff', 'log', 'search', 'repo', 'checks', 'brief', 'capabilities',
+  'agent-status', 'shared', 'state', 'summary', 'stats', 'outline', 'info', 'projects',
+])
+/** The page driver of the agent (the door): a person's page that answers it is acted upon, which a watcher's is not to be. Refused at the watch level whatever the method. */
+const DOOR = /^\/api\/(acryl-)?door\/(channel|call)(\/|$)/u
+
+/** The path alone, without a query: the rule never reads a query, which the client writes. */
+const pathOf = (target: string | undefined): string => {
+  if (target === undefined) return '/'
+  try {
+    return new URL(target, 'http://host.invalid').pathname
+  } catch {
+    return '/'
+  }
+}
+
+/** Whether a person of this level may make this request. Today only the watch level is limited: everything above it is as before. */
+export function mayRequest(person: Person, method: string, target: string | undefined): boolean {
+  if (person.level > WATCH_LEVEL) return true
+  const path = pathOf(target)
+  if (DOOR.test(path)) return false
+  const verb = method.toUpperCase()
+  if (verb === 'GET' || verb === 'HEAD' || verb === 'OPTIONS') return true
+  return READ_VERBS.has(path.slice(path.lastIndexOf('/') + 1))
+}
+
+/** Whether a person of this level may open this WebSocket: at the watch level not the door's channel; the rest of the app's sockets (its hot reload) are reads. */
+export function mayUpgrade(person: Person, target: string | undefined): boolean {
+  return person.level > WATCH_LEVEL || !DOOR.test(pathOf(target))
+}
+
+/** The answer to a refused change: a plain 403 whose message the page can show. */
+export function refusal(): Response {
+  const message = 'You can watch this box but not change it. Changing it needs the Prompt level; ask the owner.'
+  return new Response(JSON.stringify({ error: { code: 'watch_only', message }, message }), {
+    status: 403,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-webbox-refused': 'watch' },
+  })
+}
