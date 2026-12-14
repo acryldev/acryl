@@ -44,6 +44,10 @@ body[data-dsh-desktop-platform="darwin"] .acrylBlendsBar { padding-left: 78px; }
 .acrylBlendsPerson:first-child { margin-left: 0; }
 .acrylBlendsPerson[data-level="1"] { background: var(--bf-faint); color: var(--bf-strong); }
 .acrylBlendsPersonMore { background: var(--bf-border); color: var(--bf-strong); }
+.acrylBlendsAgent { display: inline-flex; align-items: center; gap: 5px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--bf-border); color: var(--bf-strong); }
+.acrylBlendsAgent::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--bf-faint); }
+.acrylBlendsAgent[data-status="working"]::before { background: var(--bf-ok); }
+.acrylBlendsAgent[data-status="waiting"]::before { background: var(--bf-warn); }
 .acrylBlendsWatching { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--bf-warn); color: var(--bf-warn); font-weight: 600; }
 .acrylBlendsGrow { flex: 1; }
 .acrylBlendsVersions { color: var(--bf-dim); font-size: 11px; white-space: nowrap; margin-right: 8px; user-select: text; }

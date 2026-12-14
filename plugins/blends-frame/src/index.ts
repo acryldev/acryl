@@ -19,7 +19,7 @@ import { Acryl } from '@acryldev/blends'
 import { error } from '@acryldev/loopback-http'
 import { INVALID_JSON, jsonBody, ownPage, privateApi, readJson } from '@acryldev/loopback-http/router'
 import { currentPerson } from '@acryldev/node-server/person'
-import { Presence, validTab } from './presence.ts'
+import { Presence, validAgent, validTab } from './presence.ts'
 import { startedTurn, TurnSpeakers } from './speaker.ts'
 import { storeRootOf } from '@acryldev/plugin-hub-core'
 import { GitRunner, Versions } from '@acryldev/versions'
@@ -104,6 +104,7 @@ import {
   type GithubReadiness,
   type GitRemoteState,
   type GitSyncResult,
+  isAgentPresenceStatus,
 } from './contract.ts'
 import { GitSync, upstreamHead } from './git-sync.ts'
 import { githubHome } from '@acryldev/app-persistence'
@@ -507,7 +508,10 @@ export function frameRoutes({ state, report = () => {}, plugins, graph, feedback
     app.get(FRAME_PRESENCE_PATH, ownPage, async (c) => {
       const tab = c.req.query('tab')
       const person = currentPerson()
-      const asker = validTab(tab) ? { tab, id: person?.id, name: person?.name, level: person?.level } : undefined
+      const agent = c.req.query('agent')
+      const status = c.req.query('status')
+      const attached = validAgent(agent) ? { agent, status: isAgentPresenceStatus(status) ? status : 'attached' as const } : {}
+      const asker = validTab(tab) ? { tab, id: person?.id, name: person?.name, level: person?.level, ...attached } : undefined
       if (asker !== undefined && c.req.query('leave') === '1') {
         presence.left(asker.tab)
         return c.json(presence.view())
@@ -516,7 +520,7 @@ export function frameRoutes({ state, report = () => {}, plugins, graph, feedback
       const after = Number(c.req.query('after'))
       const view = c.req.query('after') !== undefined && Number.isInteger(after) ? await presence.wait(after, APP_POLL_MS) : presence.view()
       if (asker !== undefined) presence.seen(asker)
-      const me = asker === undefined ? undefined : { id: asker.id ?? null, name: asker.name ?? null, level: asker.level ?? null, since: Date.now() }
+      const me = asker === undefined ? undefined : { id: asker.id ?? null, name: asker.name ?? null, level: asker.level ?? null, since: Date.now(), agent: null, status: null }
       return c.json(me === undefined ? view : { ...presence.view(), me })
     })
   }

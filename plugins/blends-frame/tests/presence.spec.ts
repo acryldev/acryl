@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { runAs } from '@acryldev/node-server/person'
 import { FRAME_PRESENCE_PATH, parsePresenceView } from '../src/contract.ts'
-import { AWAY_MS, Presence, validTab } from '../src/presence.ts'
+import { AWAY_MS, Presence, validAgent, validTab } from '../src/presence.ts'
 import { initialsOf, newTabId, PresenceStore } from '../src/client/presence.ts'
 import { frameRoutes } from '../src/index.ts'
 
@@ -17,8 +17,8 @@ describe('who has the frame open', () => {
     presence.seen({ tab: 'tab-dana-one', id: DANA, name: 'Dana', level: 1 })
     presence.seen({ tab: 'tab-alex-two', id: ALEX, name: 'Alex Doe', level: 4 })
     expect(presence.view().people).toEqual([
-      { id: ALEX, name: 'Alex Doe', level: 4, since: 1000 },
-      { id: DANA, name: 'Dana', level: 1, since: 2000 },
+      { id: ALEX, name: 'Alex Doe', level: 4, since: 1000, agent: null, status: null },
+      { id: DANA, name: 'Dana', level: 1, since: 2000, agent: null, status: null },
     ])
     now = 2000 + AWAY_MS + 1
     presence.seen({ tab: 'tab-dana-one', id: DANA, name: 'Dana', level: 1 })
@@ -37,6 +37,25 @@ describe('who has the frame open', () => {
     const second = presence.wait(presence.view().seq, 5000)
     presence.left('tab-dana-one')
     expect((await second).people).toHaveLength(1)
+  })
+
+  it('shows a person\'s attached agent as its own row, follows its status, and drops it when its heartbeat stops', () => {
+    let now = 1000
+    const presence = new Presence(() => now)
+    presence.seen({ tab: 'tab-alex-page', id: ALEX, name: 'Alex', level: 4 })
+    presence.seen({ tab: 'attach-alex-cc', id: ALEX, name: 'Alex', level: 4, agent: 'Claude Code', status: 'working' })
+    expect(presence.view().people.map(row => [row.name, row.agent, row.status])).toEqual([['Alex', null, null], ['Alex', 'Claude Code', 'working']])
+    const { seq } = presence.view()
+    presence.seen({ tab: 'attach-alex-cc', id: ALEX, name: 'Alex', level: 4, agent: 'Claude Code', status: 'idle' })
+    expect(presence.view().seq).toBe(seq + 1)
+    expect(presence.view().people[1]?.status).toBe('idle')
+    now = 1000 + AWAY_MS + 1
+    presence.seen({ tab: 'tab-alex-page', id: ALEX, name: 'Alex', level: 4 })
+    expect(presence.view().people.map(row => row.agent)).toEqual([null])
+    expect(validAgent('Claude Code')).toBe(true)
+    expect(validAgent('pi')).toBe(true)
+    expect(validAgent('<script>')).toBe(false)
+    expect(validAgent('x'.repeat(41))).toBe(false)
   })
 
   it('takes only a page id it can trust as one', () => {
@@ -71,6 +90,17 @@ describe('the presence route', () => {
     // A laptop's Host has no gate: the one local person, with no name.
     const local = await ask('?tab=tab-local-one')
     expect(local.me).toMatchObject({ id: null, name: null, level: null })
+  })
+
+  it('takes an attached agent\'s heartbeat with its person from the gate, and its leave', async () => {
+    const app = frameRoutes({ state, presence: new Presence() })
+    const alex = { id: ALEX, name: 'Alex', level: 3 }
+    const ask = async (query: string) => parsePresenceView(await (await runAs(alex, () => app.fetch(call(query), connection))).json())
+    const attached = await ask('?tab=attach-alex-0001&agent=Claude%20Code&status=working')
+    expect(attached.people).toMatchObject([{ id: ALEX, name: 'Alex', agent: 'Claude Code', status: 'working' }])
+    expect((await ask('?tab=attach-alex-0001&agent=Claude%20Code&status=bogus')).people[0]?.status).toBe('attached')
+    expect((await ask('?tab=attach-alex-0001&agent=%3Cb%3E')).people[0]?.agent).toBeNull()
+    expect((await ask('?tab=attach-alex-0001&leave=1')).people).toEqual([])
   })
 
   it('lets the page follow changes through the store', async () => {

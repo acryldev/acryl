@@ -820,7 +820,11 @@ export function parseGithubReadiness(value: unknown): GithubReadiness {
   throw new Error('github: not a readiness')
 }
 
-/** Who has the frame open (WebBoxes spec 039, `./presence.ts`): `GET` with `?tab=<the page's id>` counts the page as here; `&after=<seq>` waits for a change. */
+/**
+ * Who has the frame open (WebBoxes spec 039, `./presence.ts`): `GET` with `?tab=<the page's id>` counts the page as here; `&after=<seq>` waits for a change.
+ * A person's own coding agent attached from their machine (`acryl attach`, spec 039 FR-014/015) asks the same way with `&agent=<its name>&status=<status>`
+ * every few seconds; it is a row of its own beside its person.
+ */
 export const FRAME_PRESENCE_PATH = `${FRAME_API_PREFIX}/presence`
 
 /** One person here. `id`, `name` and `level` come from the gate of a hosted box; on a laptop they are null (the one local person). */
@@ -830,7 +834,15 @@ export interface PresentPerson {
   /** 1 watch, 2 prompt, 3 deploy, 4 admin. */
   readonly level: number | null
   readonly since: number
+  /** Set on an attached coding agent's row (`Claude Code`): the row is that person's agent, not the person. */
+  readonly agent: string | null
+  readonly status: AgentPresenceStatus | null
 }
+
+/** What an attached agent is doing, as its machine reports it. */
+export const AGENT_PRESENCE_STATUSES = ['working', 'waiting', 'idle', 'attached'] as const
+export type AgentPresenceStatus = (typeof AGENT_PRESENCE_STATUSES)[number]
+export const isAgentPresenceStatus = (value: unknown): value is AgentPresenceStatus => (AGENT_PRESENCE_STATUSES as readonly unknown[]).includes(value)
 
 export interface PresenceView {
   readonly seq: number
@@ -845,9 +857,10 @@ const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.is
 
 function parsePresentPerson(value: unknown): PresentPerson {
   if (!isRecord(value)) throw new Error('presence: person')
-  const { id, name, level, since } = value
+  const { id, name, level, since, agent = null, status = null } = value
   if (!nullable(id, isString) || !nullable(name, isString) || !nullable(level, isNumber) || !isNumber(since)) throw new Error('presence: person fields')
-  return { id, name, level, since }
+  if (!nullable(agent, isString) || !nullable(status, isAgentPresenceStatus)) throw new Error('presence: agent fields')
+  return { id, name, level, since, agent, status }
 }
 
 export function parsePresenceView(value: unknown): PresenceView {

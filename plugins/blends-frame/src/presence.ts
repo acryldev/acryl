@@ -5,7 +5,7 @@
  * one local person, and the list holds one entry per open page with no name.
  */
 
-import type { PresenceView, PresentPerson } from './contract.ts'
+import type { AgentPresenceStatus, PresenceView, PresentPerson } from './contract.ts'
 
 /** How long a page that stopped asking still counts as here: longer than one long poll plus a retry. */
 export const AWAY_MS = 40_000
@@ -16,6 +16,9 @@ export interface Asker {
   readonly id: string | undefined
   readonly name: string | undefined
   readonly level: number | undefined
+  /** An attached coding agent's name (`acryl attach`), with what it is doing; absent for a page. */
+  readonly agent?: string
+  readonly status?: AgentPresenceStatus
 }
 
 interface Entry extends Asker {
@@ -24,6 +27,10 @@ interface Entry extends Asker {
 }
 
 const TAB = /^[A-Za-z0-9_-]{8,64}$/u
+const AGENT = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,39}$/u
+
+/** An agent's name as `acryl attach` sends it: letters, digits, spaces, dots, dashes, at most 40. */
+export const validAgent = (agent: string | undefined): agent is string => agent !== undefined && AGENT.test(agent)
 
 /** A page id is the page's own random string; anything else is not counted. */
 export const validTab = (tab: string | undefined): tab is string => tab !== undefined && TAB.test(tab)
@@ -39,10 +46,11 @@ export class Presence {
   view(): PresenceView {
     const people = new Map<string, PresentPerson>()
     for (const entry of this.entries.values()) {
-      const key = entry.id ?? `tab:${entry.tab}`
+      const person = entry.id ?? `tab:${entry.tab}`
+      const key = entry.agent === undefined ? person : `${person}\u0000${entry.agent}`
       const known = people.get(key)
       if (known !== undefined && known.since <= entry.since) continue
-      people.set(key, { id: entry.id ?? null, name: entry.name ?? null, level: entry.level ?? null, since: entry.since })
+      people.set(key, { id: entry.id ?? null, name: entry.name ?? null, level: entry.level ?? null, since: entry.since, agent: entry.agent ?? null, status: entry.status ?? null })
     }
     return { seq: this.seq, people: [...people.values()].sort((a, b) => a.since - b.since) }
   }
@@ -52,7 +60,7 @@ export class Presence {
     this.sweep()
     const at = this.now()
     const known = this.entries.get(asker.tab)
-    if (known !== undefined && known.id === asker.id && known.level === asker.level && known.name === asker.name) {
+    if (known !== undefined && known.id === asker.id && known.level === asker.level && known.name === asker.name && known.agent === asker.agent && known.status === asker.status) {
       known.seen = at
       return
     }

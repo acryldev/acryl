@@ -66,11 +66,18 @@ const NO_PRESENCE: Pick<PresenceStore, 'getSnapshot' | 'subscribe'> = { getSnaps
 
 /** The people who have the frame open: shown once there is someone besides this page, and "watching" for a person at the watch level. */
 function PresenceStrip({ presence }: { readonly presence: Pick<PresenceStore, 'getSnapshot' | 'subscribe'> }) {
-  const { people, me } = useStore(presence)
+  const { people: rows, me } = useStore(presence)
   const watching = me?.level === 1
-  if (people.length < 2 && !watching) return null
+  // An attached agent (`acryl attach`, spec 039 FR-015) is a row of its own: shown beside the people, never counted as one.
+  const people = rows.filter(row => row.agent === null)
+  const agents = rows.filter(row => row.agent !== null)
+  if (people.length < 2 && agents.length === 0 && !watching) return null
   const shown = people.slice(0, 5)
-  const names = people.map(person => `${person.name ?? 'Someone'}${person.level === null ? '' : ` (${LEVEL_NAMES[person.level] ?? person.level})`}${me !== null && person.id !== null && person.id === me.id ? ' - you' : ''}`)
+  const agentLine = (row: (typeof agents)[number]) => `${row.name ?? 'Someone'} · ${row.agent ?? ''} · ${row.status ?? 'attached'}`
+  const names = [
+    ...people.map(person => `${person.name ?? 'Someone'}${person.level === null ? '' : ` (${LEVEL_NAMES[person.level] ?? person.level})`}${me !== null && person.id !== null && person.id === me.id ? ' - you' : ''}`),
+    ...agents.map(agentLine),
+  ]
   return (
     <span className="acrylBlendsPresence" role="status" aria-label={`Here now: ${names.join(', ')}`} title={`Here now:\n${names.join('\n')}`}>
       <span className="acrylBlendsPeople">
@@ -80,6 +87,11 @@ function PresenceStrip({ presence }: { readonly presence: Pick<PresenceStore, 'g
         {people.length > shown.length && <span className="acrylBlendsPerson acrylBlendsPersonMore">+{people.length - shown.length}</span>}
       </span>
       {people.length > 1 && <small>{people.length} here</small>}
+      {agents.map(row => (
+        <span key={`${row.id ?? ''}:${row.agent ?? ''}`} className="acrylBlendsAgent" data-status={row.status ?? 'attached'} title={`${agentLine(row)}\nTheir own agent: its conversation is private; what it changes in the box shows like anyone's change.`}>
+          {initialsOf(row.name)} · {row.agent}
+        </span>
+      ))}
       {watching && <span className="acrylBlendsWatching" title="You can watch this box but not change it. Changing it needs the Prompt level; ask the owner.">Watching</span>}
     </span>
   )
