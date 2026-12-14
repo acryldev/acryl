@@ -38,6 +38,13 @@ body[data-dsh-desktop-platform="darwin"] .acrylBlendsBar { padding-left: 78px; }
 .acrylBlendsAppName { font-weight: 600; white-space: nowrap; }
 .acrylBlendsAppName small { color: var(--bf-dim); font-weight: 400; margin-left: 6px; font-size: 12px; }
 .acrylBlendsAppError { min-width: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--bf-error); }
+.acrylBlendsPresence { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--bf-dim); }
+.acrylBlendsPeople { display: inline-flex; }
+.acrylBlendsPerson { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-left: -5px; border-radius: 50%; border: 2px solid var(--bf-bg); background: var(--bf-accent); color: var(--bf-bg); font-size: 9.5px; font-weight: 700; }
+.acrylBlendsPerson:first-child { margin-left: 0; }
+.acrylBlendsPerson[data-level="1"] { background: var(--bf-faint); color: var(--bf-strong); }
+.acrylBlendsPersonMore { background: var(--bf-border); color: var(--bf-strong); }
+.acrylBlendsWatching { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--bf-warn); color: var(--bf-warn); font-weight: 600; }
 .acrylBlendsGrow { flex: 1; }
 .acrylBlendsVersions { color: var(--bf-dim); font-size: 11px; white-space: nowrap; margin-right: 8px; user-select: text; }
 @media (max-width: 640px) { .acrylBlendsVersions { display: none; } }

@@ -19,6 +19,7 @@ import { BlendsFrame } from './BlendsFrame.tsx'
 import { AppCanvasState } from './canvas/app-canvas.ts'
 import { ChatsStore, createRealChatsApi, type MainViewNavigation, type WorkspaceRegistration } from './chats.ts'
 import { AppReloadStore } from './app-reload.ts'
+import { PresenceStore } from './presence.ts'
 import { FrameStateStore, shouldReadOnTick } from './frame-state.ts'
 import { FILES_SEARCH_EVENT } from './FilesView.tsx'
 import { AgentsState, agentsSettingsPlugin, createWorkspaceAgentsApi, settingsSharedPlugin } from '@acryldev/workspace/ui'
@@ -106,6 +107,8 @@ export function apply(ctx: ClientContext): void {
   const selection = new SelectionStore()
   const frameState = new FrameStateStore()
   // The app's code loaded again (a version restored, a file written by anyone): the canvas reloads on it, and the versions and unsaved count are read again.
+  // Who has the frame open (WebBoxes spec 039, ./presence.ts).
+  const presence = new PresenceStore()
   const appReload = new AppReloadStore(() => { canvas.reload(); void frameState.refresh() })
   const view = new FrameViewState(pageStorage())
   const themeSwitch = new ThemeSwitch(ctx.theme)
@@ -295,6 +298,18 @@ export function apply(ctx: ClientContext): void {
     void appReload.run(controller.signal)
     return () => { controller.abort() }
   }, "@acryldev/blends-frame: follow the app's code")
+
+  ctx.effect(() => {
+    const controller = new AbortController()
+    void presence.run(controller.signal)
+    const leave = (): void => { presence.leave() }
+    window.addEventListener('pagehide', leave)
+    return () => {
+      controller.abort()
+      window.removeEventListener('pagehide', leave)
+      presence.leave()
+    }
+  }, '@acryldev/blends-frame: be here (presence)')
 
   // A chat belongs to the branch it was made on (`./branch-chats.ts`), and the chat on screen always belongs to the checked-out branch: the store makes it
   // so whenever the branch, the sessions, the chats with a turn, the map or the strip's chat tab changes (`ChatsStore.reconcile`).
@@ -547,6 +562,7 @@ export function apply(ctx: ClientContext): void {
       selection,
       frameState,
       appReload,
+      presence,
       view,
       themeSwitch,
       chats,

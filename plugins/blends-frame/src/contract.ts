@@ -817,3 +817,41 @@ export function parseGithubReadiness(value: unknown): GithubReadiness {
   if (value.status === 'unavailable' && typeof value.say === 'string') return { status: 'unavailable', say: value.say }
   throw new Error('github: not a readiness')
 }
+
+/** Who has the frame open (WebBoxes spec 039, `./presence.ts`): `GET` with `?tab=<the page's id>` counts the page as here; `&after=<seq>` waits for a change. */
+export const FRAME_PRESENCE_PATH = `${FRAME_API_PREFIX}/presence`
+
+/** One person here. `id`, `name` and `level` come from the gate of a hosted box; on a laptop they are null (the one local person). */
+export interface PresentPerson {
+  readonly id: string | null
+  readonly name: string | null
+  /** 1 watch, 2 prompt, 3 deploy, 4 admin. */
+  readonly level: number | null
+  readonly since: number
+}
+
+export interface PresenceView {
+  readonly seq: number
+  readonly people: readonly PresentPerson[]
+  /** The asking page's own person, when it asked with its page id: the page shows "you are watching" from it. */
+  readonly me?: PresentPerson | null
+}
+
+const nullable = <T>(value: unknown, is: (v: unknown) => v is T): value is T | null => value === null || is(value)
+const isString = (v: unknown): v is string => typeof v === 'string'
+const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+
+function parsePresentPerson(value: unknown): PresentPerson {
+  if (!isRecord(value)) throw new Error('presence: person')
+  const { id, name, level, since } = value
+  if (!nullable(id, isString) || !nullable(name, isString) || !nullable(level, isNumber) || !isNumber(since)) throw new Error('presence: person fields')
+  return { id, name, level, since }
+}
+
+export function parsePresenceView(value: unknown): PresenceView {
+  if (!isRecord(value)) throw new Error('presence: not an object')
+  const { seq, people, me } = value
+  if (typeof seq !== 'number' || !Number.isInteger(seq) || seq < 0) throw new Error('presence: seq')
+  if (!Array.isArray(people)) throw new Error('presence: people')
+  return { seq, people: people.map(parsePresentPerson), ...(me === undefined ? {} : { me: me === null ? null : parsePresentPerson(me) }) }
+}

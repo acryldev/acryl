@@ -4,7 +4,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { Acryl, apply as routerApply, name as routerName } from '@acryldev/router'
 import { afterEach, describe, expect, it } from 'vitest'
 import * as nodeServer from '../src/index.ts'
-import { currentPerson, LEVELS_PATH, mayRequest, mayUpgrade, personOf } from '../src/person.ts'
+import { currentPerson, isSecretFile, LEVELS_PATH, mayRequest, mayUpgrade, personOf, refusal } from '../src/person.ts'
 
 const PERSON = '00000000-0000-4000-8000-000000000001'
 const watch = { id: PERSON, name: 'Ana', level: 1 }
@@ -109,6 +109,21 @@ async function boot(): Promise<Context> {
 }
 const ask = (ctx: Context, path: string, headers: Record<string, string> = {}, method = 'GET') => fetch(`${ctx.nodeServer.url}${path}`, { method, headers })
 const gate = (level: number) => ({ 'x-webbox-person': PERSON, 'x-webbox-name': Buffer.from('Ana').toString('base64url'), 'x-webbox-level': String(level) })
+
+describe('secret files: a watcher reads every file but these', () => {
+  const watcher = { id: undefined, name: undefined, level: 1 }
+  const read = (file: string) => `/api/acryl-workspace/files/read?path=%2Fworkspace&file=${encodeURIComponent(file)}`
+  it('refuses a watcher the secret files by name, in any folder, and nobody above the watch level', async () => {
+    for (const file of ['.env', '.env.local', 'config/.env.production', 'certs/server.pem', 'tls.key', '.ssh/id_ed25519', 'id_rsa.pub', '.npmrc', 'secrets.json', 'credentials.json'])
+      expect(mayRequest(watcher, 'GET', read(file)), file).toBe(false)
+    for (const file of ['src/env.ts', 'README.md', '.env-example.md', 'keyboard.ts', 'docs/secrets-howto.md'])
+      expect(mayRequest(watcher, 'GET', read(file)), file).toBe(true)
+    expect(mayRequest({ ...watcher, level: 2 }, 'GET', read('.env'))).toBe(true)
+    expect(isSecretFile('a\\b\\.env')).toBe(true)
+    const body = await refusal(read('.env')).json() as { error: { code: string } }
+    expect(body.error.code).toBe('watch_secret')
+  })
+})
 
 describe('the server applies it', () => {
   it('a watcher reads and is refused every change with a message; the refused call never reaches the router', async () => {

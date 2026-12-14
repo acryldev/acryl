@@ -13,6 +13,7 @@ import type { DesktopLayoutState } from '@acryldev/app-shell/client'
 import type { AppCanvasState } from './canvas/app-canvas.ts'
 import { AppCanvas } from './canvas/AppCanvas.tsx'
 import type { AppReloadStore } from './app-reload.ts'
+import { initialsOf, LEVEL_NAMES, type PresenceStore } from './presence.ts'
 import type { FrameStateStore } from './frame-state.ts'
 import type { SelectedElement, SelectionStore } from './selection.ts'
 import type { FrameViewState } from './view-state.ts'
@@ -37,6 +38,8 @@ export interface BlendsFrameInjected {
   readonly frameState: FrameStateStore
   /** Whether the app's last code was refused (a syntax error): the bar says so while the canvas keeps the last good app. */
   readonly appReload: AppReloadStore
+  /** Who has the frame open (WebBoxes spec 039); absent in a frame without it. */
+  readonly presence?: PresenceStore
   readonly view: FrameViewState
   /** The Dark/Light switch in the top bar. */
   readonly themeSwitch: ThemeSwitch
@@ -59,6 +62,29 @@ export interface BlendsFrameInjected {
 export type BlendsFrameProps = PropsRuntime<'root'> & PropsRenderSlots<'main' | 'rightbar' | 'shell.overlay' | 'sidebar.settings'> & BlendsFrameInjected
 
 /** Outside a desktop product the bar names the app as its package does. */
+const NO_PRESENCE: Pick<PresenceStore, 'getSnapshot' | 'subscribe'> = { getSnapshot: () => ({ people: [], me: null }), subscribe: () => () => {} }
+
+/** The people who have the frame open: shown once there is someone besides this page, and "watching" for a person at the watch level. */
+function PresenceStrip({ presence }: { readonly presence: Pick<PresenceStore, 'getSnapshot' | 'subscribe'> }) {
+  const { people, me } = useStore(presence)
+  const watching = me?.level === 1
+  if (people.length < 2 && !watching) return null
+  const shown = people.slice(0, 5)
+  const names = people.map(person => `${person.name ?? 'Someone'}${person.level === null ? '' : ` (${LEVEL_NAMES[person.level] ?? person.level})`}${me !== null && person.id !== null && person.id === me.id ? ' - you' : ''}`)
+  return (
+    <span className="acrylBlendsPresence" role="status" aria-label={`Here now: ${names.join(', ')}`} title={`Here now:\n${names.join('\n')}`}>
+      <span className="acrylBlendsPeople">
+        {shown.map((person, index) => (
+          <span key={person.id ?? `page-${String(index)}`} className="acrylBlendsPerson" data-level={person.level ?? undefined}>{initialsOf(person.name)}</span>
+        ))}
+        {people.length > shown.length && <span className="acrylBlendsPerson acrylBlendsPersonMore">+{people.length - shown.length}</span>}
+      </span>
+      {people.length > 1 && <small>{people.length} here</small>}
+      {watching && <span className="acrylBlendsWatching" title="You can watch this box but not change it. Changing it needs the Prompt level; ask the owner.">Watching</span>}
+    </span>
+  )
+}
+
 const NO_DESKTOP: Pick<DesktopApp, 'getSnapshot' | 'subscribe'> = { getSnapshot: () => undefined, subscribe: () => () => {} }
 
 function useStore<T>(store: { getSnapshot(): T; subscribe(listener: () => void): () => void }): T {
@@ -103,7 +129,7 @@ const SelectIcon = () => (
   </svg>
 )
 
-export function BlendsFrame({ layout, sidebar, canvas, selection, frameState, appReload, view, themeSwitch, chats, versions, gitSync, tabs, tools, feedback, branches, branchChats, switchRequests, desktop, renderSlot }: BlendsFrameProps) {
+export function BlendsFrame({ layout, sidebar, canvas, selection, frameState, appReload, presence, view, themeSwitch, chats, versions, gitSync, tabs, tools, feedback, branches, branchChats, switchRequests, desktop, renderSlot }: BlendsFrameProps) {
   const state = useStore(frameState)
   const label = useStore(desktop ?? NO_DESKTOP)?.name
   const appError = useStore(appReload).error
@@ -229,6 +255,7 @@ export function BlendsFrame({ layout, sidebar, canvas, selection, frameState, ap
             Not reloaded: {appError}
           </span>
         )}
+        <PresenceStrip presence={presence ?? NO_PRESENCE} />
         <span className="acrylBlendsGrow" />
         {versionsLabel !== '' && (
           <small className="acrylBlendsVersions" title="Your Blend's version (blend.yaml) and the ACRYL Blends framework it runs on">

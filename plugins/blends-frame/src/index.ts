@@ -18,6 +18,8 @@ import type {} from '@acryldev/blends/cordis/router-http'
 import { Acryl } from '@acryldev/blends'
 import { error } from '@acryldev/loopback-http'
 import { INVALID_JSON, jsonBody, ownPage, privateApi, readJson } from '@acryldev/loopback-http/router'
+import { currentPerson } from '@acryldev/node-server/person'
+import { Presence, validTab } from './presence.ts'
 import { storeRootOf } from '@acryldev/plugin-hub-core'
 import { GitRunner, Versions } from '@acryldev/versions'
 import * as workspaceHost from '@acryldev/workspace'
@@ -45,6 +47,7 @@ import { branchChatsFile, createBranchChatsStore, type BranchChatsRecord } from 
 import {
   FRAME_API_PREFIX,
   FRAME_APP_PATH,
+  FRAME_PRESENCE_PATH,
   FRAME_APP_ICON_PATH,
   branchNameProblem,
   FRAME_BRANCHES_NEW_PATH,
@@ -420,6 +423,8 @@ export interface FrameRoutesDeps {
   /** The capture a Save point starts with. */
   readonly snapshot?: Pick<AppSnapshotService, 'captureForSave'>
   readonly appReload?: AppReloadPort
+  /** Who has the frame open (WebBoxes spec 039). */
+  readonly presence?: Presence
   /** The element picks waiting for the step that reads the message they belong to (./selection-context.ts). */
   readonly selection?: SelectionInbox
   /** Share the whole app to GitHub (Settings > Share), through the app's own share command. */
@@ -430,7 +435,7 @@ export interface FrameRoutesDeps {
   readonly appIconRoot?: string
 }
 
-export function frameRoutes({ state, report = () => {}, plugins, graph, feedback, branches, branchChats, chatSaves, shared, realChats, gitSync, snapshot, appReload, selection, appShare, teamRelease, appIconRoot }: FrameRoutesDeps): Acryl {
+export function frameRoutes({ state, report = () => {}, plugins, graph, feedback, branches, branchChats, chatSaves, shared, realChats, gitSync, snapshot, appReload, selection, appShare, teamRelease, appIconRoot, presence }: FrameRoutesDeps): Acryl {
   const app = new Acryl()
   if (teamRelease !== undefined) {
     app.get(FRAME_APP_TEAM_RELEASE_PATH, ownPage, c => c.json(teamRelease.view()))
@@ -491,6 +496,24 @@ export function frameRoutes({ state, report = () => {}, plugins, graph, feedback
         report(cause)
         return c.json(error('the icon could not be saved'), 500)
       }
+    })
+  }
+  if (presence !== undefined) {
+    // Asking is being here: a page sends its own id each time; `leave=1` says it is going (closed, detached).
+    app.get(FRAME_PRESENCE_PATH, ownPage, async (c) => {
+      const tab = c.req.query('tab')
+      const person = currentPerson()
+      const asker = validTab(tab) ? { tab, id: person?.id, name: person?.name, level: person?.level } : undefined
+      if (asker !== undefined && c.req.query('leave') === '1') {
+        presence.left(asker.tab)
+        return c.json(presence.view())
+      }
+      if (asker !== undefined) presence.seen(asker)
+      const after = Number(c.req.query('after'))
+      const view = c.req.query('after') !== undefined && Number.isInteger(after) ? await presence.wait(after, APP_POLL_MS) : presence.view()
+      if (asker !== undefined) presence.seen(asker)
+      const me = asker === undefined ? undefined : { id: asker.id ?? null, name: asker.name ?? null, level: asker.level ?? null, since: Date.now() }
+      return c.json(me === undefined ? view : { ...presence.view(), me })
     })
   }
   if (appReload !== undefined) {
@@ -1103,6 +1126,9 @@ export function apply(ctx: Context, config: FrameConfig = {}): void {
     // or writing a route sees it live, with no reason to restart the host. A plugin the app pulled and installs live is not loaded again (./applied-live.ts).
     // The app's pluginShare is reached from the host (its service is not isolated): it knows the digest of a pull from a local file, too.
     const pulledDigest = pulledDigestOf(() => ctx.get('pluginShare'))
+    // Who has the frame open (./presence.ts): a page that stops asking is dropped by this sweep even when nobody else asks.
+    const presence = new Presence()
+    const presenceSweep = setInterval(() => { presence.sweep() }, 10_000)
     const stopWatching = appReload === undefined ? () => {} : watchAppFiles(root, () => { void appReload.reload() }, { report, pulledDigest })
     /** git's own line as the message a person reads: the runner keeps it as the failure's detail. */
     const gitReason = (cause: unknown, fallback: string): Error => {
@@ -1169,6 +1195,7 @@ export function apply(ctx: Context, config: FrameConfig = {}): void {
       },
       chatSaves,
       ...(appReload === undefined ? {} : { appReload }),
+      presence,
       shared: (hashes) => sharedVersions(git, root, hashes),
       realChats: { read: () => realChatList.read() },
       gitSync,
@@ -1193,6 +1220,7 @@ export function apply(ctx: Context, config: FrameConfig = {}): void {
       stopGuard()
       stopOutwardGuard()
       stopWatching()
+      clearInterval(presenceSweep)
       void autoSave.settled().then(() => git.dispose())
     }
   }, '@acryldev/blends-frame: git runner and state route')

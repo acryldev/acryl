@@ -693,6 +693,9 @@ importers:
       '@acryldev/loopback-http':
         specifier: workspace:*
         version: link:../../runtime/loopback-http
+      '@acryldev/node-server':
+        specifier: workspace:*
+        version: link:../node-server
       '@acryldev/plugin-hub-core':
         specifier: workspace:^
         version: link:../../runtime/plugin-hub-core

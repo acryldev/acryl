@@ -42,7 +42,10 @@ export function personOf(headers: IncomingHttpHeaders): Person | undefined {
 }
 
 /** The person whose request is being served, for any code that runs because of it (a route, a tool, a stream); undefined for a local person. */
-const store = new AsyncLocalStorage<Person>()
+// One store per process, whichever copy of this module a plugin loaded (the package's built entry or its source): the request is run in it once.
+const STORE_KEY = Symbol.for('@acryldev/node-server/person')
+const holder = globalThis as { [STORE_KEY]?: AsyncLocalStorage<Person> }
+const store = (holder[STORE_KEY] ??= new AsyncLocalStorage<Person>())
 export const currentPerson = (): Person | undefined => store.getStore()
 export const runAs = <T>(person: Person | undefined, work: () => T): T => (person === undefined ? work() : store.run(person, work))
 
@@ -90,6 +93,20 @@ const pathOf = (target: string | undefined): string => {
   }
 }
 
+/**
+ * Files a watcher does not read (WebBoxes spec 039, decided 2026-12-14): a box's secrets kept as files, the same kinds the WebBoxes MCP file tools never
+ * reach. A watcher reads every other file. Matched on the file's own name, in any folder.
+ */
+const SECRET_FILE = /^(\.env(\..*)?|.*\.(pem|key|p12|pfx|keystore|jks)|id_(rsa|dsa|ecdsa|ed25519)(\.pub)?|\.npmrc|\.netrc|\.pgpass|credentials(\.json)?|secrets?\.(json|ya?ml|toml))$/iu
+/** The workspace's file reads, whose `file` query names the file. */
+const FILE_READS = /^\/api\/acryl-workspace\/files\/(read|entry)$/u
+
+/** Whether a file, by its path in the workspace, is one a watcher does not read. */
+export function isSecretFile(file: string): boolean {
+  const name = file.split(/[\\/]/u).pop() ?? ''
+  return SECRET_FILE.test(name)
+}
+
 /** Whether a person of this level may make this request. Today only the watch level is limited: everything above it is as before. */
 export function mayRequest(person: Person, method: string, target: string | undefined): boolean {
   if (person.level > WATCH_LEVEL) return true
@@ -98,6 +115,7 @@ export function mayRequest(person: Person, method: string, target: string | unde
   const verb = method.toUpperCase()
   if (verb === 'GET' || verb === 'HEAD' || verb === 'OPTIONS') {
     if (GET_THAT_ACTS.test(path)) return false
+    if (FILE_READS.test(path) && isSecretFile(searchOf(target).get('file') ?? '')) return false
     // the one GET that acts by a query: the remote's state is read, `fetch=1` also fetches it
     return !(GIT_REMOTE.test(path) && searchOf(target).get('fetch') === '1')
   }
@@ -110,9 +128,12 @@ export function mayUpgrade(person: Person, target: string | undefined): boolean 
 }
 
 /** The answer to a refused change: a plain 403 whose message the page can show. */
-export function refusal(): Response {
-  const message = 'You can watch this box but not change it. Changing it needs the Prompt level; ask the owner.'
-  return new Response(JSON.stringify({ error: { code: 'watch_only', message }, message }), {
+export function refusal(target?: string): Response {
+  const secret = target !== undefined && FILE_READS.test(pathOf(target)) && isSecretFile(searchOf(target).get('file') ?? '')
+  const message = secret
+    ? 'This file holds secrets: watchers of this box do not read it. Reading it needs the Prompt level; ask the owner.'
+    : 'You can watch this box but not change it. Changing it needs the Prompt level; ask the owner.'
+  return new Response(JSON.stringify({ error: { code: secret ? 'watch_secret' : 'watch_only', message }, message }), {
     status: 403,
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-webbox-refused': 'watch' },
   })

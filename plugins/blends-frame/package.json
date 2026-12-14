@@ -68,6 +68,7 @@
     "@acryldev/app-shell": "workspace:*",
     "@acryldev/blends-core": "workspace:^",
     "@acryldev/loopback-http": "workspace:*",
+    "@acryldev/node-server": "workspace:*",
     "@acryldev/plugin-hub-core": "workspace:^",
     "@acryldev/versions": "workspace:*",
     "@acryldev/workspace": "workspace:*",
