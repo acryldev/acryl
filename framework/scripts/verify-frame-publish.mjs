@@ -5,7 +5,7 @@
 //
 //   node --import ./scripts/workspace-source.mjs scripts/verify-frame-publish.mjs [--skip-tests] [--only <short>] [--keep] [--out <dir>]
 //
-// --out copies each packed tarball into <dir>: the release workflow (.github/workflows/framework-release.yml) publishes exactly the tarball
+// --out copies each packed tarball into <dir>: the old release workflow (framework-release.yml, replaced by npm-publish.yml) publishes exactly the tarball
 // this script checked, not a second pack of the source (the published one carries rewritten names a plain `npm pack` would not).
 //
 // The package names come from frame/packages.json, one `scope` value plus each folder's short name, so a naming decision is a one-line change there.

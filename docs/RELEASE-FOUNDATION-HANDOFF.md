@@ -5,10 +5,9 @@ here any more: this repository holds the reusable building blocks and the `acryl
 
 | What | Where it is built and released | Released by |
 |---|---|---|
-| `acryl`, the selector and the terminal Control Center (npm) | this repository, `distribution/acryl-npm-launcher` | tag `v<selector version>`: `.github/workflows/release.yml` |
+| `acryl`, the selector and the terminal Control Center (npm) | this repository, `distribution/acryl-npm-launcher` | `node scripts/release-acryl.mjs --notes <file> --go` (an npm token for now; npm trusts `npm-publish.yml` for `acryl` too) |
 | The terminal coding agent `acryl-cli` and the earlier browser surface `acryl-web` | https://github.com/acryldev/acryl-terminal | tag `v<version>` there: its `.github/workflows/release.yml` |
-| The `@acryldev/*` building blocks (control, harness-runtime, plugins ...) | this repository | published by hand, in dependency order |
-| acrylblends (`@acryldev/blends`, create-blends, the frame) | this repository, `framework/` | `.github/workflows/framework-release.yml` (tags that do not start with `v`) |
+| acrylblends (`@acryldev/blends`, create-blends, the frame) and every `@acryldev/*` package a new app installs | this repository | `bash framework/scripts/release-local.sh --go` pushes `blends-v<version>`; `.github/workflows/npm-publish.yml` packs, waits for the owner's approval (environment `npm-release`) and publishes with npm trusted publishing, no token |
 | ACRYL Control Center, ADE, SDE (installable apps) | their own repositories | `acrylblends pack` |
 
 ## How the pieces find each other
