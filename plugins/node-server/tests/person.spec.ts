@@ -122,6 +122,27 @@ describe('the server applies it', () => {
     expect(((await refused.json()) as { error: { code: string; message: string } }).error).toMatchObject({ code: 'watch_only', message: expect.stringContaining('Prompt level') })
   })
 
+  it('answers a refused call of the Host\'s remote protocol with its own error envelope (so the page shows the message), and anything else with a plain 403', async () => {
+    const ctx = await boot()
+    const call = (body: string, headers: Record<string, string> = {}) =>
+      fetch(`${ctx.nodeServer.url}/api/session/prompt`, { method: 'POST', headers: { 'content-type': 'application/json', ...gate(1), ...headers }, body })
+
+    const refused = await call(JSON.stringify({ type: 'client-request', rpcId: 'rpc-7', method: 'session/prompt', payload: {} }))
+    expect(refused.status).toBe(200)
+    expect(await refused.json()).toEqual({
+      type: 'server-response',
+      rpcId: 'rpc-7',
+      result: { ok: false, error: { code: 'watch_only', message: expect.stringContaining('Prompt level'), details: {} } },
+    })
+    for (const body of ['not json', '{}', JSON.stringify({ type: 'client-request' }), JSON.stringify({ type: 'client-request', rpcId: 7 }), JSON.stringify({ type: 'other', rpcId: 'r' })]) {
+      const plain = await call(body)
+      expect(plain.status, body).toBe(403)
+      expect(plain.headers.get('x-webbox-refused')).toBe('watch')
+    }
+    // a refused GET is a 403, never an envelope
+    expect((await ask(ctx, '/api/changes.open', gate(1))).status).toBe(403)
+  })
+
   it('a person at Prompt or above, or nobody behind a gate, is served as before', async () => {
     const ctx = await boot()
 

@@ -109,11 +109,25 @@ export function mayUpgrade(person: Person, target: string | undefined): boolean 
   return person.level > WATCH_LEVEL || READ_SOCKETS.has(pathOf(target))
 }
 
-/** The answer to a refused change: a plain 403 whose message the page can show. */
-export function refusal(): Response {
-  const message = 'You can watch this box but not change it. Changing it needs the Prompt level; ask the owner.'
-  return new Response(JSON.stringify({ error: { code: 'watch_only', message }, message }), {
-    status: 403,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-webbox-refused': 'watch' },
-  })
+const WATCH_MESSAGE = 'You can watch this box but not change it. Changing it needs the Prompt level; ask the owner.'
+
+/**
+ * The answer to a refused change. The page's RPC client turns any non-200 answer into "transport failure ... HTTP 403", which hides the reason; it shows a message only for
+ * the Host's own error envelope, so a refused call of the Host's remote protocol (a POST carrying `{ type: 'client-request', rpcId, ... }`) is answered with that envelope,
+ * `{ type: 'server-response', rpcId, result: { ok: false, error: { code: 'watch_only', message, details: {} } } }`, status 200. Anything else (a GET, a body that is not that
+ * call, one too large) gets a plain 403 with the message.
+ */
+export async function refusal(request: Request): Promise<Response> {
+  const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-webbox-refused': 'watch' }
+  const error = { code: 'watch_only', message: WATCH_MESSAGE }
+  if (request.method === 'POST' && Number(request.headers.get('content-length') ?? 0) <= 262_144) {
+    try {
+      const call = (await request.json()) as { type?: unknown; rpcId?: unknown }
+      if (call !== null && typeof call === 'object' && call.type === 'client-request' && typeof call.rpcId === 'string')
+        return new Response(JSON.stringify({ type: 'server-response', rpcId: call.rpcId, result: { ok: false, error: { ...error, details: {} } } }), { status: 200, headers })
+    } catch {
+      // not that call: the plain refusal below
+    }
+  }
+  return new Response(JSON.stringify({ error, message: WATCH_MESSAGE }), { status: 403, headers })
 }
