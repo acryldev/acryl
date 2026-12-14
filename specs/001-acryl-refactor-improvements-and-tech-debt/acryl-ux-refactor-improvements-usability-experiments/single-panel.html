@@ -93,50 +93,57 @@ tr:last-child td { border-bottom: 0; }
 .note { font-size: 12.5px; color: var(--muted); margin: 4px 0 18px; }
 .pill { position: absolute; right: 14px; bottom: 14px; display: inline-flex; gap: 6px; align-items: center; padding: 6px 12px; border-radius: 999px; background: var(--text); color: var(--bg); font: 700 12px Manrope; box-shadow: 0 8px 20px rgba(0,0,0,.2); }
 ol.steps li, ul.points li { margin: 4px 0; }
+
+/* interactive prototype */
+.proto { position: relative; }
+.proto .body { height: 470px; }
+.clk { cursor: pointer; user-select: none; }
+.clk:hover { filter: brightness(.97); }
+.tabs span { cursor: pointer; }
+.tabs span .x { margin-left: 4px; opacity: .5; }
+.menu { position: absolute; z-index: 4; min-width: 230px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 14px 34px rgba(0,0,0,.18); padding: 6px; font-size: 12.5px; }
+.menu .it { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.menu .it:hover { background: var(--surface-2); }
+.menu .it.on { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.menu .it small { margin-left: auto; color: var(--muted); }
+.menu .sep { height: 1px; background: var(--border); margin: 4px 0; }
+.menu .sub { padding-left: 22px; color: var(--muted); font-size: 12px; }
+.panelwrap { display: flex; flex-direction: column; min-width: 0; background: var(--surface); position: relative; }
+.phead { display: flex; gap: 6px; align-items: center; padding: 8px 10px 6px; flex-wrap: wrap; }
+.pbody { flex: 1; overflow: auto; padding: 0 10px 10px; font-size: 12.5px; }
+.ptabs { display: flex; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+.ptabs span { padding: 5px 9px; font-size: 12px; border-radius: 7px 7px 0 0; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.ptabs span.on { background: var(--surface-2); color: var(--text); font-weight: 700; }
+.chip { cursor: pointer; }
+.chip.dot::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); margin-left: 3px; }
+.foot a { cursor: pointer; }
+.composer { display: flex; gap: 6px; align-items: center; padding: 6px; }
+.composer input { flex: 1; border: 0; outline: 0; background: transparent; color: var(--text); font: 12.5px Manrope; }
+.term input { background: transparent; border: 0; outline: 0; color: var(--term-text); font: 11px "DM Mono", monospace; width: 70%; }
+.code { font: 11.5px/1.5 "DM Mono", monospace; background: var(--surface-2); border-radius: 8px; padding: 8px; white-space: pre; overflow-x: auto; }
+.appbadge { position: absolute; top: 10px; left: 12px; font: 600 11px "DM Mono", monospace; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px; color: var(--muted); }
+.toast { position: absolute; left: 50%; top: 52px; transform: translateX(-50%); background: var(--text); color: var(--bg); font: 600 12px Manrope; padding: 6px 12px; border-radius: 8px; z-index: 6; pointer-events: none; transition: opacity .3s; }
+.float { position: absolute; z-index: 3; width: 340px; height: 380px; border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 16px 40px rgba(0,0,0,.2); overflow: hidden; display: flex; flex-direction: column; background: var(--surface); }
+.float .grip { cursor: move; display: flex; gap: 6px; align-items: center; padding: 6px 8px; background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 700; }
+.pill { cursor: pointer; z-index: 3; }
+.hint { font-size: 12px; color: var(--muted); margin: 6px 0 2px; }
+.kbd { font: 600 11px "DM Mono", monospace; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; }
+.busy { color: var(--muted); font-style: italic; }
 </style>
 </head>
 <body>
 <button class="btn themebtn" onclick="var r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark'">Light / dark</button>
 <main>
-<p class="muted mono">ACRYL Blends frame - UX experiment - 2026-12-14</p>
+<p class="muted mono">ACRYL Blends frame - UX experiment - 2026-12-14 - click and feel</p>
 <h1>One side panel instead of two</h1>
-<p class="lead">The frame shows the app between two panels today. Here is what it looks like now, how much of the screen the app gets, and three ways to put everything into one panel the person can move, narrow or hide, so the app is the biggest thing on screen, as on Lovable and Base44.</p>
+<p class="lead">Today's frame first, then three ways to put everything into one panel. Every prototype below works with fake data: open the menus, switch branches and tabs, send a chat message, restore a version, dock the panel left or right, hide it. Use them to feel what works.</p>
 
-<div class="answer"><b>Recommendation: A, "chat first, one panel".</b> The chat is the panel. The branch, the people and the versions sit in its header as small switchers, and a version is restored from the answer that made it. Terminal, Files and Git open as tabs of the same panel. The panel docks left or right (B's idea) and hides with one key (C's idea). At 1440 wide the app gets <b>1028 px instead of 780</b> (+32%), or the whole window with the panel hidden.</div>
+<div class="answer"><b>Recommendation: A, "chat first, one panel".</b> The chat is the panel; the branch and the version are two switchers in its header; a version is restored from the answer that made it; Terminal, Files and Git are tabs of the same panel; the panel docks left or right and hides with <span class="kbd">Cmd \</span> (or <span class="kbd">Ctrl \</span>). At 1440 wide the app gets <b>1028 px instead of 780</b>, or the whole window with the panel hidden.</div>
 
 <h2>1. Today</h2>
-<p class="muted">Default widths from <span class="mono">plugins/blends-frame/src/client/panel-resize.ts</span>: left 248, right 412, the app between them.</p>
-<div class="win scroll" data-claim="today"><div class="inner">
-  <div class="bar"><span class="ico">&#9776;</span><b>invoices</b><span class="muted">main</span><span class="av a">A</span><span class="av d">D</span><small class="muted">2 here</small><span class="grow"></span><span class="btn">Select</span><span class="seg"><span class="on">Build</span><span>Preview</span></span><span class="ico">&#9728;</span><span class="ico">&#9881;</span><span class="ico">&#9776;</span></div>
-  <div class="body" style="grid-template-columns:248px 1fr 412px">
-    <div class="pane">
-      <div class="lbl">Branches</div>
-      <div class="row on">&#9662; main <small>current</small></div>
-      <div class="row" style="padding-left:18px">Chat: Invoices fix</div>
-      <div class="row" style="padding-left:18px">Terminal 1</div>
-      <div class="row">&#9656; vat-rounding</div>
-      <div class="row">+ New branch</div>
-      <div class="lbl">Versions <span class="btn" style="padding:1px 6px;font-size:10px;float:right">Save point</span></div>
-      <div class="row">v7 Round VAT <small>2 m</small></div>
-      <div class="row">v6 Invoice list <small>1 h</small></div>
-      <div class="row">v5 First page <small>1 d</small></div>
-      <div class="row muted">&uarr;1 &darr;0 GitHub</div>
-      <div class="lbl">Feedback from users</div>
-      <div class="row">"Button too small" <small>2</small></div>
-      <div class="lbl">Where it runs</div>
-      <div class="row">Share &middot; Publish</div>
-    </div>
-    <div class="canvas"><div class="app"><b>Invoices</b><i></i><i style="width:70%"></i><i style="width:85%"></i><i style="width:50%"></i></div><span class="width">app: 780 px of 1440 (54%)</span></div>
-    <div class="pane right">
-      <div class="tabs"><span class="on">Chat</span><span>Claude Code</span><span>Terminal 1</span><span>Files</span><span>Git</span><span>+</span></div>
-      <div class="bubble me">Round VAT to 2 decimals</div>
-      <div class="bubble">Done in src/invoice.ts. Tests pass.</div>
-      <div class="foot">edited src/invoice.ts &middot; saved as v7 &middot; Asked by Alex</div>
-      <div class="composer">Message the agent...</div>
-    </div>
-  </div>
-</div></div>
-<p class="note">Two panels around the app: the left one holds branches, versions, feedback and sharing; the right one the chat and the tools. A person looks at the app, the chat and the versions, and moves the eyes across the whole width to do it.</p>
+<p class="muted">Default widths from <span class="mono">plugins/blends-frame/src/client/panel-resize.ts</span>: left 248, right 412. Click the right panel's tabs.</p>
+<div class="win scroll proto" id="today"></div>
+<p class="note">Two panels around the app: the left holds branches, versions, feedback and sharing; the right the chat and the tools.</p>
 
 <h2>2. Where the width goes</h2>
 <div class="tablewrap"><table>
@@ -145,97 +152,38 @@ ol.steps li, ul.points li { margin: 4px 0; }
 <tr><td>1440</td><td>780 (54%)</td><td>1028 (71%)</td><td>1080 (75%)</td><td>1440</td></tr>
 <tr><td>1920</td><td>1260 (66%)</td><td>1508 (79%)</td><td>1560 (81%)</td><td>1920</td></tr>
 </table></div>
-<p class="note">A laptop (1280-1440) gains the most: about a quarter more app, and a mobile-width app preview fits beside the panel with room to spare.</p>
 
 <h2>3. Three ways to one panel</h2>
 
 <h3>A. Chat first, one panel <span class="tag rec">recommended</span></h3>
-<div class="win scroll" data-claim="option-a"><div class="inner">
-  <div class="bar"><b>invoices</b><span class="grow"></span><span class="btn">Select</span><span class="seg"><span class="on">Build</span><span>Preview</span></span><span class="btn">Share</span><span class="ico">&#9881;</span><span class="ico" title="Hide the panel (Cmd \)">&#8676;</span></div>
-  <div class="body" style="grid-template-columns:1fr 412px; position:relative">
-    <div class="canvas"><div class="app"><b>Invoices</b><i></i><i style="width:70%"></i><i style="width:85%"></i><i style="width:50%"></i></div><span class="width">app: 1028 px of 1440 (71%)</span></div>
-    <div class="pane right" style="position:relative">
-      <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
-        <span class="chip">&#9095; main &#9662;</span>
-        <span class="chip">&#8634; v7 &middot; 2 m &#9662;</span>
-        <span class="grow"></span>
-        <span class="av a">A</span><span class="av d">D</span>
-      </div>
-      <div class="tabs" style="margin-top:0"><span class="on">Invoices fix &#9662;</span><span>Terminal 1</span><span>Files</span><span>Git</span><span>+</span></div>
-      <div class="bubble me">Round VAT to 2 decimals</div>
-      <div class="bubble">Done in src/invoice.ts. Tests pass.</div>
-      <div class="foot">Asked by Alex &middot; saved as <b>v7</b> &middot; <a href="#">Restore</a> &middot; <a href="#">See the change</a></div>
-      <div class="bubble me">Keep old PDFs as they are</div>
-      <div class="bubble">Old PDFs keep their numbers.</div>
-      <div class="foot">Asked by Dana &middot; saved as <b>v8</b> &middot; <a href="#">Restore</a></div>
-      <div class="composer">Message the agent... <span style="float:right">&#8593;</span></div>
-      <div class="pop" style="top:34px;left:10px;width:230px">
-        <div class="lbl">Branches</div>
-        <div class="row on">main <small>3 chats</small></div>
-        <div class="row">vat-rounding <small>1 chat</small></div>
-        <div class="row" style="color:var(--accent)">+ New branch from v8</div>
-      </div>
-    </div>
-  </div>
-</div></div>
-<ul class="points">
-  <li><b>The panel header</b> holds the switchers: the branch (a menu: branches, the chats on each, a new branch) and the version (a menu: the version list with Save point, Restore, push and pull with GitHub). People are the avatars beside them.</li>
-  <li><b>Versions live in the chat.</b> Every answer that changed the app already says "saved as v7"; it gets Restore and See the change. The full list stays one click away in the version menu, for saves not made by the chat.</li>
-  <li><b>Tools are tabs of the panel</b> (the chat's own tab names the chat and switches between chats; Terminal, Files, Git, Claude Code; + for more). A file or a terminal can also open over the app, wide, and close back to its tab.</li>
-  <li><b>Feedback from users and Share</b> move to the top bar (Share) and to a Feedback item in the + menu, with a count badge on the panel when there is new feedback.</li>
-  <li><b>Dock and hide:</b> drag the panel's header to the other side (it docks left or right, remembered per person), Cmd \ hides it and a pill brings it back (C).</li>
-</ul>
+<p class="hint">Try: the <b>main ▾</b> switcher (switch branch, new branch), the <b>v7 ▾</b> switcher (Save point, Restore, Push), send a message, <b>Restore</b> under an answer, the <b>+</b> tab menu (Terminal, Files, Git, Feedback), the dock buttons, <span class="kbd">Cmd \</span> to hide.</p>
+<div class="win scroll proto" id="optA"></div>
 
 <h3>B. One panel with an icon rail</h3>
-<div class="win scroll" data-claim="option-b"><div class="inner">
-  <div class="bar"><b>invoices</b><span class="muted">main</span><span class="grow"></span><span class="seg"><span class="on">Build</span><span>Preview</span></span><span class="ico">&#9881;</span></div>
-  <div class="body" style="grid-template-columns:1fr 40px 372px">
-    <div class="canvas"><div class="app"><b>Invoices</b><i></i><i style="width:70%"></i><i style="width:85%"></i></div><span class="width">app: 1028 px of 1440 (71%)</span></div>
-    <div class="rail"><span class="ico on" title="Chat">&#9993;</span><span class="ico" title="Branches">&#9095;</span><span class="ico" title="Versions">&#8634;</span><span class="ico" title="Terminal">&gt;_</span><span class="ico" title="Files">&#9635;</span><span class="ico" title="Git">&#9737;</span><span class="ico" title="Feedback">&#9733;</span><span class="grow"></span><span class="ico" title="People">2</span></div>
-    <div class="pane">
-      <div class="lbl">Chat &middot; Invoices fix</div>
-      <div class="bubble me">Round VAT to 2 decimals</div>
-      <div class="bubble">Done in src/invoice.ts.</div>
-      <div class="foot">saved as v7</div>
-      <div class="composer">Message the agent...</div>
-    </div>
-  </div>
-</div></div>
-<p class="note">Every part of today's two panels gets an icon; the panel shows one at a time. Familiar (VS Code's activity bar), simple to build from today's parts, but the chat and the versions are never seen together, and a rail of eight icons is one more thing to learn.</p>
+<p class="hint">Click the rail's icons: each shows one part of today's two panels.</p>
+<div class="win scroll proto" id="optB"></div>
 
 <h3>C. A floating panel that docks anywhere</h3>
-<div class="win scroll" data-claim="option-c"><div class="inner">
-  <div class="bar"><b>invoices</b><span class="grow"></span><span class="seg"><span class="on">Build</span><span>Preview</span></span><span class="ico">&#9881;</span></div>
-  <div class="body" style="grid-template-columns:1fr; position:relative">
-    <div class="canvas"><div class="app" style="width:86%"><b>Invoices</b><i></i><i style="width:70%"></i><i style="width:85%"></i><i style="width:50%"></i></div><span class="width">app: the whole window</span></div>
-    <div class="pop" style="left:18px;top:18px;width:330px;height:300px">
-      <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><b>Chat</b><span class="grow"></span><span class="ico" title="Dock left">&#8676;</span><span class="ico" title="Dock right">&#8677;</span><span class="ico" title="Minimise">&ndash;</span></div>
-      <div class="bubble me">Round VAT to 2 decimals</div>
-      <div class="bubble">Done in src/invoice.ts.</div>
-      <div class="composer">Message the agent...</div>
-    </div>
-    <span class="pill">&#9993; Chat &middot; 2 here</span>
-  </div>
-</div></div>
-<p class="note">The panel floats over the app and docks to either side; minimised it is a pill. Most room for the app, but a floating panel covers the part of the app it sits over, which is what the person is editing. Best as a mode of A (hide the panel, keep the pill), not as the default.</p>
+<p class="hint">Drag the panel by its title, dock it left or right, minimise it to the pill, click the pill to bring it back.</p>
+<div class="win scroll proto" id="optC"></div>
 
 <h2>4. Where everything from the left panel goes (A)</h2>
 <div class="tablewrap"><table>
 <tr><th>Today (left panel)</th><th>In option A</th></tr>
-<tr><td>Branches, with the chats and terminals open on each</td><td>The branch switcher in the panel header; its menu lists branches with their chats, and "New branch from v8"</td></tr>
-<tr><td>Versions list, Save point</td><td>The version switcher in the header (list, Save point, Restore); each answer's footer: "saved as v7 &middot; Restore &middot; See the change"</td></tr>
-<tr><td>GitHub push and pull chips</td><td>Inside the version menu, and a dot on the switcher when there is something to push or pull</td></tr>
-<tr><td>Feedback from users</td><td>The + menu (Feedback), a badge on the panel when something is new</td></tr>
+<tr><td>Branches, with the chats and terminals open on each</td><td>The branch switcher in the panel header; its menu lists branches with their chats, and "New branch from vN"</td></tr>
+<tr><td>Versions list, Save point</td><td>The version switcher in the header (list, Save point, Restore); each answer's footer: "saved as v7 &middot; Restore"</td></tr>
+<tr><td>GitHub push and pull chips</td><td>Inside the version menu, and a dot on the switcher when there is something to push</td></tr>
+<tr><td>Feedback from users</td><td>The + menu (Feedback), with a count</td></tr>
 <tr><td>Where it runs, Share, Publish</td><td>The top bar's Share button</td></tr>
 <tr><td>People (presence)</td><td>Avatars in the panel header, and in the top bar when the panel is hidden</td></tr>
-<tr><td>Panel toggles (two today)</td><td>One: hide or show the panel (Cmd \); drag the header to dock it on the other side</td></tr>
+<tr><td>Panel toggles (two today)</td><td>One: hide or show (Cmd \); dock buttons for the side</td></tr>
 </table></div>
 
-<h2>5. How we would try it</h2>
+<h2>5. How we would try it in the product</h2>
 <ol class="steps">
-  <li>Build A behind a setting ("Layout: one panel / two panels") in the frame, reusing today's parts: the branch and version lists become the two header menus, nothing new on the Host.</li>
+  <li>Build A behind a setting ("Layout: one panel / two panels") in the frame, reusing today's parts: the branch and version lists become the two header menus; nothing new on the Host.</li>
   <li>Try it on the shared demo box with two people; time a few tasks (switch branch, restore a version, find a terminal) in both layouts.</li>
-  <li>Make A the default if it wins; keep two panels as an option for wide screens if people ask for it.</li>
+  <li>Make A the default if it wins.</li>
 </ol>
 
 <h2>Questions for the owner</h2>
@@ -245,5 +193,247 @@ ol.steps li, ul.points li { margin: 4px 0; }
   <li>Keep "two panels" as an option for big screens, or one layout only?</li>
 </ol>
 </main>
+
+<script>
+/* One fake box: branches, chats, versions, terminals, files, feedback. Each prototype gets its own copy. */
+function makeBox() {
+  return {
+    branch: 'main',
+    branches: {
+      main: { chats: { 'Invoices fix': [
+        { me: true, who: 'Alex', text: 'Round VAT to 2 decimals' },
+        { me: false, text: 'Done in src/invoice.ts. Tests pass.', v: 7 },
+        { me: true, who: 'Dana', text: 'Keep old PDFs as they are' },
+        { me: false, text: 'Old PDFs keep their numbers.', v: 8 } ],
+        'Landing copy': [ { me: true, who: 'Alex', text: 'Shorter hero text' }, { me: false, text: 'Hero is one line now.', v: 6 } ] },
+        versions: [ { v: 8, msg: 'Old PDFs keep numbers', at: 'just now' }, { v: 7, msg: 'Round VAT', at: '2 m' }, { v: 6, msg: 'Shorter hero', at: '1 h' }, { v: 5, msg: 'First page', at: '1 d' } ],
+        ahead: 2 },
+      'vat-rounding': { chats: { 'Try banker rounding': [ { me: true, who: 'Dana', text: 'Use banker\'s rounding instead' }, { me: false, text: 'Switched to round-half-even.', v: 3 } ] },
+        versions: [ { v: 3, msg: 'Banker rounding', at: '3 h' }, { v: 2, msg: 'Branch start', at: '3 h' } ], ahead: 0 },
+    },
+    chat: 'Invoices fix',
+    current: 8,
+    tab: 'chat',
+    tabs: ['chat', 'term:Terminal 1', 'files', 'git'],
+    term: [ '$ npm test', '12 passed' ],
+    file: null,
+    menu: null,
+    dock: 'right',
+    hidden: false,
+    feedback: [ { text: 'The Pay button is too small on phones', n: 2 }, { text: 'Can I export to CSV?', n: 1 } ],
+    seenFeedback: false,
+    busy: false,
+  }
+}
+const FILES = {
+  'src/invoice.ts': "export function vat(net: number, rate: number) {\n  return Math.round(net * rate * 100) / 100\n}\n",
+  'src/routes.ts': "app.get('/invoices', list)\napp.get('/invoices/:id', show)\n",
+  'blend.yaml': "name: invoices\nplugins:\n  - routes\n  - pdf\n",
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const B = box => box.branches[box.branch]
+const tabName = t => t === 'chat' ? null : t === 'files' ? 'Files' : t === 'git' ? 'Git' : t === 'feedback' ? 'Feedback' : t.startsWith('term:') ? t.slice(5) : t.startsWith('file:') ? t.slice(5).split('/').pop() : t
+
+function toast(root, text) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = text; root.appendChild(t)
+  setTimeout(() => { t.style.opacity = '0' }, 1400); setTimeout(() => t.remove(), 1800)
+}
+
+function canvasHtml(box, width) {
+  const vat = box.branch === 'vat-rounding' ? '19.00 (half-even)' : box.current >= 7 ? '19.00' : '19.004'
+  return `<div class="canvas"><span class="appbadge">${esc(box.branch)} &middot; v${box.current}</span>
+    <div class="app"><b>Invoices</b><div style="margin-top:8px">INV-1042 &middot; net 100.00 &middot; VAT <b>${vat}</b></div><i></i><i style="width:70%"></i><i style="width:85%"></i></div>
+    <span class="width">${width}</span></div>`
+}
+
+/* The panel's parts, shared by A, B and C. */
+function chatHtml(box) {
+  const msgs = B(box).chats[box.chat] || []
+  let h = `<div class="lbl" style="margin-top:8px">${esc(box.chat)}</div>`
+  for (const m of msgs) {
+    if (m.me) h += `<div class="bubble me">${esc(m.text)}</div>`
+    else {
+      h += `<div class="bubble">${esc(m.text)}</div>`
+      const asker = msgs[msgs.indexOf(m) - 1]
+      h += `<div class="foot">${asker ? 'Asked by ' + esc(asker.who) + ' &middot; ' : ''}saved as <b>v${m.v}</b>${m.v === box.current ? ' (current)' : ` &middot; <a data-act="restore" data-v="${m.v}">Restore</a>`}</div>`
+    }
+  }
+  if (box.busy) h += `<div class="bubble busy">working...</div>`
+  h += `<div class="composer"><input data-act="compose" placeholder="Message the agent... (Enter)"><span class="btn clk" data-act="send">&#8593;</span></div>`
+  return h
+}
+function termHtml(box, name) {
+  return `<div class="term" style="margin-top:8px">${box.term.map(l => esc(l)).join('<br>')}<br>$ <input data-act="termin" placeholder="type a command, Enter"></div>`
+}
+function filesHtml(box) {
+  return `<div class="lbl" style="margin-top:8px">Files</div>` + Object.keys(FILES).map(f => `<div class="row clk" data-act="openfile" data-f="${f}">&#128196; ${f}</div>`).join('')
+}
+function fileHtml(f) { return `<div class="lbl" style="margin-top:8px">${esc(f)}</div><div class="code">${esc(FILES[f])}</div>` }
+function gitHtml(box) {
+  const b = B(box)
+  return `<div class="lbl" style="margin-top:8px">GitHub</div><div class="row">${esc(box.branch)}: ${b.ahead} to push, 0 to pull</div>
+    <span class="btn clk" data-act="push" ${b.ahead ? '' : 'style="opacity:.5"'}>Push ${b.ahead || ''}</span> <span class="btn clk" data-act="pull">Pull</span>
+    <div class="lbl">Changes since v${box.current}</div><div class="row muted">nothing unsaved</div>`
+}
+function feedbackHtml(box) {
+  return `<div class="lbl" style="margin-top:8px">Feedback from users</div>` + box.feedback.map(f => `<div class="row">&ldquo;${esc(f.text)}&rdquo; <small>${f.n}</small></div><div class="foot"><a data-act="handfb" data-t="${esc(f.text)}">Hand to the chat</a></div>`).join('')
+}
+function branchesHtml(box) {
+  let h = `<div class="lbl" style="margin-top:8px">Branches</div>`
+  for (const name of Object.keys(box.branches)) {
+    h += `<div class="row clk ${name === box.branch ? 'on' : ''}" data-act="branch" data-b="${name}">${name === box.branch ? '&#9662;' : '&#9656;'} ${esc(name)} <small>${Object.keys(box.branches[name].chats).length} chats</small></div>`
+    if (name === box.branch) for (const c of Object.keys(box.branches[name].chats)) h += `<div class="row clk" style="padding-left:20px" data-act="chat" data-c="${esc(c)}">${esc(c)}</div>`
+  }
+  return h + `<div class="row clk" style="color:var(--accent)" data-act="newbranch">+ New branch from v${box.current}</div>`
+}
+function versionsHtml(box) {
+  return `<div class="lbl" style="margin-top:8px">Versions <span class="btn clk" style="float:right;padding:1px 6px;font-size:10px" data-act="save">Save point</span></div>` +
+    B(box).versions.map(v => `<div class="row ${v.v === box.current ? 'on' : 'clk'}" ${v.v === box.current ? '' : `data-act="restore" data-v="${v.v}"`}>v${v.v} ${esc(v.msg)} <small>${v.v === box.current ? 'current' : v.at}</small></div>`).join('')
+}
+function bodyFor(box, tab) {
+  if (tab === 'chat') return chatHtml(box)
+  if (tab === 'files') return filesHtml(box)
+  if (tab === 'git') return gitHtml(box)
+  if (tab === 'feedback') return feedbackHtml(box)
+  if (tab === 'branches') return branchesHtml(box)
+  if (tab === 'versions') return versionsHtml(box)
+  if (tab.startsWith('term:')) return termHtml(box, tab.slice(5))
+  if (tab.startsWith('file:')) return fileHtml(tab.slice(5))
+  return ''
+}
+
+/* Menus of A's header. */
+function menuHtml(box) {
+  if (box.menu === 'branch') return `<div class="menu" style="top:40px;left:10px">` + Object.keys(box.branches).map(name =>
+    `<div class="it ${name === box.branch ? 'on' : ''}" data-act="branch" data-b="${name}">&#9095; ${esc(name)} <small>${Object.keys(box.branches[name].chats).length} chats</small></div>` +
+    (name === box.branch ? Object.keys(box.branches[name].chats).map(c => `<div class="it sub" data-act="chat" data-c="${esc(c)}">${esc(c)}${c === box.chat ? ' &#10003;' : ''}</div>`).join('') : '')).join('') +
+    `<div class="sep"></div><div class="it" data-act="newchat">+ New chat on ${esc(box.branch)}</div><div class="it" data-act="newbranch">+ New branch from v${box.current}</div></div>`
+  if (box.menu === 'version') { const b = B(box); return `<div class="menu" style="top:40px;left:100px">` +
+    b.versions.map(v => `<div class="it ${v.v === box.current ? 'on' : ''}" ${v.v === box.current ? '' : `data-act="restore" data-v="${v.v}"`}>v${v.v} ${esc(v.msg)} <small>${v.v === box.current ? 'current' : v.at}</small></div>`).join('') +
+    `<div class="sep"></div><div class="it" data-act="save">&#128190; Save point</div><div class="it" data-act="push">&#8593; Push to GitHub <small>${b.ahead} to push</small></div><div class="it" data-act="pull">&#8595; Pull</div></div>` }
+  if (box.menu === 'plus') return `<div class="menu" style="top:76px;right:10px">` +
+    `<div class="it" data-act="newchat">&#9993; New chat</div><div class="it" data-act="newterm">&gt;_ Terminal</div><div class="it" data-act="addtab" data-t="files">&#9635; Files</div><div class="it" data-act="addtab" data-t="git">&#9737; Git</div><div class="it" data-act="newterm" data-agent="Claude Code">&#10022; Claude Code <small>your login</small></div><div class="sep"></div><div class="it" data-act="addtab" data-t="feedback">&#9733; Feedback <small>${box.feedback.length} new</small></div></div>`
+  return ''
+}
+
+/* Every action, for every prototype: returns nothing; the caller re-renders. */
+function act(box, el, root, rerender) {
+  const a = el.dataset.act
+  if (a === 'menu') { box.menu = box.menu === el.dataset.m ? null : el.dataset.m; return }
+  box.menu = null
+  if (a === 'branch') { box.branch = el.dataset.b; box.chat = Object.keys(B(box).chats)[0]; box.current = B(box).versions[0].v; box.tab = 'chat'; toast(root, 'Switched to ' + box.branch) }
+  else if (a === 'chat') { box.chat = el.dataset.c; box.tab = 'chat' }
+  else if (a === 'newchat') { let n = 1; while (B(box).chats['New chat ' + n]) n++; B(box).chats['New chat ' + n] = []; box.chat = 'New chat ' + n; box.tab = 'chat' }
+  else if (a === 'newbranch') { let n = 1; while (box.branches['branch-' + n]) n++; const name = 'branch-' + n; box.branches[name] = { chats: { 'First chat': [] }, versions: [{ v: box.current, msg: 'Branch start', at: 'just now' }], ahead: 0 }; box.branch = name; box.chat = 'First chat'; box.tab = 'chat'; toast(root, 'New branch ' + name + ' from v' + box.current) }
+  else if (a === 'restore') { box.current = Number(el.dataset.v); toast(root, 'The app is back at v' + box.current) }
+  else if (a === 'save') { const b = B(box); const v = Math.max(...b.versions.map(x => x.v)) + 1; b.versions.unshift({ v, msg: 'Save point', at: 'just now' }); b.ahead++; box.current = v; toast(root, 'Saved as v' + v) }
+  else if (a === 'push') { if (B(box).ahead) { toast(root, 'Pushed ' + B(box).ahead + ' to GitHub'); B(box).ahead = 0 } }
+  else if (a === 'pull') toast(root, 'Nothing to pull')
+  else if (a === 'tab') { box.tab = el.dataset.t }
+  else if (a === 'closetab') { box.tabs = box.tabs.filter(t => t !== el.dataset.t); if (box.tab === el.dataset.t) box.tab = 'chat' }
+  else if (a === 'addtab') { if (!box.tabs.includes(el.dataset.t)) box.tabs.push(el.dataset.t); box.tab = el.dataset.t }
+  else if (a === 'newterm') { let n = 1; const base = el.dataset.agent || 'Terminal'; while (box.tabs.includes('term:' + base + ' ' + n)) n++; const t = 'term:' + base + ' ' + n; box.tabs.push(t); box.tab = t }
+  else if (a === 'openfile') { const t = 'file:' + el.dataset.f; if (!box.tabs.includes(t)) box.tabs.push(t); box.tab = t }
+  else if (a === 'handfb') { box.tab = 'chat'; setTimeout(() => { const i = root.querySelector('[data-act=compose]'); if (i) { i.value = 'Users say: ' + el.dataset.t; i.focus() } }, 0) }
+  else if (a === 'dock') { box.dock = el.dataset.side; toast(root, 'Docked ' + box.dock) }
+  else if (a === 'hide') { box.hidden = true }
+  else if (a === 'show') { box.hidden = false }
+  else if (a === 'send') { send(box, root, rerender); return }
+}
+function send(box, root, rerender) {
+  const input = root.querySelector('[data-act=compose]'); const text = input && input.value.trim(); if (!text) return
+  const msgs = B(box).chats[box.chat]; msgs.push({ me: true, who: 'You', text }); box.busy = true; rerender()
+  setTimeout(() => {
+    const b = B(box); const v = Math.max(...b.versions.map(x => x.v)) + 1
+    b.versions.unshift({ v, msg: text.slice(0, 24), at: 'just now' }); b.ahead++; box.current = v; box.busy = false
+    msgs.push({ me: false, text: 'Done: changed src/invoice.ts for "' + text.slice(0, 40) + '".', v }); rerender()
+  }, 900)
+}
+function wire(root, box, render) {
+  const rerender = () => { render(); const i = root.querySelector('[data-act=compose]'); if (i && document.activeElement === document.body) {} }
+  root.addEventListener('click', e => {
+    const el = e.target.closest('[data-act]'); if (!el || !root.contains(el)) { if (box.menu) { box.menu = null; render() } return }
+    if (el.dataset.act === 'compose' || el.dataset.act === 'termin') return
+    e.stopPropagation(); act(box, el, root, render); render()
+  })
+  root.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return
+    if (e.target.dataset.act === 'compose') { e.preventDefault(); send(box, root, render) }
+    if (e.target.dataset.act === 'termin') { const c = e.target.value.trim(); box.term.push('$ ' + c); box.term.push(c === 'ls' ? 'src  blend.yaml  package.json' : c === 'date' ? new Date().toString().slice(0, 24) : c ? c.split(' ')[0] + ': done' : ''); render(); const i = root.querySelector('[data-act=termin]'); if (i) i.focus() }
+  })
+}
+
+/* Today: static left panel, clickable right tabs. */
+const today = makeBox()
+function renderToday() {
+  const el = document.getElementById('today'); const box = today
+  el.innerHTML = `<div class="inner"><div class="bar"><span class="ico">&#9776;</span><b>invoices</b><span class="muted">${box.branch}</span><span class="av a">A</span><span class="av d">D</span><small class="muted">2 here</small><span class="grow"></span><span class="btn">Select</span><span class="seg"><span class="on">Build</span><span>Preview</span></span><span class="ico">&#9881;</span><span class="ico">&#9776;</span></div>
+  <div class="body" style="grid-template-columns:248px 1fr 412px"><div class="pane">${branchesHtml(box)}${versionsHtml(box)}<div class="lbl">Feedback from users</div><div class="row">&ldquo;Pay button too small&rdquo; <small>2</small></div><div class="lbl">Where it runs</div><div class="row">Share &middot; Publish</div></div>
+  ${canvasHtml(box, 'app: 780 px of 1440 (54%)')}
+  <div class="panelwrap" style="border-left:1px solid var(--border)"><div class="ptabs">${['chat', ...box.tabs.slice(1)].map(t => `<span class="${t === box.tab ? 'on' : ''}" data-act="tab" data-t="${t}">${t === 'chat' ? 'Chat' : esc(tabName(t))}</span>`).join('')}</div><div class="pbody">${bodyFor(box, box.tab)}</div></div></div></div>`
+}
+wire(document.getElementById('today'), today, renderToday); renderToday()
+
+/* A: chat first, one panel. */
+const a = makeBox()
+function renderA() {
+  const el = document.getElementById('optA'); const box = a; const left = box.dock === 'left'
+  const b = B(box)
+  const head = `<div class="phead"><span class="chip clk" data-act="menu" data-m="branch">&#9095; ${esc(box.branch)} &#9662;</span><span class="chip clk ${b.ahead ? 'dot' : ''}" data-act="menu" data-m="version">&#8634; v${box.current} &#9662;</span><span class="grow"></span><span class="av a">A</span><span class="av d">D</span>
+    <span class="ico clk" title="Dock left" data-act="dock" data-side="left" style="${left ? 'border-color:var(--accent);color:var(--accent)' : ''}">&#8676;</span><span class="ico clk" title="Dock right" data-act="dock" data-side="right" style="${!left ? 'border-color:var(--accent);color:var(--accent)' : ''}">&#8677;</span><span class="ico clk" title="Hide (Cmd \\)" data-act="hide">&times;</span></div>`
+  const tabs = `<div class="ptabs"><span class="${box.tab === 'chat' ? 'on' : ''}" data-act="tab" data-t="chat">&#9993; ${esc(box.chat)}</span>${box.tabs.slice(1).map(t => `<span class="${t === box.tab ? 'on' : ''}" data-act="tab" data-t="${esc(t)}">${esc(tabName(t))}<span class="x" data-act="closetab" data-t="${esc(t)}">&times;</span></span>`).join('')}<span data-act="menu" data-m="plus">+</span></div>`
+  const panel = `<div class="panelwrap" style="${left ? 'border-right' : 'border-left'}:1px solid var(--border)">${head}${tabs}<div class="pbody">${bodyFor(box, box.tab)}</div>${menuHtml(box).replace('right:10px', 'right:10px')}</div>`
+  const width = box.hidden ? 'app: the whole window (1440)' : 'app: 1028 px of 1440 (71%)'
+  const bar = `<div class="bar"><b>invoices</b>${box.hidden ? `<span class="muted">${esc(box.branch)} &middot; v${box.current}</span><span class="av a">A</span><span class="av d">D</span>` : ''}<span class="grow"></span><span class="btn">Select</span><span class="seg"><span class="on">Build</span><span>Preview</span></span><span class="btn">Share</span><span class="ico">&#9881;</span><span class="ico clk" title="${box.hidden ? 'Show' : 'Hide'} the panel (Cmd \\)" data-act="${box.hidden ? 'show' : 'hide'}">${box.hidden ? '&#9776;' : (left ? '&#8676;' : '&#8677;')}</span></div>`
+  const cols = box.hidden ? '1fr' : (left ? '412px 1fr' : '1fr 412px')
+  const inner = box.hidden ? canvasHtml(box, width) : (left ? panel + canvasHtml(box, width) : canvasHtml(box, width) + panel)
+  el.innerHTML = `<div class="inner">${bar}<div class="body" style="grid-template-columns:${cols};position:relative">${inner}${box.hidden ? `<span class="pill" data-act="show">&#9993; ${esc(box.chat)} &middot; 2 here</span>` : ''}</div></div>`
+}
+wire(document.getElementById('optA'), a, renderA); renderA()
+document.addEventListener('keydown', e => {
+  if (e.key === '\\' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); a.hidden = !a.hidden; renderA() }
+})
+
+/* B: an icon rail. */
+const bx = makeBox(); bx.railTab = 'chat'
+const RAIL = [['chat', '&#9993;', 'Chat'], ['branches', '&#9095;', 'Branches'], ['versions', '&#8634;', 'Versions'], ['term:Terminal 1', '&gt;_', 'Terminal'], ['files', '&#9635;', 'Files'], ['git', '&#9737;', 'Git'], ['feedback', '&#9733;', 'Feedback']]
+function renderB() {
+  const el = document.getElementById('optB'); const box = bx
+  const tab = box.tab.startsWith('file:') ? box.tab : box.tab
+  el.innerHTML = `<div class="inner"><div class="bar"><b>invoices</b><span class="muted">${esc(box.branch)} &middot; v${box.current}</span><span class="grow"></span><span class="seg"><span class="on">Build</span><span>Preview</span></span><span class="ico">&#9881;</span></div>
+  <div class="body" style="grid-template-columns:1fr 40px 372px">${canvasHtml(box, 'app: 1028 px of 1440 (71%)')}
+  <div class="rail">${RAIL.map(([t, i, n]) => `<span class="ico clk ${box.tab === t ? 'on' : ''}" title="${n}" data-act="tab" data-t="${t}">${i}</span>`).join('')}<span class="grow"></span><span class="ico" title="2 people here">2</span></div>
+  <div class="panelwrap"><div class="pbody">${bodyFor(box, tab)}</div></div></div></div>`
+}
+wire(document.getElementById('optB'), bx, renderB); renderB()
+
+/* C: a floating panel. */
+const cx = makeBox(); cx.pos = { x: 18, y: 18 }; cx.min = false; cx.cdock = null
+function renderC() {
+  const el = document.getElementById('optC'); const box = cx
+  const style = box.cdock === 'left' ? 'left:0;top:0;bottom:0;height:auto;border-radius:0' : box.cdock === 'right' ? 'right:0;top:0;bottom:0;height:auto;border-radius:0' : `left:${box.pos.x}px;top:${box.pos.y}px`
+  const panel = box.min ? `<span class="pill" data-act="restoreC">&#9993; ${esc(box.chat)} &middot; 2 here</span>` :
+    `<div class="float" style="${style}"><div class="grip" data-grip="1">&#9993; ${esc(box.chat)}<span class="grow"></span><span class="ico clk" title="Dock left" data-act="cdock" data-side="left">&#8676;</span><span class="ico clk" title="Float" data-act="cdock" data-side="">&#9634;</span><span class="ico clk" title="Dock right" data-act="cdock" data-side="right">&#8677;</span><span class="ico clk" title="Minimise" data-act="minC">&ndash;</span></div>
+     <div class="ptabs">${['chat', 'term:Terminal 1', 'files', 'git'].map(t => `<span class="${t === box.tab ? 'on' : ''}" data-act="tab" data-t="${t}">${t === 'chat' ? 'Chat' : esc(tabName(t))}</span>`).join('')}</div><div class="pbody">${bodyFor(box, box.tab)}</div></div>`
+  el.innerHTML = `<div class="inner"><div class="bar"><b>invoices</b><span class="muted">${esc(box.branch)} &middot; v${box.current}</span><span class="grow"></span><span class="seg"><span class="on">Build</span><span>Preview</span></span><span class="ico">&#9881;</span></div>
+  <div class="body" style="grid-template-columns:1fr;position:relative">${canvasHtml(box, 'app: the whole window')}${panel}</div></div>`
+}
+const cRoot = document.getElementById('optC')
+cRoot.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'); if (!el) return
+  if (el.dataset.act === 'minC') { cx.min = true; renderC(); e.stopPropagation() }
+  else if (el.dataset.act === 'restoreC') { cx.min = false; renderC(); e.stopPropagation() }
+  else if (el.dataset.act === 'cdock') { cx.cdock = el.dataset.side || null; renderC(); e.stopPropagation() }
+}, true)
+cRoot.addEventListener('pointerdown', e => {
+  const g = e.target.closest('[data-grip]'); if (!g || e.target.closest('[data-act]')) return
+  const f = g.parentElement; const body = f.parentElement.getBoundingClientRect(); const r = f.getBoundingClientRect()
+  const dx = e.clientX - r.left, dy = e.clientY - r.top; cx.cdock = null
+  const move = ev => { cx.pos = { x: Math.max(0, Math.min(body.width - r.width, ev.clientX - body.left - dx)), y: Math.max(0, Math.min(body.height - 60, ev.clientY - body.top - dy)) }; f.style.left = cx.pos.x + 'px'; f.style.top = cx.pos.y + 'px'; f.style.right = ''; }
+  const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+  window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); e.preventDefault()
+})
+wire(cRoot, cx, renderC); renderC()
+</script>
 </body>
 </html>
