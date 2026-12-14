@@ -20,6 +20,7 @@ import { error } from '@acryldev/loopback-http'
 import { INVALID_JSON, jsonBody, ownPage, privateApi, readJson } from '@acryldev/loopback-http/router'
 import { currentPerson } from '@acryldev/node-server/person'
 import { Presence, validAgent, validTab } from './presence.ts'
+import { parseSessionEvents } from './session-share.ts'
 import { startedTurn, TurnSpeakers } from './speaker.ts'
 import { storeRootOf } from '@acryldev/plugin-hub-core'
 import { GitRunner, Versions } from '@acryldev/versions'
@@ -49,6 +50,9 @@ import {
   FRAME_API_PREFIX,
   FRAME_APP_PATH,
   FRAME_PRESENCE_PATH,
+  FRAME_PRESENCE_SESSION_PATH,
+  SESSION_BODY_MAX_BYTES,
+  SESSION_EVENTS_PER_CALL,
   FRAME_APP_ICON_PATH,
   branchNameProblem,
   FRAME_BRANCHES_NEW_PATH,
@@ -504,14 +508,18 @@ export function frameRoutes({ state, report = () => {}, plugins, graph, feedback
     })
   }
   if (presence !== undefined) {
+    // Who asks, from the query and the gate's person: a page (`tab`), or an attached agent (`tab`, `agent`, `status`).
+    const askerOf = (query: (name: string) => string | undefined) => {
+      const tab = query('tab')
+      const person = currentPerson()
+      const agent = query('agent')
+      const status = query('status')
+      const attached = validAgent(agent) ? { agent, status: isAgentPresenceStatus(status) ? status : 'attached' as const } : {}
+      return validTab(tab) ? { tab, id: person?.id, name: person?.name, level: person?.level, ...attached } : undefined
+    }
     // Asking is being here: a page sends its own id each time; `leave=1` says it is going (closed, detached).
     app.get(FRAME_PRESENCE_PATH, ownPage, async (c) => {
-      const tab = c.req.query('tab')
-      const person = currentPerson()
-      const agent = c.req.query('agent')
-      const status = c.req.query('status')
-      const attached = validAgent(agent) ? { agent, status: isAgentPresenceStatus(status) ? status : 'attached' as const } : {}
-      const asker = validTab(tab) ? { tab, id: person?.id, name: person?.name, level: person?.level, ...attached } : undefined
+      const asker = askerOf(name => c.req.query(name))
       if (asker !== undefined && c.req.query('leave') === '1') {
         presence.left(asker.tab)
         return c.json(presence.view())
@@ -522,6 +530,37 @@ export function frameRoutes({ state, report = () => {}, plugins, graph, feedback
       if (asker !== undefined) presence.seen(asker)
       const me = asker === undefined ? undefined : { id: asker.id ?? null, name: asker.name ?? null, level: asker.level ?? null, since: Date.now(), agent: null, status: null }
       return c.json(me === undefined ? view : { ...presence.view(), me })
+    })
+    // An attached agent's beat with its new turns (spec 039 step 6): the presence beat first, then the session at visibility 2.
+    app.post(FRAME_PRESENCE_SESSION_PATH, ownPage, jsonBody(SESSION_BODY_MAX_BYTES), async (c) => {
+      const asker = askerOf(name => c.req.query(name))
+      if (asker?.agent === undefined) return c.json(error('a session beat needs tab and agent'), 400)
+      const visibility = c.req.query('visibility')
+      if (visibility !== '1' && visibility !== '2') return c.json(error('visibility is 1 or 2'), 400)
+      if (c.req.query('leave') === '1') {
+        presence.left(asker.tab)
+        return c.json({ last: 0 })
+      }
+      const body = await readJson(c)
+      if (body === INVALID_JSON) return c.json(error('the body is not JSON'), 400)
+      const events = parseSessionEvents(body, SESSION_EVENTS_PER_CALL)
+      if (typeof events === 'string') return c.json(error(events), 400)
+      presence.seen(asker)
+      const last = presence.sessions.beat({ tab: asker.tab, owner: asker.id ?? null, name: asker.name ?? null, agent: asker.agent, status: asker.status, visibility: visibility === '2' ? 2 : 1, events })
+      return c.json({ last })
+    })
+    // A shared session, read by its person or by people at box level 2 or more; "not here" and "not shared" answer the same 404.
+    app.get(FRAME_PRESENCE_SESSION_PATH, ownPage, (c) => {
+      const tab = c.req.query('tab')
+      const owner = c.req.query('owner')
+      const after = Number(c.req.query('after') ?? '0')
+      if (!validTab(tab) || owner === undefined || owner === '' || !Number.isInteger(after) || after < 0) return c.json(error('a session read needs owner, tab and after'), 400)
+      const viewer = currentPerson()
+      const view = presence.sessions.read({ tab, owner, after, viewer: viewer?.id ?? null, level: viewer?.level ?? null })
+      c.header('cache-control', 'no-store')
+      if (view === 'refused') return c.json(error('a shared session is for its person and people with Prompt access'), 403)
+      if (view === undefined) return c.json(error('no shared session here'), 404)
+      return c.json(view)
     })
   }
   if (appReload !== undefined) {

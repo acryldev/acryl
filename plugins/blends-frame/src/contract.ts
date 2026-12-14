@@ -827,6 +827,37 @@ export function parseGithubReadiness(value: unknown): GithubReadiness {
  */
 export const FRAME_PRESENCE_PATH = `${FRAME_API_PREFIX}/presence`
 
+/**
+ * An attached agent's session, shared read-only (spec 039 step 6, level 2; `./session-share.ts`). `POST ?tab=&agent=&status=&visibility=1|2[&leave=1]`
+ * with `{"events":[...]}` is the agent's beat (the presence beat plus its new turns), answered `{"last": n}`; `GET ?owner=&tab=&after=` reads it
+ * for the person and people at box level 2 or more. Memory only: it ends when the agent leaves.
+ */
+export const FRAME_PRESENCE_SESSION_PATH = `${FRAME_API_PREFIX}/presence/session`
+export const SESSION_EVENT_TEXT_MAX = 4000
+export const SESSION_EVENTS_PER_CALL = 50
+export const SESSION_BODY_MAX_BYTES = 128 * 1024
+
+/** One turn of a shared session: what the person asked, what the agent said, a tool call, its result, or a note. `n` rises per tab. */
+export interface SessionEvent {
+  readonly n: number
+  readonly at: number
+  readonly kind: 'user' | 'assistant' | 'tool' | 'result' | 'note'
+  readonly text: string
+  readonly tool?: string
+  readonly ok?: boolean
+}
+
+/** What a viewer reads: the events after the one they asked from, oldest first; ask again with `after=last` for more. */
+export interface SessionView {
+  readonly agent: string
+  readonly status: string
+  readonly owner: string
+  readonly name: string | null
+  readonly visibility: 2
+  readonly last: number
+  readonly events: readonly SessionEvent[]
+}
+
 /** One person here. `id`, `name` and `level` come from the gate of a hosted box; on a laptop they are null (the one local person). */
 export interface PresentPerson {
   readonly id: string | null

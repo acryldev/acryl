@@ -6,6 +6,7 @@
  */
 
 import type { AgentPresenceStatus, PresenceView, PresentPerson } from './contract.ts'
+import { SessionShare } from './session-share.ts'
 
 /** How long a page that stopped asking still counts as here: longer than one long poll plus a retry. */
 export const AWAY_MS = 40_000
@@ -39,6 +40,8 @@ export class Presence {
   private seq = 0
   private readonly entries = new Map<string, Entry>()
   private readonly waiters = new Set<() => void>()
+  /** Attached agents' shared sessions (level 2), which go with their presence row. */
+  readonly sessions = new SessionShare()
 
   constructor(private readonly now: () => number = Date.now) {}
 
@@ -70,6 +73,7 @@ export class Presence {
 
   /** A page said it is leaving (closed, detached). */
   left(tab: string): void {
+    this.sessions.left(tab)
     if (this.entries.delete(tab)) this.changed()
   }
 
@@ -80,6 +84,7 @@ export class Presence {
     for (const [tab, entry] of this.entries) {
       if (entry.seen < cutoff) {
         this.entries.delete(tab)
+        this.sessions.left(tab)
         dropped = true
       }
     }
