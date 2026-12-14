@@ -9,4 +9,4 @@ Released 2026-12-14.
   terminal, and does not read secret files (`.env`, keys).
 - **Shared terminals:** a shell someone opens shows as a tab on every page, with the same output; a watcher follows it read-only (`@acryldev/workspace` 0.2.8).
 - **"Asked by <name>"** under each answer of a shared chat, and an open file tab follows the file on disk (`@acryldev/blends-frame` 0.2.24).
-- Published with it: `@acryldev/node-server` 0.2.1, `@acryldev/workspace` 0.2.8, `@acryldev/blends-frame` 0.2.24.
+- Published with it: `@acryldev/node-server` 0.2.1, `@acryldev/workspace` 0.2.8, `@acryldev/blends-frame` 0.2.24, and `@acryldev/desktop-shell` 0.2.2 (it pins node-server 0.2.1).
