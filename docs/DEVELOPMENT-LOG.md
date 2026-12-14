@@ -1,3 +1,12 @@
+## 2026-12-14 - `acryl attach`: your own coding agent shows in a shared box (WebBoxes spec 039 step 5, level 1)
+
+A person runs their own coding agent on their machine and the box's team sees that it is attached and what it is doing, never its conversation (owner 2026-12-14: personal agents stay private; own machine first; presence, then a read-only session, then messages).
+
+- The frame (75fa78fdfc423abf5fec322cc8f8ea0ccdb68551): the presence ask takes `agent=` and `status=` (working, waiting, idle, attached); such a row sits beside its person, is never counted as one of the people, and goes after 40 s without a beat or at once on `leave=1`. The bar shows it as a chip with a status dot.
+- The CLI (24ffd8a8954772395c0567d4ce8a5993178c77d4): `acryl cloud attach --box <id> [--agent claude|codex|pi|<command>]` (session-move 0.1.4) runs the agent in the terminal and beats every 15 s through `https://webboxes.ai/api/webboxes/<id>/attach` with the person's token. Claude Code reports its state through hooks to a loopback listener guarded by a random secret; other agents show as attached. The launcher forwards `acryl attach`, but acryl 0.4.2 is not published: both webboxescom npm tokens are refused (401) and need renewing by the owner.
+- Released (6ad88998b09ab4fb24c0d171f6786f447772ef50): blends and create-blends 1.7.47 with blends-frame 0.2.25; WebBoxes builds new boxes from it (webboxesai 0d119e98). The WebBoxes side (webboxesai 6ce81fb4, 73f87a9c): the route checks the token, person and box level and the runner forwards the beat to the frame from the trusted front with the box's public Host and Origin (Node's `fetch` replaced `Host`, which the frame refused with 403 until the forward used `node:http`).
+- Proven on a real box (dysprosium `attach-proof`, the published CLI, a real token, a stand-in `claude` that runs Claude Code's real hook commands, headless Chrome reading the editor's bar): the chip "DD · Claude Code" showed working, then waiting, then idle within 6 s of each hook, and was gone after the agent exited.
+
 ## 2026-12-14 - A shared box: who is attached, what a watcher may do, shared terminals, who asked (WebBoxes spec 039 steps 2 and 3)
 
 Several people can now open the same box's editor (the Blends frame) against its one Host and work together. Merged to main as d2062a5c13e46f0894c4fb66e46c23320b32c3d2.
