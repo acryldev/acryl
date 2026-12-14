@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Single Side Panel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root, [data-theme="light"] {
+  --bg: oklch(0.985 0.003 230); --surface: oklch(0.997 0.002 230); --surface-2: oklch(0.955 0.008 230);
+  --border: oklch(0.89 0.01 230); --text: oklch(0.18 0.016 240); --muted: oklch(0.47 0.02 240);
+  --accent: oklch(0.55 0.15 205); --accent-soft: oklch(0.94 0.05 200); --on-accent: oklch(0.99 0.002 230);
+  --ok: oklch(0.6 0.15 155); --warn: oklch(0.62 0.13 70); --danger: oklch(0.56 0.2 27);
+  --p1: oklch(0.6 0.15 205); --p2: oklch(0.6 0.18 320);
+  --app: oklch(0.965 0.01 150); --app-2: oklch(0.9 0.03 150);
+  --term: #0b0d10; --term-text: #d7dde3;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: oklch(0.17 0.01 240); --surface: oklch(0.21 0.012 240); --surface-2: oklch(0.25 0.014 240);
+  --border: oklch(0.32 0.015 240); --text: oklch(0.94 0.005 240); --muted: oklch(0.68 0.015 240);
+  --accent: oklch(0.7 0.13 205); --accent-soft: oklch(0.3 0.06 205); --on-accent: oklch(0.15 0.01 240);
+  --app: oklch(0.26 0.02 150); --app-2: oklch(0.33 0.03 150);
+} }
+:root[data-theme="dark"] {
+  --bg: oklch(0.17 0.01 240); --surface: oklch(0.21 0.012 240); --surface-2: oklch(0.25 0.014 240);
+  --border: oklch(0.32 0.015 240); --text: oklch(0.94 0.005 240); --muted: oklch(0.68 0.015 240);
+  --accent: oklch(0.7 0.13 205); --accent-soft: oklch(0.3 0.06 205); --on-accent: oklch(0.15 0.01 240);
+  --app: oklch(0.26 0.02 150); --app-2: oklch(0.33 0.03 150);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 Manrope, system-ui, sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 32px 16px 80px; }
+h1 { font-size: 30px; line-height: 1.15; margin: 4px 0 8px; letter-spacing: -.01em; }
+h2 { font-size: 21px; margin: 40px 0 6px; }
+h3 { font-size: 16px; margin: 0 0 6px; }
+p { margin: 6px 0; }
+.muted { color: var(--muted); }
+.mono { font-family: "DM Mono", monospace; font-size: 12.5px; }
+.lead { font-size: 16.5px; color: var(--muted); max-width: 820px; }
+.btn { font: 600 12px Manrope; padding: 5px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
+.themebtn { position: fixed; top: 12px; right: 12px; z-index: 5; }
+.answer { border: 1px solid var(--border); border-left: 4px solid var(--accent); background: var(--surface); border-radius: 10px; padding: 14px 16px; margin: 16px 0; }
+.card { border: 1px solid var(--border); background: var(--surface); border-radius: 12px; padding: 14px; }
+.grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+.tablewrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { background: var(--surface-2); font-weight: 700; }
+tr:last-child td { border-bottom: 0; }
+.tag { display: inline-block; font: 700 10.5px Manrope; letter-spacing: .04em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.tag.rec { background: color-mix(in oklch, var(--ok) 18%, transparent); color: var(--ok); }
+
+/* window wireframes */
+.win { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); box-shadow: 0 10px 30px rgba(0,0,0,.08); margin: 12px 0 6px; }
+.scroll { overflow-x: auto; }
+.win .inner { min-width: 860px; }
+.bar { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px; border-bottom: 1px solid var(--border); font-size: 12.5px; background: var(--surface); }
+.bar b { font-size: 13.5px; }
+.grow { flex: 1; }
+.ico { width: 24px; height: 24px; border-radius: 6px; display: inline-grid; place-items: center; border: 1px solid var(--border); font-size: 11px; color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+.seg span { padding: 3px 9px; font-size: 11.5px; font-weight: 600; }
+.seg span.on { background: var(--accent-soft); color: var(--accent); }
+.av { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font: 700 9.5px Manrope; color: #fff; margin-left: -4px; border: 2px solid var(--surface); }
+.av.a { background: var(--p1); } .av.d { background: var(--p2); }
+.body { display: grid; height: 420px; }
+.pane { border-right: 1px solid var(--border); padding: 10px; font-size: 12px; overflow: hidden; background: var(--surface); }
+.pane:last-child { border-right: 0; }
+.pane.right { border-left: 1px solid var(--border); border-right: 0; }
+.lbl { font: 700 10px Manrope; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 10px 0 4px; }
+.lbl:first-child { margin-top: 0; }
+.row { display: flex; align-items: center; gap: 6px; padding: 3px 4px; border-radius: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row.on { background: var(--accent-soft); }
+.row small { color: var(--muted); margin-left: auto; }
+.canvas { background: var(--app); position: relative; display: grid; place-items: center; overflow: hidden; }
+.canvas .app { width: 78%; height: 78%; border-radius: 10px; background: var(--surface); border: 1px solid var(--app-2); padding: 14px; font-size: 12px; }
+.canvas .app i { display: block; height: 10px; border-radius: 4px; background: var(--app-2); margin: 8px 0; }
+.width { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); font: 600 11px "DM Mono", monospace; background: var(--surface); border: 1px solid var(--border); padding: 2px 8px; border-radius: 999px; color: var(--muted); }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin: -10px -10px 8px; padding: 6px 8px 0; }
+.tabs span { padding: 4px 8px; font-size: 11.5px; border-radius: 6px 6px 0 0; color: var(--muted); }
+.tabs span.on { background: var(--surface-2); color: var(--text); font-weight: 700; }
+.bubble { background: var(--surface-2); border-radius: 10px; padding: 6px 9px; margin: 6px 0; font-size: 12px; }
+.bubble.me { background: var(--accent-soft); margin-left: 30px; }
+.foot { font-size: 11px; color: var(--muted); margin: -2px 0 6px; }
+.foot a { color: var(--accent); font-weight: 600; text-decoration: none; }
+.composer { border: 1px solid var(--border); border-radius: 10px; padding: 8px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); font-size: 11.5px; font-weight: 600; background: var(--surface); }
+.pop { position: absolute; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.14); padding: 8px; font-size: 12px; z-index: 2; }
+.rail { display: flex; flex-direction: column; gap: 6px; padding: 8px 6px; border-right: 1px solid var(--border); background: var(--surface-2); align-items: center; }
+.rail .ico.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.term { background: var(--term); color: var(--term-text); border-radius: 8px; padding: 8px; font: 11px "DM Mono", monospace; }
+.note { font-size: 12.5px; color: var(--muted); margin: 4px 0 18px; }
+.pill { position: absolute; right: 14px; bottom: 14px; display: inline-flex; gap: 6px; align-items: center; padding: 6px 12px; border-radius: 999px; background: var(--text); color: var(--bg); font: 700 12px Manrope; box-shadow: 0 8px 20px rgba(0,0,0,.2); }
+ol.steps li, ul.points li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<button class="btn themebtn" onclick="var r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark'">Light / dark</button>
+<main>
+<p class="muted mono">ACRYL Blends frame - UX experiment - 2026-12-14</p>
+<h1>One side panel instead of two</h1>
+<p class="lead">The frame shows the app between two panels today. Here is what it looks like now, how much of the screen the app gets, and three ways to put everything into one panel the person can move, narrow or hide, so the app is the biggest thing on screen, as on Lovable and Base44.</p>
+
+<div class="answer"><b>Recommendation: A, "chat first, one panel".</b> The chat is the panel. The branch, the people and the versions sit in its header as small switchers, and a version is restored from the answer that made it. Terminal, Files and Git open as tabs of the same panel. The panel docks left or right (B's idea) and hides with one key (C's idea). At 1440 wide the app gets <b>1028 px instead of 780</b> (+32%), or the whole window with the panel hidden.</div>
+
+<h2>1. Today</h2>
+<p class="muted">Default widths from <span class="mono">plugins/blends-frame/src/client/panel-resize.ts</span>: left 248, right 412, the app between them.</p>
+<div class="win scroll" data-claim="today"><div class="inner">
+  <div class="bar"><span class="ico">&#9776;</span><b>invoices</b><span class="muted">main</span><span class="av a">A</span><span class="av d">D</span><small class="muted">2 here</small><span class="grow"></span><span class="btn">Select</span><span class="seg"><span class="on">Build</span><span>Preview</span></span><span class="ico">&#9728;</span><span class="ico">&#9881;</span><span class="ico">&#9776;</span></div>
+  <div class="body" style="grid-template-columns:248px 1fr 412px">
+    <div class="pane">
+      <div class="lbl">Branches</div>
+      <div class="row on">&#9662; main <small>current</small></div>
+      <div class="row" style="padding-left:18px">Chat: Invoices fix</div>
+      <div class="row" style="padding-left:18px">Terminal 1</div>
+      <div class="row">&#9656; vat-rounding</div>
+      <div class="row">+ New branch</div>
+      <div class="lbl">Versions <span class="btn" style="padding:1px 6px;font-size:10px;float:right">Save point</span></div>
+      <div class="row">v7 Round VAT <small>2 m</small></div>
+      <div class="row">v6 Invoice list <small>1 h</small></div>
+      <div class="row">v5 First page <small>1 d</small></div>
+      <div class="row muted">&uarr;1 &darr;0 GitHub</div>
+      <div class="lbl">Feedback from users</div>
+      <div class="row">"Button too small" <small>2</small></div>
+      <div class="lbl">Where it runs</div>
+      <div class="row">Share &middot; Publish</div>
+    </div>
+    <div class="canvas"><div class="app"><b>Invoices</b><i></i><i style="width:70%"></i><i style="width:85%"></i><i style="width:50%"></i></div><span class="width">app: 780 px of 1440 (54%)</span></div>
+    <div class="pane right">
+      <div class="tabs"><span class="on">Chat</span><span>Claude Code</span><span>Terminal 1</span><span>Files</span><span>Git</span><span>+</span></div>
+      <div class="bubble me">Round VAT to 2 decimals</div>
+      <div class="bubble">Done in src/invoice.ts. Tests pass.</div>
+      <div class="foot">edited src/invoice.ts &middot; saved as v7 &middot; Asked by Alex</div>
+      <div class="composer">Message the agent...</div>
+    </div>
+  </div>
+</div></div>
+<p class="note">Two panels around the app: the left one holds branches, versions, feedback and sharing; the right one the chat and the tools. A person looks at the app, the chat and the versions, and moves the eyes across the whole width to do it.</p>
+
+<h2>2. Where the width goes</h2>
+<div class="tablewrap"><table>
+<tr><th>Window</th><th>Today (248 + 412)</th><th>One panel (412)</th><th>One panel, narrow (360)</th><th>Panel hidden</th></tr>
+<tr><td>1280</td><td>620 (48%)</td><td>868 (68%)</td><td>920 (72%)</td><td>1280</td></tr>
+<tr><td>1440</td><td>780 (54%)</td><td>1028 (71%)</td><td>1080 (75%)</td><td>1440</td></tr>
+<tr><td>1920</td><td>1260 (66%)</td><td>1508 (79%)</td><td>1560 (81%)</td><td>1920</td></tr>
+</table></div>
+<p class="note">A laptop (1280-1440) gains the most: about a quarter more app, and a mobile-width app preview fits beside the panel with room to spare.</p>
+
+<h2>3. Three ways to one panel</h2>
+
+<h3>A. Chat first, one panel <span class="tag rec">recommended</span></h3>
+<div class="win scroll" data-claim="option-a"><div class="inner">
+  <div class="bar"><b>invoices</b><span class="grow"></span><span class="btn">Select</span><span class="seg"><span class="on">Build</span><span>Preview</span></span><span class="btn">Share</span><span class="ico">&#9881;</span><span class="ico" title="Hide the panel (Cmd \)">&#8676;</span></div>
+  <div class="body" style="grid-template-columns:1fr 412px; position:relative">
+    <div class="canvas"><div class="app"><b>Invoices</b><i></i><i style="width:70%"></i><i style="width:85%"></i><i style="width:50%"></i></div><span class="width">app: 1028 px of 1440 (71%)</span></div>
+    <div class="pane right" style="position:relative">
+      <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+        <span class="chip">&#9095; main &#9662;</span>
+        <span class="chip">&#8634; v7 &middot; 2 m &#9662;</span>
+        <span class="grow"></span>
+        <span class="av a">A</span><span class="av d">D</span>
+      </div>
+      <div class="tabs" style="margin-top:0"><span class="on">Invoices fix &#9662;</span><span>Terminal 1</span><span>Files</span><span>Git</span><span>+</span></div>
+      <div class="bubble me">Round VAT to 2 decimals</div>
+      <div class="bubble">Done in src/invoice.ts. Tests pass.</div>
+      <div class="foot">Asked by Alex &middot; saved as <b>v7</b> &middot; <a href="#">Restore</a> &middot; <a href="#">See the change</a></div>
+      <div class="bubble me">Keep old PDFs as they are</div>
+      <div class="bubble">Old PDFs keep their numbers.</div>
+      <div class="foot">Asked by Dana &middot; saved as <b>v8</b> &middot; <a href="#">Restore</a></div>
+      <div class="composer">Message the agent... <span style="float:right">&#8593;</span></div>
+      <div class="pop" style="top:34px;left:10px;width:230px">
+        <div class="lbl">Branches</div>
+        <div class="row on">main <small>3 chats</small></div>
+        <div class="row">vat-rounding <small>1 chat</small></div>
+        <div class="row" style="color:var(--accent)">+ New branch from v8</div>
+      </div>
+    </div>
+  </div>
+</div></div>
+<ul class="points">
+  <li><b>The panel header</b> holds the switchers: the branch (a menu: branches, the chats on each, a new branch) and the version (a menu: the version list with Save point, Restore, push and pull with GitHub). People are the avatars beside them.</li>
+  <li><b>Versions live in the chat.</b> Every answer that changed the app already says "saved as v7"; it gets Restore and See the change. The full list stays one click away in the version menu, for saves not made by the chat.</li>
+  <li><b>Tools are tabs of the panel</b> (the chat's own tab names the chat and switches between chats; Terminal, Files, Git, Claude Code; + for more). A file or a terminal can also open over the app, wide, and close back to its tab.</li>
+  <li><b>Feedback from users and Share</b> move to the top bar (Share) and to a Feedback item in the + menu, with a count badge on the panel when there is new feedback.</li>
+  <li><b>Dock and hide:</b> drag the panel's header to the other side (it docks left or right, remembered per person), Cmd \ hides it and a pill brings it back (C).</li>
+</ul>
+
+<h3>B. One panel with an icon rail</h3>
+<div class="win scroll" data-claim="option-b"><div class="inner">
+  <div class="bar"><b>invoices</b><span class="muted">main</span><span class="grow"></span><span class="seg"><span class="on">Build</span><span>Preview</span></span><span class="ico">&#9881;</span></div>
+  <div class="body" style="grid-template-columns:1fr 40px 372px">
+    <div class="canvas"><div class="app"><b>Invoices</b><i></i><i style="width:70%"></i><i style="width:85%"></i></div><span class="width">app: 1028 px of 1440 (71%)</span></div>
+    <div class="rail"><span class="ico on" title="Chat">&#9993;</span><span class="ico" title="Branches">&#9095;</span><span class="ico" title="Versions">&#8634;</span><span class="ico" title="Terminal">&gt;_</span><span class="ico" title="Files">&#9635;</span><span class="ico" title="Git">&#9737;</span><span class="ico" title="Feedback">&#9733;</span><span class="grow"></span><span class="ico" title="People">2</span></div>
+    <div class="pane">
+      <div class="lbl">Chat &middot; Invoices fix</div>
+      <div class="bubble me">Round VAT to 2 decimals</div>
+      <div class="bubble">Done in src/invoice.ts.</div>
+      <div class="foot">saved as v7</div>
+      <div class="composer">Message the agent...</div>
+    </div>
+  </div>
+</div></div>
+<p class="note">Every part of today's two panels gets an icon; the panel shows one at a time. Familiar (VS Code's activity bar), simple to build from today's parts, but the chat and the versions are never seen together, and a rail of eight icons is one more thing to learn.</p>
+
+<h3>C. A floating panel that docks anywhere</h3>
+<div class="win scroll" data-claim="option-c"><div class="inner">
+  <div class="bar"><b>invoices</b><span class="grow"></span><span class="seg"><span class="on">Build</span><span>Preview</span></span><span class="ico">&#9881;</span></div>
+  <div class="body" style="grid-template-columns:1fr; position:relative">
+    <div class="canvas"><div class="app" style="width:86%"><b>Invoices</b><i></i><i style="width:70%"></i><i style="width:85%"></i><i style="width:50%"></i></div><span class="width">app: the whole window</span></div>
+    <div class="pop" style="left:18px;top:18px;width:330px;height:300px">
+      <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><b>Chat</b><span class="grow"></span><span class="ico" title="Dock left">&#8676;</span><span class="ico" title="Dock right">&#8677;</span><span class="ico" title="Minimise">&ndash;</span></div>
+      <div class="bubble me">Round VAT to 2 decimals</div>
+      <div class="bubble">Done in src/invoice.ts.</div>
+      <div class="composer">Message the agent...</div>
+    </div>
+    <span class="pill">&#9993; Chat &middot; 2 here</span>
+  </div>
+</div></div>
+<p class="note">The panel floats over the app and docks to either side; minimised it is a pill. Most room for the app, but a floating panel covers the part of the app it sits over, which is what the person is editing. Best as a mode of A (hide the panel, keep the pill), not as the default.</p>
+
+<h2>4. Where everything from the left panel goes (A)</h2>
+<div class="tablewrap"><table>
+<tr><th>Today (left panel)</th><th>In option A</th></tr>
+<tr><td>Branches, with the chats and terminals open on each</td><td>The branch switcher in the panel header; its menu lists branches with their chats, and "New branch from v8"</td></tr>
+<tr><td>Versions list, Save point</td><td>The version switcher in the header (list, Save point, Restore); each answer's footer: "saved as v7 &middot; Restore &middot; See the change"</td></tr>
+<tr><td>GitHub push and pull chips</td><td>Inside the version menu, and a dot on the switcher when there is something to push or pull</td></tr>
+<tr><td>Feedback from users</td><td>The + menu (Feedback), a badge on the panel when something is new</td></tr>
+<tr><td>Where it runs, Share, Publish</td><td>The top bar's Share button</td></tr>
+<tr><td>People (presence)</td><td>Avatars in the panel header, and in the top bar when the panel is hidden</td></tr>
+<tr><td>Panel toggles (two today)</td><td>One: hide or show the panel (Cmd \); drag the header to dock it on the other side</td></tr>
+</table></div>
+
+<h2>5. How we would try it</h2>
+<ol class="steps">
+  <li>Build A behind a setting ("Layout: one panel / two panels") in the frame, reusing today's parts: the branch and version lists become the two header menus, nothing new on the Host.</li>
+  <li>Try it on the shared demo box with two people; time a few tasks (switch branch, restore a version, find a terminal) in both layouts.</li>
+  <li>Make A the default if it wins; keep two panels as an option for wide screens if people ask for it.</li>
+</ol>
+
+<h2>Questions for the owner</h2>
+<ol class="steps">
+  <li>A, B or C (or A with C's floating mode)?</li>
+  <li>Docking: right by default with left as an option, or let the person drag it anywhere?</li>
+  <li>Keep "two panels" as an option for big screens, or one layout only?</li>
+</ol>
+</main>
+</body>
+</html>
