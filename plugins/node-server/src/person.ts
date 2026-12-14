@@ -57,8 +57,30 @@ const READ_VERBS = new Set([
 ])
 /** The page driver of the agent (the door): a person's page that answers it is acted upon, which a watcher's is not to be. Refused at the watch level whatever the method. */
 const DOOR = /^\/api\/(acryl-)?door\/(channel|call)(\/|$)/u
+/**
+ * GET requests that act: they start, fetch or create something although they are GETs (audited in the frame, the workspace, the agent panel and the DSH routes the
+ * Host mounts on 2026-12-14; every other GET reads). `git/remote?fetch=1` runs `git fetch`; the others open a file in an app, host a presentation, mint a frame token or
+ * capture a snapshot. Refused at the watch level.
+ */
+const GET_THAT_ACTS = /(\.(open|host)|\/token\/new|\/snapshot\/capture)$/u
+const GIT_REMOTE = /^\/api\/acryl-blends-frame\/git\/remote$/u
+/**
+ * The WebSockets a watcher may open, by exact path: the DSH gateway's multiplexed streams (the live session, job, workspace and settings feeds; the sessions' writes are the
+ * POST calls above, the mux only opens feeds) and the state plugin's key subscriptions (`sub` and `unsub` only). Every other socket is refused at the watch level: the
+ * terminal's keystrokes (`/api/acryl-workspace/pty/stream`), the agent panel's `run/ws` (it starts an agent run), the door's channel, and any socket an app of its own opens.
+ */
+const READ_SOCKETS = new Set(['/api/remote.mux', '/api/state/ws'])
 
-/** The path alone, without a query: the rule never reads a query, which the client writes. */
+/** The query of a request target, for the one rule that needs it. */
+const searchOf = (target: string | undefined): URLSearchParams => {
+  try {
+    return new URL(target ?? '/', 'http://host.invalid').searchParams
+  } catch {
+    return new URLSearchParams()
+  }
+}
+
+/** The path alone, without a query: a rule that reads the path never reads a query, which the client writes. */
 const pathOf = (target: string | undefined): string => {
   if (target === undefined) return '/'
   try {
@@ -74,13 +96,17 @@ export function mayRequest(person: Person, method: string, target: string | unde
   const path = pathOf(target)
   if (DOOR.test(path)) return false
   const verb = method.toUpperCase()
-  if (verb === 'GET' || verb === 'HEAD' || verb === 'OPTIONS') return true
+  if (verb === 'GET' || verb === 'HEAD' || verb === 'OPTIONS') {
+    if (GET_THAT_ACTS.test(path)) return false
+    // the one GET that acts by a query: the remote's state is read, `fetch=1` also fetches it
+    return !(GIT_REMOTE.test(path) && searchOf(target).get('fetch') === '1')
+  }
   return READ_VERBS.has(path.slice(path.lastIndexOf('/') + 1))
 }
 
-/** Whether a person of this level may open this WebSocket: at the watch level not the door's channel; the rest of the app's sockets (its hot reload) are reads. */
+/** Whether a person of this level may open this WebSocket: at the watch level only the read sockets (`READ_SOCKETS`), by exact path; everything else is refused. */
 export function mayUpgrade(person: Person, target: string | undefined): boolean {
-  return person.level > WATCH_LEVEL || !DOOR.test(pathOf(target))
+  return person.level > WATCH_LEVEL || READ_SOCKETS.has(pathOf(target))
 }
 
 /** The answer to a refused change: a plain 403 whose message the page can show. */

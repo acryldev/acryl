@@ -61,9 +61,29 @@ describe('mayRequest: the watch level reads and never changes', () => {
     }
   })
 
-  it('refuses a watcher the door\'s socket and leaves the app\'s other sockets alone', () => {
-    expect(mayUpgrade(watch, '/api/acryl-door/channel/ws?x=1')).toBe(false)
-    expect(mayUpgrade(watch, '/__hmr')).toBe(true)
+  it('lets a watcher open the two read sockets, by exact path, and no other: every socket the frame opens is listed here', () => {
+    // allowed: the DSH gateway's multiplexed feeds, the state plugin's subscriptions
+    for (const path of ['/api/remote.mux', '/api/remote.mux?x=1', '/api/state/ws']) expect(mayUpgrade(watch, path), path).toBe(true)
+    // refused: the terminal's keystrokes, the agent panel's run (it starts an agent run), the door, an app's own socket, a path that only looks like a read socket
+    for (const path of [
+      '/api/acryl-workspace/pty/stream', '/api/agent-panel/run/ws', '/agent-panel/run/ws', '/api/acryl-door/channel/ws?x=1', '/__hmr', '/chat/ws', '/', '',
+      '/api/remote.mux/extra', '/api/remote.muxx', '/api/state/ws/x', '/x/api/remote.mux', '//evil.example/api/remote.mux/../acryl-workspace/pty/stream',
+    ]) expect(mayUpgrade(watch, path), path).toBe(false)
+    for (const level of [2, 3, 4]) expect(mayUpgrade({ ...prompt, level }, '/api/acryl-workspace/pty/stream')).toBe(true)
+  })
+
+  it('refuses the GETs that act (git fetch, open in an app, host a presentation, a frame token, a snapshot) and lets every other GET through', () => {
+    for (const path of [
+      '/api/acryl-blends-frame/git/remote?fetch=1', '/api/acryl-blends-frame/git/remote?x=1&fetch=1', '/api/changes.open', '/api/present.open', '/api/present.host',
+      '/api/acryl-frame/token/new', '/api/acryl-blends-frame/snapshot/capture',
+    ]) expect(mayRequest(watch, 'GET', path), path).toBe(false)
+    for (const path of [
+      '/api/acryl-blends-frame/git/remote', '/api/acryl-blends-frame/git/remote?fetch=0', '/api/acryl-blends-frame/plugins/registry', '/api/acryl-blends-frame/feedback/shot?id=1',
+      '/api/acryl-workspace/files/read?path=a', '/api/acryl-workspace/pty?id=1', '/api/agent-panel/session', '/api/agent-panel/run', '/api/session.export', '/open-in-app/apps',
+      '/plugins/events', '/api/state/key',
+    ]) expect(mayRequest(watch, 'GET', path), path).toBe(true)
+    // a person above the watch level does all of it
+    expect(mayRequest(prompt, 'GET', '/api/acryl-blends-frame/git/remote?fetch=1')).toBe(true)
   })
 })
 
@@ -132,7 +152,7 @@ describe('the server applies it', () => {
     }
   })
 
-  it('refuses a watcher\'s upgrade to the door\'s socket with a 403 before any handshake, and does not touch the server for others', async () => {
+  it('refuses a watcher every socket but the read ones, with a 403 before any handshake, and does not touch the server for others', async () => {
     const ctx = await boot()
     const { port } = ctx.nodeServer
     const upgrade = (path: string, headers: Record<string, string>) =>
@@ -147,8 +167,13 @@ describe('the server applies it', () => {
         setTimeout(() => { socket.destroy() }, 500)
       })
 
-    expect(await upgrade('/api/acryl-door/channel/ws', gate(1))).toBe('HTTP/1.1 403 Forbidden')
-    expect(await upgrade('/api/acryl-door/channel/ws', gate(2))).not.toBe('HTTP/1.1 403 Forbidden')
+    for (const path of ['/api/acryl-door/channel/ws', '/api/acryl-workspace/pty/stream', '/api/agent-panel/run/ws', '/anything/else'])
+      expect(await upgrade(path, gate(1)), path).toBe('HTTP/1.1 403 Forbidden')
+    for (const path of ['/api/acryl-door/channel/ws', '/api/acryl-workspace/pty/stream'])
+      expect(await upgrade(path, gate(2)), path).not.toBe('HTTP/1.1 403 Forbidden')
+    // a read socket is not refused by the person rule (nobody here serves it, so the server answers as it does for any socket nobody claimed)
+    expect(await upgrade('/api/remote.mux', gate(1))).not.toBe('HTTP/1.1 403 Forbidden')
+    expect(await upgrade('/api/state/ws', gate(1))).not.toBe('HTTP/1.1 403 Forbidden')
     expect((await ask(ctx, '/state')).status).toBe(200)
   })
 })
