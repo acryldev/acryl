@@ -69,7 +69,8 @@ const GET_THAT_ACTS = /(\.(open|host)|\/token\/new|\/snapshot\/capture)$/u
 const GIT_REMOTE = /^\/api\/acryl-blends-frame\/git\/remote$/u
 /**
  * The WebSockets a watcher may open, by exact path: the DSH gateway's multiplexed streams (the live session, job, workspace and settings feeds; the sessions' writes are the
- * POST calls above, the mux only opens feeds) and the state plugin's key subscriptions (`sub` and `unsub` only). Every other socket is refused at the watch level: the
+ * POST calls above, the mux only opens feeds), the state plugin's key subscriptions (`sub` and `unsub` only) and a terminal's output-only stream
+ * (`/api/acryl-workspace/pty/watch`, which ignores what is sent up). Every other socket is refused at the watch level: the
  * terminal's keystrokes (`/api/acryl-workspace/pty/stream`), the agent panel's `run/ws` (it starts an agent run), the door's channel, and any socket an app of its own opens.
  */
 const READ_SOCKETS = new Set(['/api/remote.mux', '/api/state/ws', '/api/acryl-workspace/pty/watch'])
