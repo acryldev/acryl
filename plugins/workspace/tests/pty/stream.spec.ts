@@ -8,7 +8,7 @@ import { UpgradeHub } from '@acryldev/blends/node-server'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
 import { privateApi } from '../../src/private-route.ts'
-import { WORKSPACE_PTY_STREAM_PATH, parsePtyServerMessage, type PtyServerMessage } from '../../src/pty/contract.ts'
+import { WORKSPACE_PTY_STREAM_PATH, WORKSPACE_PTY_WATCH_PATH, parsePtyServerMessage, type PtyServerMessage } from '../../src/pty/contract.ts'
 import { WorkspacePtyRegistry, type WorkspacePtyProcess } from '../../src/pty/service.ts'
 import { ptyStreamRoutes } from '../../src/pty/stream.ts'
 
@@ -75,9 +75,9 @@ beforeEach(async () => {
   hub.attach(server, { fetch: (request, connection, bindings) => Promise.resolve(app.fetch(request, Object.assign(bindings ?? {}, { connection }))) })
 })
 
-function open(query: string, headers: Record<string, string> = { origin }): Promise<{ ws: WebSocket; messages: PtyServerMessage[] }> {
+function open(query: string, headers: Record<string, string> = { origin }, path: string = WORKSPACE_PTY_STREAM_PATH): Promise<{ ws: WebSocket; messages: PtyServerMessage[] }> {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}${WORKSPACE_PTY_STREAM_PATH}?${query}`, { headers })
+    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}${path}?${query}`, { headers })
     const messages: PtyServerMessage[] = []
     ws.on('message', (raw) => { messages.push(parsePtyServerMessage(raw.toString('utf8'))) })
     ws.once('open', () => { resolve({ ws, messages }) })
@@ -128,6 +128,22 @@ describe('terminal stream', () => {
     expect(process.written).toEqual(['l', 's', '\r'])
     expect(process.sizes).toEqual([[100, 30]])
     ws.close()
+  })
+
+  it('shows one terminal to several pages at once, and a watcher\'s page sends nothing up (WebBoxes spec 039)', async () => {
+    const driver = await open('id=pty_test&since=0')
+    const watcher = await open('id=pty_test&since=0', { origin }, WORKSPACE_PTY_WATCH_PATH)
+    driver.ws.send(JSON.stringify({ t: 'in', data: 'a' }))
+    watcher.ws.send(JSON.stringify({ t: 'in', data: 'rm -rf /\r' }))
+    watcher.ws.send(JSON.stringify({ t: 'resize', cols: 20, rows: 5 }))
+    process.emit('shared')
+    await until(() => outputOf(driver.messages).includes('shared') && outputOf(watcher.messages).includes('shared'))
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(process.written).toEqual(['a'])
+    expect(process.sizes).toEqual([])
+    expect(registry.list()).toEqual([{ id: 'pty_test', commandId: 'shell', status: 'running', startedAt: expect.any(Number) as number }])
+    driver.ws.close()
+    watcher.ws.close()
   })
 
   it('reports the exit, also to a client that attaches after it', async () => {

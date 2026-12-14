@@ -70,6 +70,8 @@ describe('mayRequest: the watch level reads and never changes', () => {
       '/api/remote.mux/extra', '/api/remote.muxx', '/api/state/ws/x', '/x/api/remote.mux', '//evil.example/api/remote.mux/../acryl-workspace/pty/stream',
     ]) expect(mayUpgrade(watch, path), path).toBe(false)
     for (const level of [2, 3, 4]) expect(mayUpgrade({ ...prompt, level }, '/api/acryl-workspace/pty/stream')).toBe(true)
+    // A shared box's terminal, output only: the one terminal socket a watcher opens (WebBoxes spec 039 step 3).
+    expect(mayUpgrade({ ...prompt, level: 1 }, '/api/acryl-workspace/pty/watch?id=pty_1&since=0')).toBe(true)
   })
 
   it('refuses the GETs that act (git fetch, open in an app, host a presentation, a frame token, a snapshot) and lets every other GET through', () => {

@@ -12,7 +12,7 @@
 import { Acryl, type MiddlewareHandler } from '@acryldev/blends'
 import type { UpgradeWebSocket, WSContext, WSEvents } from '@acryldev/blends/ws'
 import { failure, ownPageSocket, type ReportError } from '../private-route.ts'
-import { WORKSPACE_PTY_STREAM_PATH, parsePtyClientMessage, type PtyServerMessage } from './contract.ts'
+import { WORKSPACE_PTY_STREAM_PATH, WORKSPACE_PTY_WATCH_PATH, parsePtyClientMessage, type PtyServerMessage } from './contract.ts'
 import type { WorkspacePtyRegistry } from './service.ts'
 
 /** Output is sent in batches this far apart, so a burst of small writes becomes one frame. */
@@ -31,7 +31,7 @@ const validAttach: MiddlewareHandler = async (c, next) => {
 }
 
 /** One open view of session `id`, from cursor `since`: the replay, then live output; its input is written to the session. */
-function attach(registry: WorkspacePtyRegistry, id: string, since: number): WSEvents {
+function attach(registry: WorkspacePtyRegistry, id: string, since: number, watchOnly = false): WSEvents {
   let subscription: ReturnType<WorkspacePtyRegistry['subscribe']> | undefined
   let pending = ''
   let pendingCursor = 0
@@ -73,7 +73,8 @@ function attach(registry: WorkspacePtyRegistry, id: string, since: number): WSEv
       if (subscription.status !== 'running') send({ t: 'exit', exitCode: subscription.exitCode, error: subscription.error })
     },
     onMessage(event, ws: WSContext) {
-      if (subscription === undefined) return
+      // A watcher's view sends nothing up: no keystrokes, no size (the terminal keeps the size of the people who drive it).
+      if (subscription === undefined || watchOnly) return
       const message = typeof event.data === 'string' ? parsePtyClientMessage(event.data) : null
       if (message === null) { ws.close(1008, 'invalid message'); return }
       try {
@@ -95,13 +96,12 @@ function attach(registry: WorkspacePtyRegistry, id: string, since: number): WSEv
  * `ctx.routerHttp.upgrades()`, so the sockets belong to it; the path must be one the plugin mounted with `upgrade: [path]`.
  */
 export function ptyStreamRoutes(registry: WorkspacePtyRegistry, upgrade: UpgradeWebSocket, reportError: ReportError): Acryl {
-  return new Acryl().get(
-    WORKSPACE_PTY_STREAM_PATH,
-    ownPageSocket,
-    validAttach,
-    upgrade((c) => {
-      const events = attach(registry, c.req.query('id') ?? '', Number(c.req.query('since') ?? '0'))
-      return { ...events, onError: (event) => { reportError('terminal stream', event instanceof ErrorEvent ? event.error : event) } }
-    }, { textOnly: true, onError: (cause: unknown) => { reportError('terminal stream', cause) } }),
-  )
+  const stream = (watchOnly: boolean) => upgrade((c) => {
+    const events = attach(registry, c.req.query('id') ?? '', Number(c.req.query('since') ?? '0'), watchOnly)
+    return { ...events, onError: (event) => { reportError('terminal stream', event instanceof ErrorEvent ? event.error : event) } }
+  }, { textOnly: true, onError: (cause: unknown) => { reportError('terminal stream', cause) } })
+  // The watch path is the same output with nothing taken up: the one a watcher of a shared box may open (node-server's person rule).
+  return new Acryl()
+    .get(WORKSPACE_PTY_STREAM_PATH, ownPageSocket, validAttach, stream(false))
+    .get(WORKSPACE_PTY_WATCH_PATH, ownPageSocket, validAttach, stream(true))
 }

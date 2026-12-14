@@ -28,7 +28,7 @@ import { WORKSPACE_API_PREFIX, privateApi } from './private-route.ts'
 import { PROJECTS_NAMESPACE, ProjectRegistry, ProjectsSchema } from './projects/registry.ts'
 import { createKeepAlive, projectRoutes } from './projects/route.ts'
 import { registerWorkspaceTools } from './projects/tools.ts'
-import { WORKSPACE_PTY_STREAM_PATH } from './pty/contract.ts'
+import { WORKSPACE_PTY_STREAM_PATH, WORKSPACE_PTY_WATCH_PATH } from './pty/contract.ts'
 import { spawnNodePty } from './pty/node-pty-spawn.ts'
 import { ptyRoutes } from './pty/route.ts'
 import { WorkspacePtyRegistry } from './pty/service.ts'
@@ -201,7 +201,7 @@ export function apply(ctx: Context, config: WorkspaceConfig = {}): void {
   const upgrade = ctx.routerHttp.upgrades()
   // Removing the mount ends the requests still in flight, the project event streams among them.
   ctx.router.route('/', privateApi(...built.routes, ptyStreamRoutes(built.pty, upgrade, reportHostError)))
-  ctx.routerHttp.mount(WORKSPACE_API_PREFIX, { upgrade: [WORKSPACE_PTY_STREAM_PATH] })
+  ctx.routerHttp.mount(WORKSPACE_API_PREFIX, { upgrade: [WORKSPACE_PTY_STREAM_PATH, WORKSPACE_PTY_WATCH_PATH] })
 }
 
 /** The agent's workspace tools, exported so the runtime can check their schemas against DSH's own compiler. */

@@ -8,6 +8,8 @@ import xtermCss from 'virtual:xterm-css'
 
 export { TerminalRegistry, TerminalSession, type TerminalAppearance, type TerminalSessionSnapshot, type TerminalStatus } from './terminal/terminal-session.ts'
 export { createWorkspacePtyApi, type WorkspacePtyApi, type TerminalSize } from './terminal/pty-api.ts'
+export { browserStreamUrl } from './terminal/pty-stream.ts'
+export type { WorkspacePtyListEntry } from '../pty/contract.ts'
 export { createWorkspaceFilesApi, type WorkspaceFilesApi } from './files/files-api.ts'
 export { createWorkspaceGitApi, type WorkspaceGitApi } from './git/git-api.ts'
 export { KNOWN_AGENTS, knownAgent, type KnownAgentId } from '../agents/known-agents.ts'

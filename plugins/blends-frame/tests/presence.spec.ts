@@ -76,7 +76,7 @@ describe('the presence route', () => {
   it('lets the page follow changes through the store', async () => {
     const app = frameRoutes({ state, presence: new Presence() })
     const fetcher = (input: string, init?: RequestInit) => app.fetch(new Request(`http://127.0.0.1:43120${input}`, { ...init, headers: { host: '127.0.0.1:43120', origin: 'http://127.0.0.1:43120', 'sec-fetch-site': 'same-origin' } }), connection)
-    const store = new PresenceStore((input, init) => runAs({ id: DANA, name: 'Dana', level: 1 }, () => fetcher(input, init)), 'tab-dana-store')
+    const store = new PresenceStore(async (input, init) => runAs({ id: DANA, name: 'Dana', level: 1 }, () => fetcher(input, init)), 'tab-dana-store')
     const controller = new AbortController()
     const seen = new Promise<void>((resolve) => { store.subscribe(() => { if (store.getSnapshot().me?.level === 1) resolve() }) })
     void store.run(controller.signal)

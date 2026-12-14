@@ -72,7 +72,7 @@ const GIT_REMOTE = /^\/api\/acryl-blends-frame\/git\/remote$/u
  * POST calls above, the mux only opens feeds) and the state plugin's key subscriptions (`sub` and `unsub` only). Every other socket is refused at the watch level: the
  * terminal's keystrokes (`/api/acryl-workspace/pty/stream`), the agent panel's `run/ws` (it starts an agent run), the door's channel, and any socket an app of its own opens.
  */
-const READ_SOCKETS = new Set(['/api/remote.mux', '/api/state/ws'])
+const READ_SOCKETS = new Set(['/api/remote.mux', '/api/state/ws', '/api/acryl-workspace/pty/watch'])
 
 /** The query of a request target, for the one rule that needs it. */
 const searchOf = (target: string | undefined): URLSearchParams => {

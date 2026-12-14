@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { extname, isAbsolute, join } from 'node:path'
-import type { AgentId, WorkspacePtyCommandId, WorkspacePtyStatus, WorkspacePtyView } from './contract.ts'
+import type { AgentId, WorkspacePtyCommandId, WorkspacePtyListEntry, WorkspacePtyStatus, WorkspacePtyView } from './contract.ts'
 import { describeInstall } from '../agents/install-recipe.ts'
 import { knownAgent } from '../agents/known-agents.ts'
 import { STATUS_ENV, statusHookArgs } from '../agents/status/claude-hooks.ts'
@@ -176,6 +176,9 @@ export interface WorkspacePtyRegistryOptions {
 
 interface LiveSession {
   readonly id: string
+  /** What runs in it ('shell' or an agent's id) and when it started: the box's terminal list (WebBoxes spec 039) names them. */
+  readonly commandId: string
+  readonly startedAt: number
   readonly process: WorkspacePtyProcess
   readonly subscriptions: readonly { dispose(): void }[]
   status: WorkspacePtyStatus
@@ -319,6 +322,8 @@ export class WorkspacePtyRegistry {
     const subscriptions: { dispose(): void }[] = []
     const session: LiveSession = {
       id,
+      commandId,
+      startedAt: Date.now(),
       process,
       subscriptions,
       status: 'running',
@@ -345,6 +350,13 @@ export class WorkspacePtyRegistry {
     }))
     this.sessions.set(id, session)
     return this.view(session)
+  }
+
+  /** Every terminal this Host runs, oldest first: in a shared box every attached page shows them (WebBoxes spec 039). */
+  list(): readonly WorkspacePtyListEntry[] {
+    return [...this.sessions.values()]
+      .map(session => ({ id: session.id, commandId: session.commandId, status: session.status, startedAt: session.startedAt }))
+      .sort((a, b) => a.startedAt - b.startedAt)
   }
 
   /** True when a live terminal has this id. */
