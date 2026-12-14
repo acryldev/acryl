@@ -1,3 +1,16 @@
+## 2026-12-14 - A shared box: who is attached, what a watcher may do, shared terminals, who asked (WebBoxes spec 039 steps 2 and 3)
+
+Several people can now open the same box's editor (the Blends frame) against its one Host and work together. Merged to main as d2062a5c13e46f0894c4fb66e46c23320b32c3d2.
+
+- Who is attached (f80903b639292d100612263e1ab1e3a76e19fbc3, 1748a4cb30bf01f62594cc93b619a9da02a97fb8, 8887b96d2ec571c9f38e64c2238fa1ff6f249b7f): `plugins/node-server/src/person.ts` reads the gate's `x-webbox-person`, `-name` and `-level` once per request and upgrade and runs the request as that person (`currentPerson`, also exported as `@acryldev/node-server/person`). At the watch level every change is refused in that one place (POST unless a read verb, the GETs that act, every socket but an allowlist), with the Host's RPC error envelope so the page shows why. No header means no gate: a laptop is unchanged.
+- Watchers read every file but secrets (.env*, keys, credentials) (39b116f22a8a7cf72ac764de0d71ddbf3c2281cb).
+- Presence (39b116f22a8a7cf72ac764de0d71ddbf3c2281cb): each frame page long-polls `/api/acryl-blends-frame/presence`; the bar shows the people, "N here" and "Watching".
+- Shared terminals (da7017644ae010a617bb759bcb5040b437f31ac6): the PTY registry lists its terminals, every page adds a tab for a shell someone else opened, and a watcher follows it on the output-only `/api/acryl-workspace/pty/watch`. Agent PTYs stay their starter's (spec 039 FR-006a).
+- An open file tab follows the file on disk (4597ee7f789e51534ca7393174f849a37cc1a620).
+- "Asked by <name>" under each answer (35cf1ea84833517b595682ded46ef28bc1de520b): the send gesture notes the person, the Host gives it to the chat's next `turn/start`. The first attempt through `agent/pre-step` never ran on a box's chat; the frame's element-selection context uses that same hook and is likely affected too (to be checked).
+
+Proven on a real box (room-proof, two browsers, an account at Watch and one at Prompt): webboxesai specs/039-shared-box-hosted-anywhere/step2.md and step3-proof.md. Boxes get it with the next template release.
+
 ## 2026-12-13 - @acryldev/durable brought to pi-durable 1.10.0, and main green again on every job
 
 - **The port (`019fd840f13bafae4491eb6f8a83c79379f53447`).** Upstream pi `fd7752ffd` (pi-durable 1.10.0) taken into every file and test we had ported from `203feef` (1.8.0): tool namespaces and pending namespaces (`harness/namespaces.ts`), the prompt sends only the tools and sections that changed, generation, compaction and submission fixes, and upstream's retry patterns; `codemode/src/names.ts` came along as `src/codemode/names.ts` because the tool task's name matching needs it. Three conflicts, all between our rewired imports and upstream's new code. Still left out, as before and listed in `plugins/durable/NOTICE.md`: code mode, tool search, images, JSONL and IndexedDB storage. This is webboxesai spec 030 FR-034, the step before the box room's session channels.
