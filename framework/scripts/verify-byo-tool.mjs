@@ -52,7 +52,7 @@ const commands = blocks
   )
 for (const expected of [
   'npx @acryldev/blends add kv --suite',
-  'npm install lowdb',
+  'npm install lowdb@7',
   'npx vitest run test/kv-lowdb.spec.ts',
   '.acryl/bin/acryl plugin add plugins/kv-default',
   '.acryl/bin/acryl plugin add plugins/visits',
@@ -82,7 +82,7 @@ try {
   // `npx @acryldev/blends add ...` is this checkout's command in the scratch app.
   run(process.execPath, [cli, 'add', 'kv', '--suite'], app)
   run('npm', ['install', '--no-audit', '--no-fund'], app)
-  run('npm', ['install', 'lowdb', '--no-audit', '--no-fund'], app)
+  run('npm', ['install', 'lowdb@7', '--no-audit', '--no-fund'], app)
   for (const [path, text] of files) {
     mkdirSync(dirname(join(app, path)), { recursive: true })
     writeFileSync(join(app, path), text)
