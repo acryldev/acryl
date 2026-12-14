@@ -174,7 +174,7 @@ export class NodeServer extends Service {
         // are enforced, and a watcher's change is refused before any gate, raw route or the router sees it. Everything after runs as that person.
         const person = personOf(incoming.headers)
         if (pathnameOf(incoming.url) === LEVELS_PATH) return new Response(null, { status: 204, headers: { 'x-webbox-levels': '1', 'cache-control': 'no-store' } })
-        if (person !== undefined && !mayRequest(person, incoming.method ?? 'GET', incoming.url)) return refusal(incoming.url)
+        if (person !== undefined && !mayRequest(person, incoming.method ?? 'GET', incoming.url)) return refusal(request as unknown as Request)
         return runAs(person, () => {
           // A gate decides before raw routes and the router (a host that keeps an app's URLs under a prefix answers a navigation the frame's root would
           // otherwise claim, and sends the app's own sub-resources to the router so a raw prefix cannot answer for the app): its answer is the request's.
