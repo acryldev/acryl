@@ -5,7 +5,7 @@ here any more: this repository holds the reusable building blocks and the `acryl
 
 | What | Where it is built and released | Released by |
 |---|---|---|
-| `acryl`, the selector and the terminal Control Center (npm) | this repository, `distribution/acryl-npm-launcher` | `node scripts/release-acryl.mjs --notes <file> --go` (an npm token for now; npm trusts `npm-publish.yml` for `acryl` too) |
+| `acryl`, the selector and the terminal Control Center (npm) | this repository, `distribution/acryl-npm-launcher` | `node scripts/release-acryl.mjs --notes <file> --go` pushes `pkg/distribution/acryl-npm-launcher/v<version>`; `.github/workflows/npm-publish.yml` packs it with `scripts/pack-npm-selector.mjs`, waits for the owner's approval (environment `npm-release`) and publishes it with npm trusted publishing, no token; the script then waits for npm to show the version, tags `acryl-v<version>`, makes the GitHub release Latest and points the Homebrew formula at the published tarball |
 | The terminal coding agent `acryl-cli` and the earlier browser surface `acryl-web` | https://github.com/acryldev/acryl-terminal | tag `v<version>` there: its `.github/workflows/release.yml` |
 | acrylblends (`@acryldev/blends`, create-blends, the frame) and every `@acryldev/*` package a new app installs | this repository | `bash framework/scripts/release-local.sh --go` pushes `blends-v<version>`; `.github/workflows/npm-publish.yml` packs, waits for the owner's approval (environment `npm-release`) and publishes with npm trusted publishing, no token |
 | ACRYL Control Center, ADE, SDE (installable apps) | their own repositories | `acrylblends pack` |
@@ -28,10 +28,12 @@ here any more: this repository holds the reusable building blocks and the `acryl
 2. **Publish the runtimes.** Download the four `.tgz` from the release and `npm publish ./<file> --access public` each (under `--tag next` first). The registry shows
    tarballs this size (125-150 MB) 20-35 minutes after publish returns; `curl -I https://registry.npmjs.org/acryl-cli-<target>/-/acryl-cli-<target>-<new>.tgz` answers 200
    when it is really there. npm refuses a version that exists, so a retry is safe.
-3. **The selector.** In `distribution/acryl-npm-launcher/package.json` set `version` (the tag) and `acrylRuntime` (`<new>`), land it, then
-   `node scripts/pack-npm-selector.mjs <out-dir>` (needs `pnpm install` and the build of `@acryldev/app-persistence`; the terminal Control Center is bundled into `launcher.js`)
-   and `npm publish ./<out-dir>/acryl-<version>.tgz --access public`. Pushing the tag `v<version>` runs the selector tests and the npm round trip on three OSes
-   and attaches the tarball to a GitHub release; it publishes to npm only when the repository variable `ACRYL_PUBLISH_SELECTOR_NPM` is `true` (with the `NPM_TOKEN` secret).
+3. **The selector.** In `distribution/acryl-npm-launcher/package.json` set `version` and `acrylRuntime` (`<new>`), land it on main, then
+   `node scripts/release-acryl.mjs --notes <file.md> --go` (dry run without `--go`): it packs the selector with `scripts/pack-npm-selector.mjs`, pushes
+   `pkg/distribution/acryl-npm-launcher/v<version>`, waits for `.github/workflows/npm-publish.yml` to pass its pack job and for the owner to approve the
+   `npm-release` environment (npm trusted publishing, no token), waits until npm shows `acryl@<version>` and fetches that tarball, then pushes the tag
+   `acryl-v<version>`, makes the GitHub release Latest with the tarball and updates the Homebrew formula (`acryldev/homebrew-tap`, `Formula/acryl.rb`).
+   `node scripts/release-acryl.mjs --check` compares npm `latest` with the GitHub Latest release at any time.
 4. **Prove it from npm** under a scratch HOME on a machine that is not the one you built on: `npx acryl@<version> --version`, `--help`, the terminal Control Center in a
    terminal, and `acryl ade --tui --version` (it downloads the runtime from npm, then prints `<new>`). Then promote the tags to `latest`.
 

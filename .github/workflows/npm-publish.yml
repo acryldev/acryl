@@ -7,8 +7,9 @@ name: npm publish
 # package (npm trust github <pkg> --file npm-publish.yml --repo acryldev/acryl --env npm-release).
 # Run by hand (workflow_dispatch) it packs and checks only, so the whole path can be tried at any time without publishing.
 # A brand-new package cannot be published here the first time (npm trusts a workflow only for a package that exists): release-local.sh --go --token.
-# One package outside the framework's release (such as @acryldev/session-move): push the tag pkg/<its folder>/v<version> on a landed main commit,
-# for example pkg/plugins/session-move/v0.2.0; its @acryldev dependencies must already be on npm at the versions it names.
+# One package outside the framework's release: push the tag pkg/<its folder>/v<version> on a landed main commit; its @acryldev dependencies must already
+# be on npm at the versions it names. @acryldev/session-move is pkg/plugins/session-move/v0.2.0. acryl is pkg/distribution/acryl-npm-launcher/v<version>
+# (scripts/release-acryl.mjs --go pushes it) and is packed with scripts/pack-npm-selector.mjs, which publishes the stripped selector manifest.
 on:
   push:
     tags: ['blends-v*', 'pkg/**']
@@ -56,7 +57,12 @@ jobs:
           pnpm --filter "$name..." run build
           (cd "$dir" && pnpm run --if-present typecheck && pnpm run --if-present test)
           mkdir -p "$RUNNER_TEMP/release"
-          (cd "$dir" && pnpm pack --pack-destination "$RUNNER_TEMP/release")
+          if [ "$name" = acryl ]; then
+            # The selector ships the stripped manifest pack-npm-selector.mjs writes (no scripts or devDependencies), not the build-time package.json.
+            node scripts/pack-npm-selector.mjs "$RUNNER_TEMP/release"
+          else
+            (cd "$dir" && pnpm pack --pack-destination "$RUNNER_TEMP/release")
+          fi
           tgz=$(cd "$RUNNER_TEMP/release" && ls *.tgz)
           # Every @acryldev dependency it names must already be on npm, or nobody can install it.
           deps=$(tar -xzOf "$RUNNER_TEMP/release/$tgz" package/package.json | node -e 'const d=JSON.parse(require("fs").readFileSync(0)).dependencies??{};for(const[k,v]of Object.entries(d))if(k.startsWith("@acryldev/"))console.log(k+"@"+v)')
