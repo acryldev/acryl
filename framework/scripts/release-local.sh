@@ -298,7 +298,7 @@ if [ "$GO" = 1 ] && [ "$TOKEN" = 0 ]; then
   outward git push git@github.com:acryldev/acryl.git "refs/tags/$t"
   run=""
   for _ in $(seq 1 20); do
-    run=$(gh run list --repo acryldev/acryl --workflow npm-publish.yml --event push --limit 20 --json databaseId,headBranch --jq ".[] | select(.headBranch == \"$t\") | .databaseId" | head -1)
+    run=$(gh run list --repo acryldev/acryl --workflow npm-publish.yml --event push --limit 20 --commit "$commit" --json databaseId,headBranch --jq ".[] | select(.headBranch == \"$t\") | .databaseId" | head -1)
     [ -n "$run" ] && break; sleep 15
   done
   [ -n "$run" ] || die "no npm-publish.yml run started for $t within 5 min"
