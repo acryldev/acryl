@@ -64,3 +64,66 @@ describe('acryl attach', () => {
     expect(presenceUrl('https://webboxes.ai', 'a b')).toBe('https://webboxes.ai/api/webboxes/a%20b/attach')
   })
 })
+
+describe('acryl attach --share session', () => {
+  it('sends the turns its hooks report as rising events, drops what the box took, and leaves', async () => {
+    const { mkdtemp, writeFile, rm } = await import('node:fs/promises')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const dir = await mkdtemp(join(tmpdir(), 'attach-share-'))
+    const transcript = join(dir, 'session.jsonl')
+    await writeFile(transcript, [
+      JSON.stringify({ type: 'user', message: { content: 'hi' } }),
+      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'thinking', thinking: 'hidden' }, { type: 'text', text: 'The tests pass.' }] } }),
+    ].join('\n'))
+    const posts: Array<{ readonly visibility: number; readonly leave: boolean; readonly events: Array<{ n: number; kind: string; text: string; tool?: string }> }> = []
+    const gets: URLSearchParams[] = []
+    let held = 0
+    const fetcher = async (input: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as (typeof posts)[number]
+        posts.push(body)
+        for (const event of body.events) held = Math.max(held, event.n)
+        return Response.json({ attached: true, frame: 200, last: held, floor: 1 })
+      }
+      gets.push(new URL(input).searchParams)
+      return new Response(null, { status: 200 })
+    }
+    const lines: string[] = []
+    const code = await attach({
+      base: 'https://webboxes.example', token: TOKEN, box: 'box-1', agent: 'claude', args: [], fetch: fetcher, out: line => lines.push(line), env: {}, share: true,
+      run: async (_command, _args, env) => {
+        const hook = (state: string, input: Record<string, unknown>) => fetch(env.ACRYL_ATTACH_URL ?? '', { method: 'POST', headers: { authorization: `Bearer ${env.ACRYL_ATTACH_SECRET ?? ''}`, 'x-acryl-state': state, 'content-type': 'application/json' }, body: JSON.stringify(input) })
+        await hook('working', { hook_event_name: 'UserPromptSubmit', prompt: 'run the tests', transcript_path: transcript })
+        await hook('working', { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'npm test\nsecond line' }, tool_response: { stdout: 'ok' }, transcript_path: transcript })
+        await hook('idle', { hook_event_name: 'Stop', transcript_path: transcript })
+        await new Promise(resolve => setTimeout(resolve, 50))
+        return 0
+      },
+    })
+    await rm(dir, { recursive: true, force: true })
+    expect(code).toBe(0)
+    const events = posts.flatMap(post => post.events)
+    expect(events.map(event => [event.n, event.kind, event.text])).toEqual([
+      [1, 'user', 'run the tests'],
+      [2, 'tool', 'Bash: npm test'],
+      [3, 'assistant', 'The tests pass.'],
+    ])
+    expect(posts.every(post => post.visibility === 2)).toBe(true)
+    expect(gets.at(-1)?.get('leave')).toBe('1')
+    expect(lines[0]).toContain('Prompt access')
+  })
+
+  it('falls back to level 1 beats when the box is too old to take a session', async () => {
+    const gets: URLSearchParams[] = []
+    const fetcher = async (input: string, init?: RequestInit) => {
+      if (init?.method === 'POST') return new Response('not found', { status: 404 })
+      gets.push(new URL(input).searchParams)
+      return new Response(null, { status: 200 })
+    }
+    const lines: string[] = []
+    await attach({ base: 'https://webboxes.example', token: TOKEN, box: 'box-1', agent: 'claude', args: [], fetch: fetcher, out: line => lines.push(line), env: {}, share: true, run: async () => 0 })
+    expect(lines.join('\n')).toContain('too old to show a session')
+    expect(gets.at(-1)?.get('leave')).toBe('1')
+  })
+})

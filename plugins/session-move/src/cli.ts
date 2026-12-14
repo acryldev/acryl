@@ -70,7 +70,7 @@ Commands:
   watch <session-id> --box <box-id>    watch the box run the session; Ctrl+C stops watching only
   resume <session-id> --box <box-id>   open the session in the box so it goes on running there
   back <session-id> --box <box-id>     take the session back: the box's new turns are added here
-  attach --box <box-id> [--agent claude|codex|pi|<command>] [-- <agent options>]
+  attach --box <box-id> [--agent claude|codex|pi|<command>] [--share session] [-- <agent options>]
                           run your own coding agent here and show the box's team it is attached (also: acryl attach)
 
 Options for every command:
@@ -114,12 +114,17 @@ A token that can read is enough.
 
 Opens the session in the box, which makes it go on running there. Only while the box holds the session.
 `,
-  attach: `acryl attach --box <box-id> [--agent claude|codex|pi|<command>] [-- <agent options>]
+  attach: `acryl attach --box <box-id> [--agent claude|codex|pi|<command>] [--share session [--share-results]] [-- <agent options>]
 
 Runs your coding agent in this terminal (default claude) and shows the box's team that it is attached: "Alex · Claude Code · working".
 The agent stays yours (your login, your subscription); the team sees only that it is attached, its name and what it is doing, never its
 conversation. Claude Code reports working, waiting for you and idle itself; other agents show as attached. When the agent exits it is detached.
 A token that can read is enough.
+
+--share session   (Claude Code) also show its session, read-only, to the people in the box with Prompt access or more: what you ask, what it
+                  answers, one line per tool call. Secrets in known shapes are hidden; anything else you paste is shared. The box keeps it
+                  in memory only, until the agent leaves.
+--share-results   with --share session, tool output too (each cut to 4000 characters).
 `,
   back: `acryl cloud back <session-id> --box <box-id> [--model provider/modelId] [--sessions <folder>]
 
@@ -567,6 +572,8 @@ type Values = {
   'yes-remove-keys'?: boolean | undefined
   'message-id'?: string | undefined
   agent?: string | undefined
+  share?: string | undefined
+  'share-results'?: boolean | undefined
   help?: boolean | undefined
 }
 
@@ -598,6 +605,8 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
           'yes-remove-keys': { type: 'boolean' },
           'message-id': { type: 'string' },
           agent: { type: 'string' },
+          share: { type: 'string' },
+          'share-results': { type: 'boolean' },
           help: { type: 'boolean', short: 'h' },
         },
       })
@@ -625,7 +634,9 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
     const base = readBase(surroundings)
     if (command === 'attach') {
       const box = need(values.box, '--box <box-id>')
-      return await attach({ base, token, box, agent: values.agent ?? 'claude', args: parsed.positionals, fetch: io.fetch, out, env: io.env })
+      if (values.share !== undefined && values.share !== 'session') throw new CliError('--share takes one value: session. Try: acryl attach --help', 2)
+      if (values['share-results'] === true && values.share === undefined) throw new CliError('--share-results needs --share session. Try: acryl attach --help', 2)
+      return await attach({ base, token, box, agent: values.agent ?? 'claude', args: parsed.positionals, fetch: io.fetch, out, env: io.env, share: values.share === 'session', shareResults: values['share-results'] === true })
     }
     const target = (thread: string): SendTarget => ({
       base,
