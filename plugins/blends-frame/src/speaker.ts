@@ -72,6 +72,11 @@ export class SpeakerInbox {
   }
 }
 
+const sourceKindOf = (message: unknown): string => {
+  const source = message !== null && typeof message === 'object' ? (message as { source?: { kind?: unknown } }).source : undefined
+  return typeof source?.kind === 'string' ? source.kind : '?'
+}
+
 /** Whether a message handed to a step is one a person wrote (its source is `user`), not context a plugin added. */
 export function isFromPerson(message: unknown): boolean {
   const source = message !== null && typeof message === 'object' ? (message as { source?: unknown }).source : undefined
@@ -93,16 +98,19 @@ export function speakerSource(speaker: Speaker): { readonly kind: 'acryl-speaker
 }
 
 /** Queue the note at the step that reads its message. @returns the listener's disposer. */
-export function installSpeakerContext(ctx: object, inbox: SpeakerInbox, report: (cause: unknown) => void): () => void {
+export function installSpeakerContext(ctx: object, inbox: SpeakerInbox, report: (cause: unknown) => void, trace: (line: string) => void = () => {}): () => void {
   const events = ctx as PreStepEvents
   return events.on('agent/pre-step', async (payload, next) => {
     const decision = await next()
     if (decision.kind === 'reject') return decision
     try {
       // A step that carries a new message from a person (the loop hands it to the step; it is logged after) is the one the note belongs to.
-      if (!decision.messages.some(isFromPerson)) return decision
+      const fromPerson = decision.messages.some(isFromPerson)
+      if (inbox.used) trace(`pre-step turn ${String(payload.turn)} step ${String(payload.step)}: ${String(decision.messages.length)} messages, from a person: ${String(fromPerson)}, sources: ${decision.messages.map(sourceKindOf).join(',')}`)
+      if (!fromPerson) return decision
       const session = payload.agent.session
       const speaker = inbox.used ? await inbox.takeSoon(session.id, Date.now(), WAIT_MS) : undefined
+      trace(`pre-step ${session.id}: note ${speaker === undefined ? 'none' : 'taken'}`)
       if (speaker === undefined) return decision
       return {
         ...decision,

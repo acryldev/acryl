@@ -843,6 +843,8 @@ export function frameRoutes({ state, report = () => {}, plugins, graph, feedback
       if (session === undefined) return c.json(error('the note needs its chat'), 400)
       const person = currentPerson()
       if (person?.name !== undefined) speakers.note(session, { id: person.id, name: person.name })
+      // shortcut: a trace line while the shared-box author row is proven on a real box (spec 039); remove once it is.
+      console.info(`@acryldev/blends-frame speaker: note for ${session}: ${person === undefined ? 'no person' : `level ${String(person.level)}, name ${person.name === undefined ? 'none' : 'set'}`}`)
       return c.json({ ok: true }, 202)
     })
   }
@@ -1163,7 +1165,7 @@ export function apply(ctx: Context, config: FrameConfig = {}): void {
     ctx.effect(
       () => installSpeakerContext(ctx, speakers, (cause) => {
         ctx.logger.error(`@acryldev/blends-frame: the message's author did not reach the chat: ${cause instanceof Error ? cause.message : String(cause)}`)
-      }),
+      }, (line) => { ctx.logger.info(`@acryldev/blends-frame speaker: ${line}`) }),
       "@acryldev/blends-frame: the message's author as context",
     )
     ctx.router.route('/', frameRoutes({
