@@ -74,6 +74,6 @@ jobs:
           while read -r file; do
             id=$(tar -xzOf "release/$file" package/package.json | node -p 'const p=JSON.parse(require("fs").readFileSync(0));p.name+"@"+p.version')
             if npm view "$id" version >/dev/null 2>&1; then echo "already on npm: $id"; continue; fi
-            npm publish "release/$file" --access public --provenance
+            npm publish "./release/$file" --access public --provenance
             echo "published $id"
           done < release/order.txt
