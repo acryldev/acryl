@@ -20,7 +20,7 @@ import { error } from '@acryldev/loopback-http'
 import { INVALID_JSON, jsonBody, ownPage, privateApi, readJson } from '@acryldev/loopback-http/router'
 import { currentPerson } from '@acryldev/node-server/person'
 import { Presence, validTab } from './presence.ts'
-import { installSpeakerContext, SpeakerInbox } from './speaker.ts'
+import { startedTurn, TurnSpeakers } from './speaker.ts'
 import { storeRootOf } from '@acryldev/plugin-hub-core'
 import { GitRunner, Versions } from '@acryldev/versions'
 import * as workspaceHost from '@acryldev/workspace'
@@ -428,7 +428,7 @@ export interface FrameRoutesDeps {
   /** Who has the frame open (WebBoxes spec 039). */
   readonly presence?: Presence
   /** Who wrote each chat message in a shared box (./speaker.ts). */
-  readonly speakers?: SpeakerInbox
+  readonly speakers?: TurnSpeakers
   /** The element picks waiting for the step that reads the message they belong to (./selection-context.ts). */
   readonly selection?: SelectionInbox
   /** Share the whole app to GitHub (Settings > Share), through the app's own share command. */
@@ -837,15 +837,19 @@ export function frameRoutes({ state, report = () => {}, plugins, graph, feedback
     })
   }
   if (speakers !== undefined) {
-    // The composer's send gesture in a shared box: the gate's person wrote the message about to reach this chat. Nothing to note without a gate.
+    // The composer's send gesture in a shared box: the gate's person is about to start a turn in this chat. Nothing to note without a gate.
     app.post(FRAME_SPEAKER_PATH, ownPage, jsonBody(), async (c) => {
       const session = sessionOf(await readJson(c))
       if (session === undefined) return c.json(error('the note needs its chat'), 400)
       const person = currentPerson()
       if (person?.name !== undefined) speakers.note(session, { id: person.id, name: person.name })
-      // shortcut: a trace line while the shared-box author row is proven on a real box (spec 039); remove once it is.
-      console.info(`@acryldev/blends-frame speaker: note for ${session}: ${person === undefined ? 'no person' : `level ${String(person.level)}, name ${person.name === undefined ? 'none' : 'set'}`}`)
       return c.json({ ok: true }, 202)
+    })
+    // Who asked each turn of a chat, for the line under its answers.
+    app.get(FRAME_SPEAKER_PATH, ownPage, (c) => {
+      const session = c.req.query('session')
+      if (session === undefined || session === '') return c.json(error('which chat?'), 400)
+      return c.json({ turns: speakers.of(session) })
     })
   }
   if (selection !== undefined) {
@@ -1123,7 +1127,13 @@ export function apply(ctx: Context, config: FrameConfig = {}): void {
       report,
     })
     // DSH announces every event of every chat session here; `workspace/changes` is the one that says a turn changed files.
-    const stopListening = (ctx as unknown as SessionEvents).on('session/event', (session, event) => { autoSave.observe(session.id, event) })
+    // Who asked each turn in a shared box (./speaker.ts): noted at the send gesture, given to the chat's next turn/start.
+    const speakers = new TurnSpeakers()
+    const stopListening = (ctx as unknown as SessionEvents).on('session/event', (session, event) => {
+      autoSave.observe(session.id, event)
+      const turn = startedTurn(event)
+      if (turn !== undefined) speakers.started(session.id, turn)
+    })
     // No tool call may hold a chat forever (./tool-call-guard.ts).
     const stopGuard = guardToolCalls(ctx as unknown as ToolCallEvents, line => { ctx.logger.warn(line) }, hostIdentity(ctx.appInstance))
     // Nothing the agent runs sends the person's work out (git push, gh repo create, npm publish) without their yes (./outward-guard.ts).
@@ -1159,14 +1169,6 @@ export function apply(ctx: Context, config: FrameConfig = {}): void {
         ctx.logger.error(`@acryldev/blends-frame: the selected element did not reach the chat: ${cause instanceof Error ? cause.message : String(cause)}`)
       }),
       '@acryldev/blends-frame: the picked element as context',
-    )
-    // Who wrote each message in a shared box (./speaker.ts): noted at the send gesture, taken at the step that reads the message.
-    const speakers = new SpeakerInbox()
-    ctx.effect(
-      () => installSpeakerContext(ctx, speakers, (cause) => {
-        ctx.logger.error(`@acryldev/blends-frame: the message's author did not reach the chat: ${cause instanceof Error ? cause.message : String(cause)}`)
-      }, (line) => { ctx.logger.info(`@acryldev/blends-frame speaker: ${line}`) }),
-      "@acryldev/blends-frame: the message's author as context",
     )
     ctx.router.route('/', frameRoutes({
       state,

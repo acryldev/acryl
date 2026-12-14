@@ -21,6 +21,7 @@ import { ChatsStore, createRealChatsApi, type MainViewNavigation, type Workspace
 import { AppReloadStore } from './app-reload.ts'
 import { PresenceStore } from './presence.ts'
 import { SpeakerNote, type SpeakerNoteProps } from './SpeakerNote.tsx'
+import { AskedBy } from './AskedBy.tsx'
 import { FrameStateStore, shouldReadOnTick } from './frame-state.ts'
 import { FILES_SEARCH_EVENT } from './FilesView.tsx'
 import { AgentsState, agentsSettingsPlugin, createWorkspaceAgentsApi, settingsSharedPlugin } from '@acryldev/workspace/ui'
@@ -515,12 +516,18 @@ export function apply(ctx: ClientContext): void {
     id: 'acryl-blends-saves',
     inject: (sessionId: string) => ({ sessionId, chatSaves }),
   }, TurnSaveFooter))
+  turnTail.inject('conversation.chat.turnTail', () => turnTail.register({
+    name: 'conversation.chat.turnTail',
+    id: 'acryl-blends-asked-by',
+    order: -10,
+    inject: (sessionId: string) => ({ sessionId }),
+  }, AskedBy))
 
   ctx.inject(['sessions'], (child) => {
     child.effect(() => chats.watch(child.sessions), '@acryldev/blends-frame: chats follow the sessions')
   })
 
-  // Who wrote each message in a shared box (./SpeakerNote.tsx, ../speaker.ts).
+  // Who asked each turn in a shared box: the send gesture tells the Host (./SpeakerNote.tsx), the line under the answer says it (./AskedBy.tsx).
   ctx.plugin({
     name: 'acryl-blends-frame-speaker',
     inject: ['slots', 'sessions'],

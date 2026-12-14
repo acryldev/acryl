@@ -1,21 +1,14 @@
 /**
- * Who wrote a chat message in a shared box (WebBoxes spec 039): several people talk to the same agent in the same chat, so each message from a
- * person carries a small context row naming them ("From Alex"), which everyone attached sees and the agent reads.
+ * Who asked each turn of a chat in a shared box (WebBoxes spec 039): several people talk to the same agent in the same chat, so each turn names the
+ * person who started it ("Asked by Dana"), under the answer, for everyone attached.
  *
- * It works like the element pick (./selection-context.ts): the composer's send gesture posts the chat's id to the Host out of band, the Host notes
- * who posted it (the gate's person, `currentPerson`), and the next `agent/pre-step` of that chat takes the note once and queues a user-role message
- * whose source is not `user`. The person's message keeps exactly their words. A note posted after that message was logged, or older than
- * {@link MAX_AGE_MS}, belongs to no message and is dropped. Without a gate (a laptop: one person) nothing is noted.
+ * The composer's send gesture posts the chat's id to the Host out of band (`note`), and the Host, which hears the chat's `turn/start` on
+ * `session/event` (as the auto-save does), gives the newest note to that turn. The note and the prompt race to the Host from the same gesture: a
+ * note up to {@link RACE_MS} before or after the turn's start belongs to it. Without a gate (a laptop: one person) nothing is noted.
+ *
+ * (The agent's pre-step hook would also let the agent read the name, but a box's chat runs its steps where the frame's hook is not reached; see
+ * webboxesai specs/039-shared-box-hosted-anywhere/step3-proof.md.)
  */
-import { boundContextSummary, createUserMessage, type ContextFormed } from '@deepseek-ai/dsh-llm'
-import { MAX_AGE_MS, type PreStepEvents } from './selection-context.ts'
-
-declare module '@deepseek-ai/dsh-llm' {
-  interface MessageSourceMap {
-    /** Who in a shared box wrote the message before it; one producer, one form (see ./speaker.ts). */
-    'acryl-speaker': { kind: 'acryl-speaker' } & ContextFormed
-  }
-}
 
 /** The person a note names, as the gate told the Host. */
 export interface Speaker {
@@ -23,102 +16,56 @@ export interface Speaker {
   readonly name: string
 }
 
-interface Pending {
-  readonly at: number
-  readonly speaker: Speaker
-}
-
-/** The notes waiting for their step, one per chat, consumed once. */
-export class SpeakerInbox {
-  private readonly pending = new Map<string, Pending>()
-
-  add(session: string, speaker: Speaker, now: number = Date.now()): void {
-    this.pending.set(session, { at: now, speaker })
-  }
-
-  /**
-   * The note that belongs to the message the chat logged at `messageAt`, once. The note and the message leave the page in the same gesture and race
-   * to the Host, so a note up to {@link RACE_MS} after the message still belongs to it.
-   */
-  take(session: string, messageAt: number, now: number = Date.now()): Speaker | undefined {
-    const entry = this.pending.get(session)
-    if (entry === undefined) return undefined
-    this.pending.delete(session)
-    if (entry.at > messageAt + RACE_MS || now - entry.at > MAX_AGE_MS) return undefined
-    return entry.speaker
-  }
-
-  /** {@link take}, waiting up to `ms` for a note still on its way (the first step of a turn starts as soon as the message is logged). */
-  async takeSoon(session: string, messageAt: number, ms: number): Promise<Speaker | undefined> {
-    const until = Date.now() + ms
-    for (;;) {
-      if (this.pending.has(session)) return this.take(session, messageAt)
-      if (Date.now() >= until) return undefined
-      await new Promise(resolve => setTimeout(resolve, 50))
-    }
-  }
-
-  /** Whether anyone in this box ever posted a note: only then is a step worth waiting for one (a laptop, or a chat driven by MCP alone, never waits). */
-  get used(): boolean {
-    return this.everUsed
-  }
-
-  private everUsed = false
-
-  /** Record a note (see {@link add}) and remember that this box has people who send them. */
-  note(session: string, speaker: Speaker, now: number = Date.now()): void {
-    this.everUsed = true
-    this.add(session, speaker, now)
-  }
-}
-
-const sourceKindOf = (message: unknown): string => {
-  const source = message !== null && typeof message === 'object' ? (message as { source?: { kind?: unknown } }).source : undefined
-  return typeof source?.kind === 'string' ? source.kind : '?'
-}
-
-/** Whether a message handed to a step is one a person wrote (its source is `user`), not context a plugin added. */
-export function isFromPerson(message: unknown): boolean {
-  const source = message !== null && typeof message === 'object' ? (message as { source?: unknown }).source : undefined
-  return source !== null && typeof source === 'object' && (source as { kind?: unknown }).kind === 'user'
-}
-
-/** How long after its message a note may arrive and still name it. */
+/** How far apart a note and its turn's start may be. */
 export const RACE_MS = 5000
-/** How long the first step of a turn waits for a note still on its way. */
-export const WAIT_MS = 1500
+/** Turns remembered per chat; older ones are forgotten (the row then says nothing). */
+const KEPT_TURNS = 500
 
-/** What the agent reads, and the row everyone sees. */
-export function speakerText(speaker: Speaker): string {
-  return `From ${speaker.name}: the message above was written by ${speaker.name}, one of the people working in this box together.`
-}
+export class TurnSpeakers {
+  private readonly notes = new Map<string, { readonly at: number; readonly speaker: Speaker }>()
+  private readonly waiting = new Map<string, { readonly at: number; readonly turn: number }>()
+  private readonly turns = new Map<string, Map<number, Speaker>>()
 
-export function speakerSource(speaker: Speaker): { readonly kind: 'acryl-speaker'; readonly form: 'notice'; readonly summary: string } {
-  return { kind: 'acryl-speaker', form: 'notice', summary: boundContextSummary(`From ${speaker.name}`) }
-}
+  constructor(private readonly now: () => number = Date.now) {}
 
-/** Queue the note at the step that reads its message. @returns the listener's disposer. */
-export function installSpeakerContext(ctx: object, inbox: SpeakerInbox, report: (cause: unknown) => void, trace: (line: string) => void = () => {}): () => void {
-  const events = ctx as PreStepEvents
-  return events.on('agent/pre-step', async (payload, next) => {
-    const decision = await next()
-    if (decision.kind === 'reject') return decision
-    try {
-      // A step that carries a new message from a person (the loop hands it to the step; it is logged after) is the one the note belongs to.
-      const fromPerson = decision.messages.some(isFromPerson)
-      if (inbox.used) trace(`pre-step turn ${String(payload.turn)} step ${String(payload.step)}: ${String(decision.messages.length)} messages, from a person: ${String(fromPerson)}, sources: ${decision.messages.map(sourceKindOf).join(',')}`)
-      if (!fromPerson) return decision
-      const session = payload.agent.session
-      const speaker = inbox.used ? await inbox.takeSoon(session.id, Date.now(), WAIT_MS) : undefined
-      trace(`pre-step ${session.id}: note ${speaker === undefined ? 'none' : 'taken'}`)
-      if (speaker === undefined) return decision
-      return {
-        ...decision,
-        messages: [...decision.messages, createUserMessage({ content: [{ type: 'text', text: speakerText(speaker) }], source: speakerSource(speaker) })],
-      }
-    } catch (cause) {
-      report(cause)
-      return decision
+  /** The page's send gesture: the gate's person is about to start a turn in this chat. */
+  note(session: string, speaker: Speaker): void {
+    const at = this.now()
+    const turn = this.waiting.get(session)
+    if (turn !== undefined && at - turn.at <= RACE_MS) {
+      this.waiting.delete(session)
+      this.give(session, turn.turn, speaker)
+      return
     }
-  })
+    this.notes.set(session, { at, speaker })
+  }
+
+  /** The chat started a turn: the fresh note is its person's; with none yet, the turn waits for one a moment. */
+  started(session: string, turn: number): void {
+    const at = this.now()
+    const note = this.notes.get(session)
+    this.notes.delete(session)
+    if (note !== undefined && at - note.at <= RACE_MS) this.give(session, turn, note.speaker)
+    else this.waiting.set(session, { at, turn })
+  }
+
+  /** Who asked each turn of a chat, by turn number. */
+  of(session: string): Readonly<Record<number, string>> {
+    const turns = this.turns.get(session)
+    return turns === undefined ? {} : Object.fromEntries([...turns].map(([turn, speaker]) => [turn, speaker.name]))
+  }
+
+  private give(session: string, turn: number, speaker: Speaker): void {
+    let turns = this.turns.get(session)
+    if (turns === undefined) this.turns.set(session, turns = new Map())
+    turns.set(turn, speaker)
+    if (turns.size > KEPT_TURNS) turns.delete(turns.keys().next().value as number)
+  }
+}
+
+/** A `turn/start` session event's turn number, or undefined for any other event. */
+export function startedTurn(event: { readonly type: string; readonly data: unknown }): number | undefined {
+  if (event.type !== 'turn/start') return undefined
+  const turn = event.data !== null && typeof event.data === 'object' ? (event.data as { turn?: unknown }).turn : undefined
+  return typeof turn === 'number' && Number.isInteger(turn) ? turn : undefined
 }

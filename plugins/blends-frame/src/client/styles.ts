@@ -94,6 +94,7 @@ body[data-dsh-desktop-platform="darwin"] .acrylBlendsBar { padding-left: 78px; }
 .acrylBlendsNote { margin: 4px 8px; color: var(--bf-dim); font-size: 12px; }
 /* Under a chat answer that changed the app (the mockup's .tool line): what it edited and the version it was saved as. */
 .acrylBlendsTurnSave { margin: 6px 0 2px; color: var(--bf-dim); font: 11px/1.4 ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
+.acrylBlendsAskedBy { margin: 2px 0 0; font-size: 11.5px; color: var(--bf-dim); }
 .acrylBlendsNote[data-error] { color: var(--bf-error); }
 .acrylBlendsMeta { margin-left: auto; color: var(--bf-dim); font-size: 11px; font-weight: 400; white-space: nowrap; }
 .acrylBlendsDot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--bf-faint); flex: none; }
