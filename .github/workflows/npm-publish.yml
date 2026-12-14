@@ -7,9 +7,11 @@ name: npm publish
 # package (npm trust github <pkg> --file npm-publish.yml --repo acryldev/acryl --env npm-release).
 # Run by hand (workflow_dispatch) it packs and checks only, so the whole path can be tried at any time without publishing.
 # A brand-new package cannot be published here the first time (npm trusts a workflow only for a package that exists): release-local.sh --go --token.
+# One package outside the framework's release (such as @acryldev/session-move): push the tag pkg/<its folder>/v<version> on a landed main commit,
+# for example pkg/plugins/session-move/v0.2.0; its @acryldev dependencies must already be on npm at the versions it names.
 on:
   push:
-    tags: ['blends-v*']
+    tags: ['blends-v*', 'pkg/**']
   workflow_dispatch:
 
 permissions:
@@ -37,13 +39,31 @@ jobs:
         with:
           bun-version: 1.4.3
       - name: The tag names the CLI's version
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && startsWith(github.ref_name, 'blends-v')
         run: |
           want="blends-v$(node -p "require('./framework/packages/cli/package.json').version")"
           [ "$GITHUB_REF_NAME" = "$want" ] || { echo "tag $GITHUB_REF_NAME, but the CLI at this commit is $want"; exit 1; }
       - run: pnpm install --frozen-lockfile
       - name: Pack and check everything this release publishes (the same script and checks as a local release)
+        if: ${{ !startsWith(github.ref_name, 'pkg/') }}
         run: bash framework/scripts/release-local.sh --pack-out "$RUNNER_TEMP/release"
+      - name: Pack the one package the pkg/<folder>/v<version> tag names
+        if: startsWith(github.ref_name, 'pkg/')
+        run: |
+          dir="${GITHUB_REF_NAME#pkg/}"; version="${dir##*/v}"; dir="${dir%/v*}"
+          name=$(node -p "require('./$dir/package.json').name"); have=$(node -p "require('./$dir/package.json').version")
+          [ "$have" = "$version" ] || { echo "tag says $version, but $dir/package.json is $have"; exit 1; }
+          pnpm --filter "$name..." run build
+          (cd "$dir" && pnpm run --if-present typecheck && pnpm run --if-present test)
+          mkdir -p "$RUNNER_TEMP/release"
+          (cd "$dir" && pnpm pack --pack-destination "$RUNNER_TEMP/release")
+          tgz=$(cd "$RUNNER_TEMP/release" && ls *.tgz)
+          # Every @acryldev dependency it names must already be on npm, or nobody can install it.
+          deps=$(tar -xzOf "$RUNNER_TEMP/release/$tgz" package/package.json | node -e 'const d=JSON.parse(require("fs").readFileSync(0)).dependencies??{};for(const[k,v]of Object.entries(d))if(k.startsWith("@acryldev/"))console.log(k+"@"+v)')
+          for dep in $deps; do
+            [ -n "$(npm view "$dep" version 2>/dev/null)" ] || { echo "not on npm: $dep"; exit 1; }
+          done
+          echo "$tgz" > "$RUNNER_TEMP/release/order.txt"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release
