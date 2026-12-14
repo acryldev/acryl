@@ -243,10 +243,14 @@ export function apply(ctx: ClientContext): void {
     let timer: ReturnType<typeof setTimeout> | undefined
     const follow = async (): Promise<void> => {
       try {
+        // A tab belongs to the checked-out branch; until the frame knows it, an added tab would belong to none and never show.
+        const view = frameState.getSnapshot()
+        if (view.status !== 'ready') throw new Error('the branch is not known yet')
+        const branch = view.state.branches.find(candidate => candidate.current)?.name
         for (const terminal of await tools.pty.list()) {
           if (terminal.commandId !== 'shell' || terminal.status !== 'running' || adopted.has(terminal.id)) continue
           adopted.add(terminal.id)
-          if (tabOfTerminal(tabs.getSnapshot(), terminal.id) === undefined) tabs.add(terminalTab(terminal.id))
+          if (tabOfTerminal(tabs.getSnapshot(), terminal.id) === undefined) tabs.add(branch === undefined ? terminalTab(terminal.id) : { ...terminalTab(terminal.id), branch })
         }
       } catch {
         // An older Host without the list, or a restart: try again on the next round.
