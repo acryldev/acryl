@@ -90,18 +90,22 @@ describe('acryl attach --share session', () => {
       return new Response(null, { status: 200 })
     }
     const lines: string[] = []
-    const code = await attach({
-      base: 'https://webboxes.example', token: TOKEN, box: 'box-1', agent: 'claude', args: [], fetch: fetcher, out: line => lines.push(line), env: {}, share: true,
-      run: async (_command, _args, env) => {
-        const hook = (state: string, input: Record<string, unknown>) => fetch(env.ACRYL_ATTACH_URL ?? '', { method: 'POST', headers: { authorization: `Bearer ${env.ACRYL_ATTACH_SECRET ?? ''}`, 'x-acryl-state': state, 'content-type': 'application/json' }, body: JSON.stringify(input) })
-        await hook('working', { hook_event_name: 'UserPromptSubmit', prompt: 'run the tests', transcript_path: transcript })
-        await hook('working', { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'npm test\nsecond line' }, tool_response: { stdout: 'ok' }, transcript_path: transcript })
-        await hook('idle', { hook_event_name: 'Stop', transcript_path: transcript })
-        await new Promise(resolve => setTimeout(resolve, 50))
-        return 0
-      },
-    })
-    await rm(dir, { recursive: true, force: true })
+    let code: number
+    try {
+      code = await attach({
+        base: 'https://webboxes.example', token: TOKEN, box: 'box-1', agent: 'claude', args: [], fetch: fetcher, out: line => lines.push(line), env: {}, share: true,
+        run: async (_command, _args, env) => {
+          const hook = (state: string, input: Record<string, unknown>) => fetch(env.ACRYL_ATTACH_URL ?? '', { method: 'POST', headers: { authorization: `Bearer ${env.ACRYL_ATTACH_SECRET ?? ''}`, 'x-acryl-state': state, 'content-type': 'application/json' }, body: JSON.stringify(input) })
+          await hook('working', { hook_event_name: 'UserPromptSubmit', prompt: 'run the tests', transcript_path: transcript })
+          await hook('working', { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'npm test\nsecond line' }, tool_response: { stdout: 'ok' }, transcript_path: transcript })
+          await hook('idle', { hook_event_name: 'Stop', transcript_path: transcript })
+          await new Promise(resolve => setTimeout(resolve, 50))
+          return 0
+        },
+      })
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
     expect(code).toBe(0)
     const events = posts.flatMap(post => post.events)
     expect(events.map(event => [event.n, event.kind, event.text])).toEqual([
