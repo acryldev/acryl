@@ -842,7 +842,7 @@ export function frameRoutes({ state, report = () => {}, plugins, graph, feedback
       const session = sessionOf(await readJson(c))
       if (session === undefined) return c.json(error('the note needs its chat'), 400)
       const person = currentPerson()
-      if (person?.name !== undefined) speakers.add(session, { id: person.id, name: person.name })
+      if (person?.name !== undefined) speakers.note(session, { id: person.id, name: person.name })
       return c.json({ ok: true }, 202)
     })
   }
