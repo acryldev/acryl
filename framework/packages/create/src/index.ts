@@ -61,7 +61,7 @@ export const TEMPLATE_SUMMARY: Record<Template, string> = {
   notes: 'a multi-user notes app on the db port (sign-up, log-in, sessions)',
   chat: 'a chat app that streams an answer over server-sent events',
   todo: 'a to-do list on the router and state',
-  agent: 'the blank app with an offline agent that builds plugins into the running app',
+  agent: 'the blank app with the ACRYL frame chat and tools that build plugins into the running app',
 }
 /** Names that were templates once and still work. */
 export const TEMPLATE_ALIASES: Record<string, Template> = { 'acryl-app': 'agent' }

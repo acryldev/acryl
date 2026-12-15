@@ -2,21 +2,15 @@
   "plugins": [
     "instance",
     "router",
-    "home",
-    "state",
     "node-server",
-    "page",
-    "web-server",
-    "tasks",
-    "agent",
-    "openai",
-    "sandbox",
-    "extensions",
-    "builder",
-    "plugin-share",
-    "agent-panel",
     "manifest",
     "save",
-    "door"
+    "home",
+    "sandbox",
+    "extensions",
+    "plugin-share",
+    "door",
+    "web-server",
+    "page"
   ]
 }
