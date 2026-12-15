@@ -698,7 +698,14 @@ ${composition.stdout}`)
       Number(
         spawnSync(
           'curl',
-          ['-s', '-o', '/dev/null', '-w', '%{http_code}', `${origin}${page.api?.path ?? page.path}`],
+          [
+            '-s',
+            '-o',
+            '/dev/null',
+            '-w',
+            '%{http_code}',
+            `${origin}${page.api?.path ?? page.path}`,
+          ],
           { encoding: 'utf8' },
         ).stdout,
       )

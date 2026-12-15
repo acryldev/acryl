@@ -28,7 +28,8 @@ function run(command, args, cwd) {
 /** The workspace's publishable `@acryldev/*` packages, by name: `{ version, path }`. */
 function workspacePackages(repoRoot) {
   const listed = run('pnpm', ['-r', 'ls', '--json', '--depth', '-1'], repoRoot)
-  if (listed.status !== 0) throw new Error(`pnpm ls failed in ${repoRoot}:\n${listed.stdout}${listed.stderr}`)
+  if (listed.status !== 0)
+    throw new Error(`pnpm ls failed in ${repoRoot}:\n${listed.stdout}${listed.stderr}`)
   return new Map(
     JSON.parse(listed.stdout)
       .filter((entry) => entry.private !== true && String(entry.name).startsWith(SCOPE))
