@@ -76,6 +76,8 @@ generated Blend app the same names are the vendored plugin source in `plugins/ro
 - [Release notes @acryldev/create-blends 1.7.32](release-notes/create-blends-1.7.32.md) - released with blends 1.7.32
 - [Release notes @acryldev/blends 1.7.33](release-notes/blends-1.7.33.md) - the Dock and Cmd+Tab name a desktop app as its window does (desktop-shell 0.1.14)
 - [Release notes @acryldev/create-blends 1.7.33](release-notes/create-blends-1.7.33.md) - released with blends 1.7.33
+- [Release notes @acryldev/blends 1.7.52](release-notes/blends-1.7.52.md) - an upgrade keeps an app's DSH profile when its package was renamed
+- [Release notes @acryldev/create-blends 1.7.52](release-notes/create-blends-1.7.52.md) - released with blends 1.7.52
 - [Release notes @acryldev/blends 1.7.51](release-notes/blends-1.7.51.md) - a refused page channel stops retrying; a hosted frame says where it runs; skill-mcp-manager 1.3.3
 - [Release notes @acryldev/create-blends 1.7.51](release-notes/create-blends-1.7.51.md) - released with blends 1.7.51
 - [Release notes @acryldev/blends 1.7.50](release-notes/blends-1.7.50.md) - the editor bar shows an attached agent's shared session, read-only (blends-frame 0.5.0)
