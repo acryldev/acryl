@@ -4,7 +4,7 @@
 `/api/acryl-cloud-sessions` and owns the move (`@acryldev/session-move` is the library; this plugin is its UI and Host wiring). The Client half adds:
 
 - a **Continue in the cloud** button to the open chat's header (`conversation.session.header.actions`);
-- a **Continue in the cloud** action to a cold chat's row in the left list (`workspace.session.action`, the seat declared by `@acryldev/workspace` on its `desktop.sidebar` tree);
+- a small cloud icon button to a cold chat's row in the left list, shown on row hover or keyboard focus like the close button, with the accessible name and tooltip **Continue in the cloud** (`workspace.session.action`, the seat declared by `@acryldev/workspace` on its `desktop.sidebar` tree);
 - a dialog that explains why a live chat must be reopened first, and checks a cold chat's preflight.
 
 ## Known limits (v1 without `SessionController.close`)

@@ -25,6 +25,14 @@ export interface CloudRowActionProps {
 
 const noSessions: UseSessionsLike = <T,>(_selector: (state: SessionListLike) => T): T => undefined as T
 
+function CloudIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4.5 12.5h7a3 3 0 0 0 .6-5.94A4 4 0 0 0 4.6 7.1 2.8 2.8 0 0 0 4.5 12.5Z" />
+    </svg>
+  )
+}
+
 export function CloudRowAction({ sessionId, t, api, store, useSessions }: CloudRowActionProps): ReactNode {
   const view = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const sessionsHook = useSessions ?? noSessions
@@ -40,7 +48,7 @@ export function CloudRowAction({ sessionId, t, api, store, useSessions }: CloudR
         aria-label={t('rowAction')}
         onClick={(event) => { event.stopPropagation(); setDialogOpen(true) }}
       >
-        {t('rowAction')}
+        <CloudIcon />
       </button>
       {dialogOpen && <CloudDialog sessionId={sessionId} api={api} t={t} onClose={() => { setDialogOpen(false) }} />}
     </>
