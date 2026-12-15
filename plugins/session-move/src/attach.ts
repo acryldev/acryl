@@ -20,6 +20,12 @@ import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 
+/** The sentence a refusal carries (`{ message }`), or undefined when it carries none. */
+async function refusalOf(response: Response): Promise<string | undefined> {
+  const body = (await response.json().catch(() => undefined)) as { message?: unknown } | undefined
+  return typeof body?.message === 'string' && body.message.trim() !== '' ? body.message.trim() : undefined
+}
+
 /** A heartbeat is well inside the box's 40 s away window, so one lost ask never drops the row. */
 export const HEARTBEAT_MS = 15_000
 
@@ -188,14 +194,19 @@ export async function attach(options: AttachOptions): Promise<number> {
   let sending: Promise<void> | undefined
   let later: ReturnType<typeof setTimeout> | undefined
 
-  const answered = (response: Response): boolean => {
+  const answered = async (response: Response): Promise<boolean> => {
     if (response.ok) {
       if (failures > 0) options.out(`attach: the box sees ${name} again`)
       failures = 0
       return true
     }
     failures += 1
-    if (failures === 1) options.out(`attach: the box did not take the heartbeat (HTTP ${String(response.status)}); ${name} keeps running, retrying`)
+    if (failures !== 1) return false
+    // A refusal says why in a sentence (webboxes.ai: not your box, or the box requires the session shown: attach with --share session).
+    const reason = response.status === 403 ? await refusalOf(response) : undefined
+    options.out(reason === undefined
+      ? `attach: the box did not take the heartbeat (HTTP ${String(response.status)}); ${name} keeps running, retrying`
+      : `attach: the box refused ${name}: ${reason}`)
     return false
   }
   const unreachable = () => {
@@ -207,7 +218,7 @@ export async function attach(options: AttachOptions): Promise<number> {
   const ask = async (extra: Record<string, string>): Promise<void> => {
     const query = new URLSearchParams({ tab, agent: name, status, ...extra })
     try {
-      answered(await options.fetch(`${url}?${query.toString()}`, { headers: auth }))
+      await answered(await options.fetch(`${url}?${query.toString()}`, { headers: auth }))
     } catch {
       unreachable()
     }
@@ -225,7 +236,7 @@ export async function attach(options: AttachOptions): Promise<number> {
         options.out(`attach: this box is too old to show a session; it shows only that ${name} is attached`)
         return
       }
-      if (!answered(response)) return
+      if (!(await answered(response))) return
       const { last } = (await response.json().catch(() => ({}))) as { last?: unknown }
       if (typeof last === 'number') while (pending.length > 0 && pending[0]!.n <= last) pending.shift()
     } catch {

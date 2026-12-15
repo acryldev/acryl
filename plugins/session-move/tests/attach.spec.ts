@@ -130,4 +130,12 @@ describe('acryl attach --share session', () => {
     expect(lines.join('\n')).toContain('too old to show a session')
     expect(gets.at(-1)?.get('leave')).toBe('1')
   })
+  it('says why when the box refuses the agent, once, and keeps the agent running', async () => {
+    const lines: string[] = []
+    const sentence = 'This box requires the session of your agent to be shown (read-only, to people with Prompt access or more): attach with --share session.'
+    const refuse = async () => Response.json({ error: 403, message: sentence }, { status: 403 })
+    const code = await attach({ base: 'https://webboxes.example', token: TOKEN, box: 'box-1', agent: 'codex', args: [], fetch: refuse, out: line => lines.push(line), env: {}, run: async () => 0 })
+    expect(code).toBe(0)
+    expect(lines.filter(line => line.startsWith('attach: the box refused'))).toEqual([`attach: the box refused Codex: ${sentence}`])
+  })
 })
