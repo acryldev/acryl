@@ -109,6 +109,8 @@ export const FRAME_PAGE_PREFIX = '/app'
 export interface IdeProfileInput {
   /** The app's name: its folder name, and the profile's suffix. */
   readonly appName: string
+  /** The DSH profile an existing app already runs on: kept, so renaming the app's package never moves its chats and sessions to a new profile. */
+  readonly profile?: string
   /** `@deepseek-ai/dsh` exactly, never a range: DSH's APIs are pre-stable and a bump is a decision. */
   readonly dshVersion: string
   /** The framework's range or exact version. */
@@ -890,7 +892,7 @@ function overlayOf(
  * frame packages and a `dev` script on the app's own profile. An existing `package.json` keeps its keys; only the generated fields are set.
  */
 export function ideProfilePlan(input: IdeProfileInput, existing?: string): IdeProfilePlan {
-  const profile = profileNameFor(input.appName)
+  const profile = input.profile ?? profileNameFor(input.appName)
   const owned = input.owned ?? {}
   const packages = [
     ...(input.packages ?? FRAME_PACKAGES).map((entry) => ({
@@ -1042,6 +1044,13 @@ export function ownedOf(root: string): Record<string, string> {
   return owned
 }
 
+/** The profile name the app's launcher already carries (`const profileName = '...'`), or undefined for an app without one. */
+export function profileOfHost(root: string): string | undefined {
+  const host = join(root, 'scripts/ide-host.mjs')
+  if (!existsSync(host)) return undefined
+  return /^const profileName = '([a-z0-9-]+)'$/mu.exec(readFileSync(host, 'utf8'))?.[1]
+}
+
 function withAppFacts(root: string, input: IdeProfileInput): IdeProfileInput {
   const manifest = join(root, 'package.json')
   const declared = existsSync(manifest)
@@ -1053,8 +1062,10 @@ function withAppFacts(root: string, input: IdeProfileInput): IdeProfileInput {
       `${manifest}: acrylblends.root is ${JSON.stringify(declared)}; it is "frame" or "workspace"`,
     )
   const owned = ownedOf(root)
+  const profile = profileOfHost(root)
   return {
     ...input,
+    ...(profile === undefined ? {} : { profile }),
     ...doorOf(root),
     ...(Object.keys(owned).length === 0 ? {} : { owned }),
     ...(declared === undefined ? {} : { root: declared }),

@@ -495,3 +495,18 @@ test('an owned frame package is mounted from its built copy in plugins/, and a r
     /name: \.\/plugins\/blends-frame\/lib\/index\.js/u,
   )
 })
+
+test('an app renamed after it was made keeps the profile its launcher already runs on, so its chats stay where they are', () => {
+  const app = folder()
+  writeFileSync(join(app, 'package.json'), '{ "name": "acryl", "private": true }\n')
+  applyIdeProfile(app, { ...input, appName: 'acryl' })
+  assert.match(
+    readFileSync(join(app, 'scripts/ide-host.mjs'), 'utf8'),
+    /^const profileName = 'acrylblends-acryl'$/mu,
+  )
+  // The package is renamed (a hosted box took its own name); regenerating must not move it to acrylblends-invite-proof.
+  writeFileSync(join(app, 'package.json'), '{ "name": "invite-proof", "private": true }\n')
+  const again = planIdeProfileWrite(app, { ...input, appName: 'invite-proof' })
+  assert.equal(again.plan.profile, 'acrylblends-acryl')
+  assert.equal(again.files.find((file) => file.file === 'scripts/ide-host.mjs')?.state, 'same')
+})
