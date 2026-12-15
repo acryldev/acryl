@@ -11,8 +11,8 @@
 //    app's own page must fill the canvas beside the chat (mockup scenario 1: first run).
 // 4. In headless Chrome, the frame's surfaces are checked against the mockup's development scenarios: first run (the app in the canvas, no DSH
 //    onboarding over it), the left panel's branches and versions, the chat tab with History and the + menu, Files and Git, a terminal tab, Preview,
-//    and Settings with its sections and the plugin navigator. The agent template also runs the app's own panel and its PTY routes and sends a chat
-//    message through a local model; no account is driven (starting Claude is the driver gate's trust-prompt case).
+//    and Settings with its sections and the plugin navigator. The agent template also sends a chat message through the frame's chat panel with the
+//    app's agent tools offered to the model; no account is driven (starting Claude is the driver gate's trust-prompt case).
 // 5. It all stops and is removed; --keep leaves the scratch folder for a look.
 //
 // The template's page and the text it must show come from PAGES below; a template without an entry fails rather than skipping the canvas check.
@@ -215,12 +215,12 @@ async function until(fn, ms, every = 300) {
 /**
  * Where each template's own page lives behind the frame prefix, the text that proves it rendered, and (when the template has one) the JSON route that
  * proves its API answers there too. `blank`'s root is its JSON API; its page is /about. The agent template's root answers JSON unless the request takes a
- * page; its /settings page is the one that always renders. `notes` has no unauthenticated JSON route at the prefix, so its page is the proof.
+ * page; its /about page is the one that always renders. `notes` has no unauthenticated JSON route at the prefix, so its page is the proof.
  */
 const PAGES = {
-  // The blank app's root answers a page to a browser (the first tile) and JSON to an API client, like the agent template.
+  // The blank and agent apps' roots answer a page to a browser (the first tile) and JSON to an API client.
   blank: { path: '/app/about', text: 'About', api: { path: '/app' } },
-  agent: { path: '/app/settings', text: 'Settings', panel: true, api: { path: '/app' } },
+  agent: { path: '/app/about', text: 'About', api: { path: '/app' } },
   todo: { path: '/app', text: 'Todo', api: { path: '/app/api', list: true } },
   notes: { path: '/app/login', text: 'Log in' },
   chat: { path: '/app', text: 'Chat', api: { path: '/app/health' } },
@@ -385,27 +385,6 @@ try {
     )
       fail('add did not mount the showcase row right after plugin-share in blend.yaml')
     log('the showcase is added, after plugin-share')
-  }
-
-  if (page.panel === true) {
-    // The PTY driver is the second app row that serves its own routes: it must live under the app's mount too, and the terminal gate runs `node`
-    // itself, so the assertion does not depend on which coding agents are installed on the machine.
-    const add = spawnSync(process.execPath, [cli, 'add', 'driver-pty'], {
-      cwd: app,
-      encoding: 'utf8',
-      env,
-    })
-    if (add.status !== 0)
-      fail(`add driver-pty failed (exit ${String(add.status)}):\n${add.stdout}${add.stderr}`)
-    const blendFile = join(app, 'blend.yaml')
-    const blend = readFileSync(blendFile, 'utf8')
-    const configured = blend.replace(
-      '    - id: driver-pty\n      name: driver-pty\n',
-      '    - id: driver-pty\n      name: driver-pty\n      config:\n        programs:\n          node: []\n',
-    )
-    if (configured === blend) fail('add did not mount the driver-pty row in blend.yaml')
-    writeFileSync(blendFile, configured)
-    log('the panel and the PTY driver are added, with node as the terminal program')
   }
 
   // A release-prep commit raises versions npm does not have yet: those come from this checkout's packed tarballs, never from the registry.
@@ -722,7 +701,7 @@ ${composition.stdout}`)
       )
     return restarted
   }
-  await checkTileInBrowser(url, origin, jar, page, output, mock, restartSamePort)
+  await checkTileInBrowser(url, origin, jar, output, mock, restartSamePort)
   if (template !== 'todo') await checkFramedPull(app, origin, jar)
   if (template === 'blank' || template === 'agent') await checkCollectiveApp(app, origin, jar)
   // The frame's stable launch token end to end (119): verify-frame-token boots this app twice on its own port and asserts the same address after the
@@ -1336,7 +1315,7 @@ export async function check(ctx) {
  * surfaces are driven through the mockup's development scenarios: branches and versions, the chat tab with History and the + menu, Files and Git, a
  * terminal tab, Preview, and Settings with the plugin navigator. Settings > Models takes a key for a local mock model; no account is used.
  */
-async function checkTileInBrowser(url, origin, jar, page, output, mock, restartHost) {
+async function checkTileInBrowser(url, origin, jar, output, mock, restartHost) {
   const profile = mkdtempSync(join(tmpdir(), 'ide-template-tile-'))
   // When the tile's request dies (the iframe shows the browser's error page), its net log names why: ERR_CONNECTION_RESET, ERR_EMPTY_RESPONSE or
   // ERR_ABORTED. CI uploads the file as an artifact only when a gate fails, and the failure message carries its path.
@@ -1901,255 +1880,6 @@ async function checkTileInBrowser(url, origin, jar, page, output, mock, restartH
         15_000,
       )
 
-      // The agent template's own plugins run beside the host (the composition check above proves every row active), and the panel's routes belong under
-      // the app's mount: /app/api/agent-panel, where the app is served, not the host's own /api. Open the panel in the iframe, let its session load, and
-      // ask the app's own offline agent to add two numbers: the run starts and stops, and the answer lands in the panel's own log.
-      if (page.panel === true) {
-        const panel = await until(
-          async () =>
-            await evaluate(`(() => {
-            const iframe = document.querySelector('iframe.acrylAppCanvasFrame')
-            const host = iframe?.contentDocument?.querySelector('#agent-panel')
-            const root = host?.shadowRoot
-            const open = root?.querySelector('button.open')
-            if (!open) return undefined
-            // The panel marks itself ready once its form is wired; filing a submit before that is the half-wired state the gate saw once.
-            if (host.dataset.ready !== '1') return undefined
-            open.click()
-            const select = root.querySelector('select')
-            const drivers = [...select.options].map(option => option.value)
-            if (!drivers.includes('agent')) return undefined
-            select.value = 'agent'
-            // A person's pick fires a change event; it is constructed in the iframe's realm so the panel's own listener
-            // runs exactly as it does for a person. The gate never repairs the panel's DOM: if the panel does not switch
-            // itself to the agent's form, that is the failure to report.
-            const EventCtor = iframe.contentWindow?.Event ?? Event
-            select.dispatchEvent(new EventCtor('change', { bubbles: true }))
-            const logElement = root.querySelector('#log')
-            const formElement = root.querySelector('form')
-            const termElement = root.querySelector('#term')
-            const section = root.querySelector('section')
-            const shown =
-              logElement?.hidden === false && formElement?.hidden === false && termElement?.hidden === true
-            const textarea = root.querySelector('textarea')
-            // Type the way a person does (the native setter plus an input event), not a bare value assignment the page's own listeners would never see.
-            const message = 'add 2 3'
-            const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
-            if (setter !== undefined) setter.call(textarea, message)
-            else textarea.value = message
-            textarea.dispatchEvent(new Event('input', { bubbles: true }))
-            // Keep the very nodes this submit used: a failure then says whether they were still the panel's own (a remount or reload between typing and
-            // submit leaves them disconnected, and a stale data-ready mark on a reused host would let the gate act before the new form is wired).
-            window.__acrylPanelGate = { host, root, textarea, form: root.querySelector('form'), typedAt: Date.now(), iframe, view: iframe?.contentWindow, doc: iframe?.contentDocument ?? null, originAt: iframe?.contentWindow?.performance?.timeOrigin ?? null }
-            root.querySelector('form').requestSubmit()
-            return {
-              drivers,
-              select: select.value,
-              shown,
-              logHidden: logElement?.hidden ?? null,
-              formHidden: formElement?.hidden ?? null,
-              termHidden: termElement?.hidden ?? null,
-              panelVisible: section === null ? null : getComputedStyle(section).display !== 'none',
-              panelText: root.textContent?.slice(-300) ?? null,
-              value: textarea.value,
-              ready: host.dataset.ready ?? null,
-              following: host.dataset.following ?? null,
-              textareaConnected: textarea.isConnected,
-              textareaIsCurrent: textarea === root.querySelector('textarea'),
-              status: root.querySelector('#log')?.innerText?.slice(-300) ?? '',
-              reload: iframe?.contentWindow?.sessionStorage?.getItem('agent-panel-reload') ?? null,
-            }
-          })()`),
-          30_000,
-        )
-        if (panel === undefined) {
-          const detail = await evaluate(`(() => {
-            const iframe = document.querySelector('iframe.acrylAppCanvasFrame')
-            const doc = iframe?.contentDocument
-            const host = doc?.querySelector('#agent-panel')
-            return {
-              href: iframe?.contentWindow?.location?.href ?? null,
-              title: doc?.title ?? null,
-              scripts: [...(doc?.querySelectorAll('script[src]') ?? [])].map((script) => script.getAttribute('src')),
-              host: host === null || host === undefined ? null : { ready: host.dataset.ready ?? null, hasShadow: host.shadowRoot !== null },
-              text: doc?.body?.innerText?.slice(0, 300) ?? null,
-            }
-          })()`)
-          fail(
-            `the agent panel did not appear in the app's page, or its session did not load: ${JSON.stringify(detail)}; server said:\n${output.slice(-2500)}`,
-          )
-        }
-        if (panel.shown !== true)
-          fail(
-            `the agent panel did not switch to the agent's form when its driver was picked (no DOM repair by the gate): ${JSON.stringify(panel)}`,
-          )
-        // The offline agent answers in well under a second on a quiet machine; a loaded macOS runner once took longer than the old 30 s bound
-        // (run 41358355702) with the panel unchanged, so the wait is 60 s and a failure carries the panel's own log instead of only `undefined`.
-        const answered = await until(
-          async () =>
-            await evaluate(`(() => {
-            const iframe = document.querySelector('iframe.acrylAppCanvasFrame')
-            const root = iframe?.contentDocument?.querySelector('#agent-panel')?.shadowRoot
-            const logElement = root?.querySelector('#log')
-            const log = logElement?.innerText ?? ''
-            if (logElement?.hidden === true || !log.includes('The answer is 5.')) return undefined
-            return {
-              text: log.slice(-300),
-              visible: true,
-              send: root.querySelector('.send').disabled === false,
-              stopped: root.querySelector('.stop').disabled === true,
-            }
-          })()`),
-          60_000,
-        )
-        if (
-          answered === undefined ||
-          answered.visible !== true ||
-          answered.send !== true ||
-          answered.stopped !== true
-        ) {
-          const detail = await evaluate(`(() => {
-            const iframe = document.querySelector('iframe.acrylAppCanvasFrame')
-            const host = iframe?.contentDocument?.querySelector('#agent-panel')
-            const root = host?.shadowRoot
-            const gate = window.__acrylPanelGate
-            return {
-              log: root?.querySelector('#log')?.innerText?.slice(-600) ?? null,
-              logText: root?.querySelector('#log')?.textContent?.slice(-600) ?? null,
-              logHidden: root?.querySelector('#log')?.hidden ?? null,
-              send: root === undefined || root === null ? null : root.querySelector('.send')?.disabled,
-              stop: root === undefined || root === null ? null : root.querySelector('.stop')?.disabled,
-              drivers: root === undefined || root === null ? null : [...(root.querySelector('select')?.options ?? [])].map(option => option.value),
-              value: root?.querySelector('textarea')?.value ?? null,
-              ready: host?.dataset.ready ?? null,
-              following: host?.dataset.following ?? null,
-              // The nodes the submit used, against the panel that is there now: a disconnected textarea or form (or a different host) means the panel was
-              // remounted or the page reloaded between typing and submit; a current textarea with an empty log and no run means the form was not wired.
-              typedAt: gate?.typedAt ?? null,
-              typedTextareaConnected: gate === undefined ? null : gate.textarea.isConnected,
-              typedTextareaIsCurrent: gate === undefined || root === undefined || root === null ? null : gate.textarea === root.querySelector('textarea'),
-              typedFormConnected: gate === undefined ? null : gate.form.isConnected,
-              typedHostIsCurrent: gate === undefined ? null : gate.host === host,
-              // The document the submit was made in, against the one there now: a different origin time or document means the iframe navigated, and
-              // the loads below name when it happened (the panel's own reload would also carry the marker read next).
-              typedIframeIsCurrent: gate === undefined || iframe === undefined ? null : gate.iframe === iframe,
-              typedDocIsCurrent: gate === undefined || iframe === undefined || iframe === null ? null : gate.doc === iframe.contentDocument,
-              typedOriginAt: gate?.originAt ?? null,
-              originAt: iframe?.contentWindow?.performance?.timeOrigin ?? null,
-              href: iframe?.contentWindow?.location?.href ?? null,
-              loads: window.__acrylTileLoads?.slice(-10) ?? null,
-              repointed: window.__acrylTileRepointed ?? null,
-              outside: window.__acrylTileOutside ?? null,
-              // A panel-initiated page reload (a run that changed a plugin) is recorded before it happens; a failure dump says whether one was involved.
-              reload: iframe?.contentWindow?.sessionStorage?.getItem('agent-panel-reload') ?? null,
-            }
-          })()`)
-          // The CDP's own view of every frame navigation during this page: a subframe load the page script could not observe (or a top-level one) is
-          // named here, with the URL it went to.
-          const navigations = cdp
-            .events()
-            .filter((message) => message.method === 'Page.frameNavigated')
-            .slice(-10)
-            .map((message) => ({
-              frame: message.params?.frame?.id ?? null,
-              url: message.params?.frame?.url ?? null,
-            }))
-          fail(
-            `the panel's run did not start and stop in the app's page: ${JSON.stringify(answered)}; at submit: ${JSON.stringify(panel)}; panel: ${JSON.stringify(detail)}; navigations: ${JSON.stringify(navigations)}`,
-          )
-        }
-        log(
-          "the panel opens in the app, asks the app's own agent, and shows the answer (run started and stopped)",
-        )
-        // The same admission as the app's own server, never a looser one: the mounted path refuses a cross-site request, and an ask without the token.
-        const refused = (target, extra) =>
-          spawnSync('curl', ['-s', '-o', '/dev/null', '-w', '%{http_code}', ...extra, target], {
-            encoding: 'utf8',
-          }).stdout
-        const crossSite = refused(`${origin}/app/api/agent-panel/session`, [
-          '-H',
-          'Sec-Fetch-Site: cross-site',
-        ])
-        const noToken = refused(`${origin}/app/api/agent-panel/ask`, [
-          '-H',
-          'Sec-Fetch-Site: same-origin',
-          '-X',
-          'POST',
-          '-d',
-          '{"message":"add 2 3"}',
-        ])
-        if (crossSite !== '403' || noToken !== '403')
-          fail(
-            `the panel's admission is not the app's own: a cross-site session answered ${crossSite} and an ask without the token answered ${noToken}, both expected 403`,
-          )
-        log("the panel's endpoints keep the app's origin and token admission under the mount")
-
-        // The PTY driver is the second app-owned row with routes of its own: a session starts and stops at /app/api/driver-pty, the panel's session
-        // names the terminal view under the same mount, and the view module answers there. The same admission refuses a cross-site or untokened call.
-        const pty = await evaluate(`(async () => {
-          const session = await (await fetch('/app/api/agent-panel/session')).json()
-          const driver = session.drivers.find(entry => entry.kind === 'terminal')
-          if (driver === undefined) return { error: 'no terminal driver', drivers: session.drivers }
-          const headers = { 'content-type': 'application/json', 'x-agent-panel-token': session.token }
-          const view = await fetch(driver.view.module)
-          const started = await fetch('/app/api/driver-pty/sessions', { method: 'POST', headers, body: JSON.stringify({ driver: driver.name, cols: 80, rows: 24 }) })
-          const created = await started.json().catch(() => ({}))
-          if (started.status !== 200 || typeof created.id !== 'string')
-            return { error: 'start answered ' + started.status, body: created, view: view.status }
-          const stopped = await fetch('/app/api/driver-pty/' + created.id + '/stop', { method: 'POST', headers, body: '{}' })
-          return {
-            driver: driver.name,
-            view: driver.view,
-            viewStatus: view.status,
-            viewType: view.headers.get('content-type'),
-            started: started.status,
-            stopped: stopped.status,
-          }
-        })()`)
-        if (
-          pty === undefined ||
-          pty.started !== 200 ||
-          pty.stopped !== 200 ||
-          pty.viewStatus !== 200
-        )
-          fail(
-            `the PTY session did not start and stop at the app's mount: ${JSON.stringify(pty)} (server said:\n${output.slice(-1500)})`,
-          )
-        if (
-          pty.view?.prefix !== '/app/api/driver-pty' ||
-          !String(pty.view?.module ?? '').startsWith('/app/api/driver-pty/')
-        )
-          fail(`the terminal view is not under the app's mount: ${JSON.stringify(pty.view)}`)
-        log(
-          `the PTY starts and stops at /app/api/driver-pty (${pty.driver}); its view answers there`,
-        )
-        const crossSitePty = refused(`${origin}/app/api/driver-pty/sessions`, [
-          '-H',
-          'Sec-Fetch-Site: cross-site',
-          '-H',
-          'Content-Type: application/json',
-          '-X',
-          'POST',
-          '-d',
-          '{"driver":"pty:node"}',
-        ])
-        const noTokenPty = refused(`${origin}/app/api/driver-pty/sessions`, [
-          '-H',
-          'Sec-Fetch-Site: same-origin',
-          '-H',
-          'Content-Type: application/json',
-          '-X',
-          'POST',
-          '-d',
-          '{"driver":"pty:node"}',
-        ])
-        if (crossSitePty !== '403' || noTokenPty !== '403')
-          fail(
-            `the terminal's admission is not the panel's own: a cross-site session answered ${crossSitePty} and an untokened one answered ${noTokenPty}, both expected 403`,
-          )
-        log("the terminal's endpoints keep the app's origin and token admission under the mount")
-      }
-
       // A settings change is picked up on the next page load, and the frame restores the branch's chat beside the app.
       await cdp.send('Page.navigate', { url: `${origin}/` })
       const reloaded = await until(
@@ -2258,12 +1988,30 @@ async function checkTileInBrowser(url, origin, jar, page, output, mock, restartH
           fail(
             `the model request did not carry the entered key; requests: ${JSON.stringify(mock.requests.map((request) => ({ url: request.url, key: request.headers['x-api-key'] ?? null })))}`,
           )
+        // The agent template's own row: its agent-tools plugin registers the app's tools on the frame chat's DSH tools registry, so the model request offers them.
+        const asked = mock.requests.find((request) => request.headers['x-api-key'] === GATE_KEY)
+        let offered = []
+        try {
+          offered = (JSON.parse(asked?.body ?? '{}').tools ?? []).map((tool) => tool.name)
+        } catch {}
+        for (const toolName of [
+          'list_plugins',
+          'read_plugin',
+          'write_plugin',
+          'install_plugin',
+          'remove_plugin',
+          'package_plugin',
+        ])
+          if (!offered.includes(toolName))
+            fail(
+              `the frame chat did not offer the app's agent tool ${toolName} to the model; tools: ${JSON.stringify(offered)}`,
+            )
         const inPage = await evaluate(
           `document.documentElement.outerHTML.includes(${JSON.stringify(GATE_KEY)}) || document.body.innerText.includes(${JSON.stringify(GATE_KEY)})`,
         )
         if (inPage === true) fail('the API key is still in the page after it was stored')
         log(
-          'the chat sent a message with the key saved in Settings, and the local model answered; the page does not keep the key',
+          "the chat sent a message with the key saved in Settings and offered the app's agent tools to the model; the local model answered; the page does not keep the key",
         )
       }
 

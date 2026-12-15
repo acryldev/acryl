@@ -554,13 +554,51 @@ export class Extensions extends Service {
       name,
       inject: ['tools', 'sandbox'],
       apply: ((ctx: Context) => {
-        const tools = (ctx.get as (service: string) => unknown)('tools') as {
+        type LegacyTools = {
           register(
             tool: string,
             definition: { description: string; run(input: unknown): unknown },
           ): () => void
         }
-        ctx.effect(() => tools.register(name, { description, run: (input) => run(ctx, input) }))
+        type DshTools = {
+          schemas(): unknown
+          register(definition: {
+            name: string
+            description: string
+            parameters: { type: 'object'; properties: Record<string, never> }
+            output: {
+              schema: Record<string, never>
+              render(args: unknown, value: unknown): Array<{ type: 'text'; text: string }>
+            }
+            execute(args: unknown): Promise<unknown>
+          }): () => void
+        }
+        const tools = (ctx.get as (service: string) => unknown)('tools')
+        ctx.effect(() => {
+          // DSH's tool registry (the frame chat's, @deepseek-ai/dsh-tools) registers one definition with a canonical output and an execute;
+          // the app agent's tools service registers by name. The registry is told by its schemas() reader.
+          if (typeof (tools as Partial<DshTools>).schemas === 'function')
+            return (tools as DshTools).register({
+              name,
+              description,
+              parameters: { type: 'object', properties: {} },
+              output: {
+                schema: {},
+                render: (_args, value) => [
+                  {
+                    type: 'text',
+                    text:
+                      typeof value === 'string' ? value : (JSON.stringify(value ?? null) ?? 'null'),
+                  },
+                ],
+              },
+              execute: (input) => run(ctx, input),
+            })
+          return (tools as LegacyTools).register(name, {
+            description,
+            run: (input) => run(ctx, input),
+          })
+        })
       }) as PluginModule['apply'],
       check: async (ctx: Context) => {
         for (const [index, example] of (

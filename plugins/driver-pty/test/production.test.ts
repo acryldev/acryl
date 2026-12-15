@@ -107,8 +107,8 @@ test('the same app in development has all three (so the test above is sensitive)
   assert.equal((await app.router.request('/api/agent-panel/session', { headers: OWN })).status, 200)
 })
 
-test('the web templates leave the door out in production and start their plugins read-only (their features stay, nothing can be installed), and the agent template also leaves out its agent, builder and extensions unless ACRYL_PRODUCTION_KEEP names them', () => {
-  const read = (template: string) =>
+test('every template leaves the door and plugin sharing out in production and starts its plugins read-only (their features stay, nothing can be installed); the agent template keeps extensions', () => {
+  const read = (template: string, file = 'app.ts') =>
     readFileSync(
       join(
         import.meta.dirname,
@@ -121,11 +121,11 @@ test('the web templates leave the door out in production and start their plugins
         'templates',
         template,
         'src',
-        'app.ts',
+        file,
       ),
       'utf8',
     )
-  for (const template of ['blank', 'nodejs', 'notes', 'chat']) {
+  for (const template of ['blank', 'nodejs', 'notes', 'chat', 'agent']) {
     const text = read(template)
     assert.match(
       text,
@@ -133,6 +133,16 @@ test('the web templates leave the door out in production and start their plugins
       `${template} lets plugins be installed in production`,
     )
     assert.match(text, /leaveOut\.add\('acryl-door'\)/u, `${template} keeps the door in production`)
+    assert.match(
+      text,
+      /if \(process\.env\.NODE_ENV === 'production'\) leaveOut\.add\('plugin-share'\)/u,
+      `${template} keeps plugin sharing (pull and publish) in production`,
+    )
+    assert.match(
+      read(template, 'door.ts'),
+      /process\.env\.NODE_ENV !== 'production' && process\.env\.ACRYL_DOOR !== 'off'/u,
+      `${template}'s doorEnabled keeps the door on in production or with ACRYL_DOOR=off`,
+    )
   }
   // The chat template spends the model key for whoever reaches it: in production it is closed unless it has a token or is made public on purpose.
   const chatRoutes = readFileSync(
@@ -156,14 +166,8 @@ test('the web templates leave the door out in production and start their plugins
     /chatAccess\(process\.env\)/u,
     'chat mounts its routes without the access gate',
   )
-  const agentText = read('agent')
-  assert.match(
-    agentText,
-    /if \(!assistant && \(process\.env\.NODE_ENV === 'production' \|\| process\.env\.ACRYL_DOOR === 'off'\)\)\s*leaveOut\.add\('acryl-door'\)/u,
-    'the agent template leaves the door out in production unless the Assistant (page-only) needs it',
-  )
   assert.doesNotMatch(
-    agentText,
+    read('agent'),
     /leaveOut\.add\('extensions'\)/u,
     'the agent template is expected to keep extensions: the guide says so',
   )
