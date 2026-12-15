@@ -10,9 +10,9 @@
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, extname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path'
+import type {} from '@acryldev/instance'
 import type { Context } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import type {} from '@acryldev/instance'
 import { NAME } from '../extensions/index.ts'
 import { packagePlugin } from '../plugin-share/package.ts'
 
@@ -88,7 +88,11 @@ export function apply(ctx: Context, config: AgentToolsConfig = {}): void {
       description:
         'Read a file of a plugin in this app: input { name, file? } (default index.ts). Returns its text.',
       parameters: {
-        name: { type: 'string', required: true, description: 'The plugin folder name: lowercase letters, digits and dashes.' },
+        name: {
+          type: 'string',
+          required: true,
+          description: 'The plugin folder name: lowercase letters, digits and dashes.',
+        },
         file: { type: 'string', description: 'A file inside the plugin folder; default index.ts.' },
       },
       output,
@@ -108,12 +112,17 @@ export function apply(ctx: Context, config: AgentToolsConfig = {}): void {
       description:
         'Write files of a plugin into this app\'s plugins folder: input { name, files: { "index.ts": "..." } }. The folder is created; other files are kept. A plugin folder has an index.ts exporting name, inject and apply(ctx). Returns { ok, name, dir, written }.',
       parameters: {
-        name: { type: 'string', required: true, description: 'The plugin folder name: lowercase letters, digits and dashes.' },
+        name: {
+          type: 'string',
+          required: true,
+          description: 'The plugin folder name: lowercase letters, digits and dashes.',
+        },
         files: {
           type: 'object',
           additionalProperties: true,
           required: true,
-          description: 'Files to write: relative path (.ts, .js, .mjs, .json or .md) to its text, e.g. {"index.ts": "..."}.',
+          description:
+            'Files to write: relative path (.ts, .js, .mjs, .json or .md) to its text, e.g. {"index.ts": "..."}.',
         },
       },
       output,
@@ -131,7 +140,8 @@ export function apply(ctx: Context, config: AgentToolsConfig = {}): void {
         // Check every file before writing any: a refused file leaves the plugin as it was.
         const checked: Array<{ file: string; text: string }> = []
         for (const [path, text] of entries) {
-          if (typeof text !== 'string') throw new AgentToolsError(`${path}: the content must be text`)
+          if (typeof text !== 'string')
+            throw new AgentToolsError(`${path}: the content must be text`)
           const file = safeFile(path)
           if (relative(folder(plugin), join(folder(plugin), file)).startsWith('..'))
             throw new AgentToolsError(`"${path}" leaves the plugin folder`)
@@ -153,9 +163,13 @@ export function apply(ctx: Context, config: AgentToolsConfig = {}): void {
     defineTool({
       name: 'install_plugin',
       description:
-        'Install or update a plugin from its folder in this app\'s plugins folder, live: input { name }. Returns its real state (active, pending with what it waits for, or the error, with the previous version restored).',
+        "Install or update a plugin from its folder in this app's plugins folder, live: input { name }. Returns its real state (active, pending with what it waits for, or the error, with the previous version restored).",
       parameters: {
-        name: { type: 'string', required: true, description: 'The plugin folder name: lowercase letters, digits and dashes.' },
+        name: {
+          type: 'string',
+          required: true,
+          description: 'The plugin folder name: lowercase letters, digits and dashes.',
+        },
       },
       output,
       async execute(args) {
@@ -170,8 +184,15 @@ export function apply(ctx: Context, config: AgentToolsConfig = {}): void {
       description:
         'Remove an installed plugin from the running app: input { name, deleteSource? }. deleteSource true also deletes its folder.',
       parameters: {
-        name: { type: 'string', required: true, description: 'The plugin folder name: lowercase letters, digits and dashes.' },
-        deleteSource: { type: 'boolean', description: 'Also delete the plugin folder in plugins/.' },
+        name: {
+          type: 'string',
+          required: true,
+          description: 'The plugin folder name: lowercase letters, digits and dashes.',
+        },
+        deleteSource: {
+          type: 'boolean',
+          description: 'Also delete the plugin folder in plugins/.',
+        },
       },
       output,
       async execute(args) {
@@ -192,7 +213,11 @@ export function apply(ctx: Context, config: AgentToolsConfig = {}): void {
       description:
         'Turn a plugin into a standalone package other apps can pull: input { name, description? }. Writes the package folder and its release .tgz, the same bytes on every OS. Returns the folder, the file, its sha512 and its content digest.',
       parameters: {
-        name: { type: 'string', required: true, description: 'The plugin folder name: lowercase letters, digits and dashes.' },
+        name: {
+          type: 'string',
+          required: true,
+          description: 'The plugin folder name: lowercase letters, digits and dashes.',
+        },
         description: { type: 'string', description: 'One line describing the plugin package.' },
       },
       output,
@@ -202,7 +227,9 @@ export function apply(ctx: Context, config: AgentToolsConfig = {}): void {
           !existsSync(join(folder(plugin), 'index.ts')) &&
           !existsSync(join(folder(plugin), 'index.js'))
         ) {
-          throw new AgentToolsError(`${plugin} has no index.ts in ${folder(plugin)}; write it first`)
+          throw new AgentToolsError(
+            `${plugin} has no index.ts in ${folder(plugin)}; write it first`,
+          )
         }
         const description = args.description ?? `The ${plugin} Cordis plugin.`
         try {

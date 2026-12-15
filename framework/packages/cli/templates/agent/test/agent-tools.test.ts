@@ -5,8 +5,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { pinnedInstance, withPort } from '@acryldev/instance'
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { createApp } from '../src/app.ts'
 
 /** A plugin of its own: a route the app itself has can never shadow it. */
@@ -53,7 +53,10 @@ class FakeTools {
   }
 }
 
-const tick = () => new Promise<void>((resolve) => { setTimeout(resolve, 15) })
+const tick = () =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, 15)
+  })
 
 /** Provide the frame host's `tools` service and wait until the app's agent-tools row has registered its tools on it. */
 async function withFakeTools(app: Awaited<ReturnType<typeof createApp>>): Promise<FakeTools> {
@@ -69,14 +72,18 @@ async function withFakeTools(app: Awaited<ReturnType<typeof createApp>>): Promis
   return fake
 }
 
-async function call(fake: FakeTools, name: string, args: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+async function call(
+  fake: FakeTools,
+  name: string,
+  args: Record<string, unknown> = {},
+): Promise<Record<string, unknown>> {
   const definition = fake.definitions.get(name)
   assert.ok(definition, `tool ${name} is registered`)
   const value = await definition.execute(args, { signal: new AbortController().signal } as never)
   return JSON.parse(String(value)) as Record<string, unknown>
 }
 
-test('the app tools register on DSH\'s tools registry and build, update, restore and remove a plugin in the running app', async () => {
+test("the app tools register on DSH's tools registry and build, update, restore and remove a plugin in the running app", async () => {
   const project = await mkdtemp(join(scratch, 'agent-tools-project-'))
   const chosen = withPort(pinnedInstance(join(project, '.acrylblends'), { root: project }), 0)
   let app = await createApp(chosen, { listen: false })
@@ -94,7 +101,10 @@ test('the app tools register on DSH\'s tools registry and build, update, restore
     assert.ok(Array.isArray(listed.installed))
 
     // The chat writes a plugin and installs it live; the running app answers its route.
-    const written = await call(fake, 'write_plugin', { name: NAME, files: { 'index.ts': SOURCE('Hello') } })
+    const written = await call(fake, 'write_plugin', {
+      name: NAME,
+      files: { 'index.ts': SOURCE('Hello') },
+    })
     assert.equal(written.ok, true)
     assert.deepEqual(written.written, ['index.ts'])
     assert.equal((await call(fake, 'read_plugin', { name: NAME })).text, SOURCE('Hello'))
@@ -109,7 +119,9 @@ test('the app tools register on DSH\'s tools registry and build, update, restore
     assert.deepEqual(await (await app.root.router.request(`/${NAME}`)).json(), { text: 'Bonjour' })
     await call(fake, 'write_plugin', {
       name: NAME,
-      files: { 'index.ts': `export const name = '${NAME}'\nexport function apply() { throw new Error('refuses to start') }\n` },
+      files: {
+        'index.ts': `export const name = '${NAME}'\nexport function apply() { throw new Error('refuses to start') }\n`,
+      },
     })
     const broken = await call(fake, 'install_plugin', { name: NAME })
     assert.equal(broken.ok, false)
@@ -124,12 +136,18 @@ test('the app tools register on DSH\'s tools registry and build, update, restore
     assert.deepEqual(await (await app.root.router.request(`/${NAME}`)).json(), { text: 'Hello' })
 
     const restarted = await withFakeTools(app)
-    const packaged = await call(restarted, 'package_plugin', { name: NAME, description: 'A probe made by the agent tools test.' })
+    const packaged = await call(restarted, 'package_plugin', {
+      name: NAME,
+      description: 'A probe made by the agent tools test.',
+    })
     assert.equal(packaged.ok, true)
     assert.equal(typeof packaged.tarball, 'string')
 
     // Removing it from the running app and its folder takes the route away.
-    assert.equal((await call(restarted, 'remove_plugin', { name: NAME, deleteSource: true })).ok, true)
+    assert.equal(
+      (await call(restarted, 'remove_plugin', { name: NAME, deleteSource: true })).ok,
+      true,
+    )
     assert.equal((await app.root.router.request(`/${NAME}`)).status, 404)
   } finally {
     await app.stop()
@@ -145,9 +163,21 @@ test('the agent tools refuse a bad name, a path outside the plugin folder, and a
     const fake = await withFakeTools(app)
     const rejects = (name: string, args: Record<string, unknown>, pattern: RegExp) =>
       assert.rejects(() => call(fake, name, args), pattern)
-    await rejects('write_plugin', { name: 'Bad Name', files: { 'index.ts': 'x' } }, /lowercase letters/)
-    await rejects('write_plugin', { name: NAME, files: { '../outside.ts': 'x' } }, /inside the plugin folder/)
-    await rejects('write_plugin', { name: NAME, files: { 'index.ts': 'x', 'run.sh': 'x' } }, /only \.ts/)
+    await rejects(
+      'write_plugin',
+      { name: 'Bad Name', files: { 'index.ts': 'x' } },
+      /lowercase letters/,
+    )
+    await rejects(
+      'write_plugin',
+      { name: NAME, files: { '../outside.ts': 'x' } },
+      /inside the plugin folder/,
+    )
+    await rejects(
+      'write_plugin',
+      { name: NAME, files: { 'index.ts': 'x', 'run.sh': 'x' } },
+      /only \.ts/,
+    )
     await rejects('write_plugin', { name: NAME, files: { 'index.ts': 42 } }, /must be text/)
     await rejects('read_plugin', { name: NAME }, /does not exist/)
   } finally {
