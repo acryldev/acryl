@@ -320,7 +320,20 @@ describe('the plugins of a running app', () => {
     fireEvent.click(update)
     expect(opened).toEqual([webboxesBoxesUrl('https://github.com/ana/shop')])
     expect(opened).toEqual(['https://webboxes.ai/dashboard/webboxes?repo=ana%2Fshop'])
-    expect(screen.getByText(/does not update when you push.*Update from GitHub.*running.*edit-and-deploy/su)).toBeTruthy()
+    expect(screen.getByText(/does not update when you push.*Update from GitHub.*running.*you need the Deploy level on the box/su)).toBeTruthy()
+    expect(screen.queryByText(/edit-and-deploy/u)).toBeNull()
+  })
+
+  it('tells the person to choose Public in step 1 until the app has a GitHub remote, without changing the default', async () => {
+    const publicNote = 'WebBoxes.ai can deploy only a public repository: choose Public in step 1.'
+    render(<LauncherScreen api={fake(state([app({})]))} visibility={new LauncherVisibility(true)} openExternal={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
+    expect(screen.getByText(publicNote)).toBeTruthy()
+    expect((screen.getByRole('combobox', { name: 'Who can see it' }) as HTMLSelectElement).value).toBe('private')
+    cleanup()
+    render(<LauncherScreen api={fake(state([{ ...app({}), github: 'https://github.com/ana/shop' }]))} visibility={new LauncherVisibility(true)} openExternal={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
+    expect(screen.queryByText(publicNote)).toBeNull()
   })
 
   it('disables updating the box without a GitHub remote and hides the updating note', async () => {
