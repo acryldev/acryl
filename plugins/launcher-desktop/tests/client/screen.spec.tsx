@@ -8,7 +8,7 @@ import { CHECK_UPDATES_EVENT, LauncherScreen } from '../../src/client/Screen.tsx
 import { LauncherVisibility } from '../../src/client/store.ts'
 import { createLauncherApi } from '../../src/client/api.ts'
 import { iconColor, tilesOf, visibleApps } from '../../src/client/model.ts'
-import { webboxesDeployUrl } from '../../src/webboxes.ts'
+import { webboxesBoxesUrl, webboxesDeployUrl } from '../../src/webboxes.ts'
 
 afterEach(cleanup)
 
@@ -309,6 +309,29 @@ describe('the plugins of a running app', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Share with team' }))
     await waitFor(() => { expect(shared.teamRelease).toHaveBeenCalledTimes(1) })
+  })
+
+  it('opens the boxes page filtered to the app\'s repository from the Share panel, with a note on how updating works', async () => {
+    const opened: string[] = []
+    render(<LauncherScreen api={fake(state([{ ...app({}), github: 'https://github.com/ana/shop' }]))} visibility={new LauncherVisibility(true)} openExternal={(url) => { opened.push(url) }} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
+    const update = await screen.findByRole('button', { name: 'Update the box on WebBoxes.ai' }) as HTMLButtonElement
+    expect(update.disabled).toBe(false)
+    fireEvent.click(update)
+    expect(opened).toEqual([webboxesBoxesUrl('https://github.com/ana/shop')])
+    expect(opened).toEqual(['https://webboxes.ai/dashboard/webboxes?repo=ana%2Fshop'])
+    expect(screen.getByText(/does not update when you push.*Update from GitHub.*running.*edit-and-deploy/su)).toBeTruthy()
+  })
+
+  it('disables updating the box without a GitHub remote and hides the updating note', async () => {
+    const opened: string[] = []
+    render(<LauncherScreen api={fake(state([app({})]))} visibility={new LauncherVisibility(true)} openExternal={(url) => { opened.push(url) }} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
+    const update = await screen.findByRole('button', { name: 'Update the box on WebBoxes.ai' }) as HTMLButtonElement
+    expect(update.disabled).toBe(true)
+    fireEvent.click(update)
+    expect(opened).toEqual([])
+    expect(screen.queryByText(/does not update when you push/u)).toBeNull()
   })
 
   it('deploys a store Blend to WebBoxes.ai with ?blend=<id>; a community Blend from GitHub deploys from its repository', async () => {

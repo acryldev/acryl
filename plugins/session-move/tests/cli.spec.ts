@@ -156,6 +156,9 @@ async function fakeBox(
   options: {
     release?: PlannedTurn[]
     refuse?: { status: number; message: string; code?: string }
+    /** The lease and released-copy record the platform returns at GET /sessions/<thread>; an import or release updates it. */
+    lease?: { owner?: 'box' | 'local' | null; since?: string | null; sentSha256?: string | null; releasedSha256?: string | null; releasedBytes?: number | null }
+    notRepeated?: number
   } = {},
 ) {
   const folder = temp('box')
@@ -178,6 +181,13 @@ async function fakeBox(
       request.on('data', (chunk: Buffer) => chunks.push(chunk))
       request.on('end', () => resolve(Buffer.concat(chunks)))
     })
+  const lease = {
+    owner: options.lease?.owner ?? null,
+    since: options.lease?.since ?? null,
+    sentSha256: options.lease?.sentSha256 ?? null,
+    releasedSha256: options.lease?.releasedSha256 ?? null,
+    releasedBytes: options.lease?.releasedBytes ?? null,
+  }
   let release: Buffer | undefined
   if (options.release !== undefined) {
     await writeDurableSession(planOf(options.release), {
@@ -205,8 +215,11 @@ async function fakeBox(
         ...(options.refuse.code ? { code: options.refuse.code } : {}),
         message: options.refuse.message,
       })
-    const data = await body(request)
     const prefix = `/api/webboxes/${BOX}/sessions/`
+    // GET /sessions/<thread>: the lease and the released copy the platform recorded.
+    if (request.method === 'GET' && url.pathname.startsWith(prefix) && /^[^/]+$/u.test(url.pathname.slice(prefix.length)))
+      return json(200, lease)
+    const data = await body(request)
     if (url.pathname === `${prefix}import`) {
       const declared = {
         bytes: Number(request.headers['x-session-bytes']),
@@ -224,11 +237,16 @@ async function fakeBox(
       }
       received.session = data
       received.sessionFile = file
+      lease.owner = 'box'
+      lease.since = '2026-12-15T12:00:00.000Z'
+      lease.sentSha256 = declared.sha256
+      lease.releasedSha256 = null
+      lease.releasedBytes = null
       return json(200, {
         imported: true,
         sha256: declared.sha256,
         bytes: data.length,
-        notRepeated: 0,
+        notRepeated: options.notRepeated ?? 0,
         resumed: true,
       })
     }
@@ -255,10 +273,15 @@ async function fakeBox(
       return
     }
     if (action === 'release' && release !== undefined) {
+      const releasedSha = createHash('sha256').update(release).digest('hex')
+      lease.owner = 'local'
+      lease.since = '2026-12-15T12:05:00.000Z'
+      lease.releasedSha256 = releasedSha
+      lease.releasedBytes = release.length
       response.writeHead(200, {
         'content-type': 'application/octet-stream',
         'x-session-bytes': String(release.length),
-        'x-session-sha256': createHash('sha256').update(release).digest('hex'),
+        'x-session-sha256': releasedSha,
       })
       return response.end(release)
     }
@@ -376,6 +399,11 @@ describe('acryl cloud (the session-move CLI)', () => {
     expect(sent.code).toBe(0)
     expect(box.seen).toEqual([
       {
+        method: 'GET',
+        url: `/api/webboxes/${BOX}/sessions/local-1`,
+        authorization: `Bearer ${TOKEN}`,
+      },
+      {
         method: 'POST',
         url: `/api/webboxes/${BOX}/sessions/import?thread=local-1`,
         authorization: `Bearer ${TOKEN}`,
@@ -437,6 +465,7 @@ describe('acryl cloud (the session-move CLI)', () => {
     ])
     expect(sent.code).toBe(0)
     expect(box.seen.map((call) => call.url)).toEqual([
+      `/api/webboxes/${BOX}/sessions/local-1`,
       `/api/webboxes/${BOX}/sessions/import?thread=local-1`,
       `/api/webboxes/${BOX}/sessions/local-1/workspace`,
     ])
@@ -566,6 +595,165 @@ describe('acryl cloud (the session-move CLI)', () => {
     expect(back.code).toBe(0)
     expect(back.out).toContain('1 new turn')
     expect(await inputsOf(root, 'local-1')).toEqual([`use ${KEY}`, 'one more'])
+  })
+
+  test("send counts the converter's neutralised tool call together with the tool calls the box did not repeat", async () => {
+    const root = temp('sessions')
+    const home = temp('home')
+    await seed(root, 'local-1', [
+      ['turn/start', { turn: 1 }],
+      ['step/start', { turn: 1, step: 1 }],
+      ['user/message', say('go', 'user', { kind: 'user' }), 'append'],
+      [
+        'assistant/message',
+        {
+          turn: 1,
+          step: 1,
+          message: {
+            id: 'assistant-cut',
+            role: 'assistant',
+            content: [{ type: 'tool-call', id: 'c1', name: 'bash', arguments: '{}' }],
+            source: { kind: 'model', provider: 'p', model: 'm' },
+          },
+          stream: [],
+        },
+        'append',
+      ],
+      ['tool/call', { turn: 1, step: 1, callId: 'c1', name: 'bash', arguments: '{}' }],
+    ])
+    const box = await fakeBox({ notRepeated: 2 })
+    const sent = await run(box.base, home, ['send', 'local-1', '--box', BOX, '--sessions', root])
+    expect(sent.err).toBe('')
+    expect(sent.code).toBe(0)
+    expect(sent.out).toContain('tool calls not repeated 3.')
+  })
+
+  test('back --file takes in the downloaded copy: it checks the released size and sha256, saves it, appends its turns and remembers the copy', async () => {
+    const root = temp('sessions')
+    const home = temp('home')
+    await seed(root, 'local-1', finished())
+    const download = join(temp('download'), 'local-1.sqlite')
+    await writeDurableSession(planOf([
+      turn('hi', 'hello'),
+      turn('Continue where you left off.', 'done in the box'),
+      turn('one more', 'ok'),
+    ]), { file: download, model: MODEL })
+    const bytes = readFileSync(download)
+    const sha = createHash('sha256').update(bytes).digest('hex')
+    const box = await fakeBox({
+      lease: { owner: 'local', since: '2026-12-15T12:05:00.000Z', sentSha256: null, releasedSha256: sha, releasedBytes: bytes.length },
+    })
+    const result = await run(box.base, home, ['back', 'local-1', '--box', BOX, '--file', download, '--sessions', root])
+    expect(result.err).toBe('')
+    expect(result.code).toBe(0)
+    expect(result.out).toContain('2 new turns')
+    expect(await inputsOf(root, 'local-1')).toEqual(['hi', 'Continue where you left off.', 'one more'])
+    const saved = /released copy is saved at (.+)$/m.exec(result.out)?.[1]
+    expect(saved?.startsWith(join(home, '.acryl', 'session-move', 'local-1'))).toBe(true)
+    expect(saved !== undefined && createHash('sha256').update(readFileSync(saved)).digest('hex')).toBe(sha)
+    expect(box.seen.map((call) => `${call.method} ${call.url}`)).toEqual([
+      `GET /api/webboxes/${BOX}/sessions/local-1`,
+    ])
+    expect(JSON.parse(readFileSync(join(home, '.acryl', 'session-move', 'local-1', 'merged.json'), 'utf8'))).toEqual({ merged: [sha] })
+  })
+
+  test('back --file refuses a file that is not the released copy (wrong sha256 or wrong size) and appends nothing', async () => {
+    const root = temp('sessions')
+    const home = temp('home')
+    await seed(root, 'local-1', finished())
+    const download = join(temp('download'), 'local-1.sqlite')
+    await writeDurableSession(planOf([turn('hi', 'hello'), turn('more', 'ok')]), { file: download, model: MODEL })
+    const bytes = readFileSync(download)
+    const sha = createHash('sha256').update(bytes).digest('hex')
+    const wrongHash = await fakeBox({ lease: { owner: 'local', releasedSha256: '0'.repeat(64), releasedBytes: bytes.length } })
+    const badHash = await run(wrongHash.base, home, ['back', 'local-1', '--box', BOX, '--file', download, '--sessions', root])
+    expect(badHash.code).toBe(1)
+    expect(badHash.err).toMatch(/not the copy the box released \(size or sha256\)/u)
+    expect(await inputsOf(root, 'local-1')).toEqual(['hi'])
+    const wrongSize = await fakeBox({ lease: { owner: 'local', releasedSha256: sha, releasedBytes: bytes.length + 1 } })
+    const badSize = await run(wrongSize.base, home, ['back', 'local-1', '--box', BOX, '--file', download, '--sessions', root])
+    expect(badSize.code).toBe(1)
+    expect(badSize.err).toMatch(/not the copy the box released \(size or sha256\)/u)
+    expect(await inputsOf(root, 'local-1')).toEqual(['hi'])
+  })
+
+  test('send refuses when the box released a newer copy that is not here yet, and takes it once back --file merges it', async () => {
+    const root = temp('sessions')
+    const home = temp('home')
+    await seed(root, 'local-1', finished())
+    const download = join(temp('download'), 'local-1.sqlite')
+    await writeDurableSession(planOf([
+      turn('hi', 'hello'),
+      turn('Continue where you left off.', 'done in the box'),
+      turn('one more', 'ok'),
+    ]), { file: download, model: MODEL })
+    const bytes = readFileSync(download)
+    const sha = createHash('sha256').update(bytes).digest('hex')
+    const box = await fakeBox({
+      lease: { owner: 'local', since: '2026-12-15T12:05:00.000Z', sentSha256: null, releasedSha256: sha, releasedBytes: bytes.length },
+    })
+    const refused = await run(box.base, home, ['send', 'local-1', '--box', BOX, '--sessions', root])
+    expect(refused.code).toBe(1)
+    expect(refused.err).toMatch(/newer copy of this session that is not here yet/u)
+    expect(refused.err).toContain(`acryl cloud back local-1 --box ${BOX} --file`)
+    expect(box.received.session).toBeUndefined()
+    expect(box.seen.map((call) => `${call.method} ${call.url}`)).toEqual([
+      `GET /api/webboxes/${BOX}/sessions/local-1`,
+    ])
+    const back = await run(box.base, home, ['back', 'local-1', '--box', BOX, '--file', download, '--sessions', root])
+    expect(back.code).toBe(0)
+    expect(await inputsOf(root, 'local-1')).toEqual(['hi', 'Continue where you left off.', 'one more'])
+    const sent = await run(box.base, home, ['send', 'local-1', '--box', BOX, '--sessions', root])
+    expect(sent.err).toBe('')
+    expect(sent.code).toBe(0)
+    expect(box.received.session).toBeDefined()
+  })
+
+  test('send --force sends although the box released a newer copy that is not here yet', async () => {
+    const root = temp('sessions')
+    const home = temp('home')
+    await seed(root, 'local-1', finished())
+    const box = await fakeBox({
+      lease: { owner: 'local', releasedSha256: 'a'.repeat(64), releasedBytes: 10 },
+    })
+    const sent = await run(box.base, home, ['send', 'local-1', '--box', BOX, '--sessions', root, '--force'])
+    expect(sent.err).toBe('')
+    expect(sent.code).toBe(0)
+    expect(box.received.session).toBeDefined()
+  })
+
+  test('back without --file after the box released a copy that is not here says to take it with --file instead of asking the box again', async () => {
+    const root = temp('sessions')
+    const home = temp('home')
+    await seed(root, 'local-1', finished())
+    const box = await fakeBox({
+      lease: { owner: 'local', since: '2026-12-15T12:05:00.000Z', sentSha256: null, releasedSha256: 'b'.repeat(64), releasedBytes: 10 },
+    })
+    const refused = await run(box.base, home, ['back', 'local-1', '--box', BOX, '--sessions', root])
+    expect(refused.code).toBe(1)
+    expect(refused.err).toMatch(/newer copy of this session that is not here yet/u)
+    expect(refused.err).toContain(`acryl cloud back local-1 --box ${BOX} --file`)
+    expect(box.seen.map((call) => `${call.method} ${call.url}`)).toEqual([
+      `GET /api/webboxes/${BOX}/sessions/local-1`,
+    ])
+    expect(await inputsOf(root, 'local-1')).toEqual(['hi'])
+  })
+
+  test('send and back --file stop and say what the server must report when it cannot tell what copy the box released', async () => {
+    const root = temp('sessions')
+    const home = temp('home')
+    await seed(root, 'local-1', finished())
+    const box = await fakeBox({ refuse: { status: 404, message: 'No such route.' } })
+    const sent = await run(box.base, home, ['send', 'local-1', '--box', BOX, '--sessions', root])
+    expect(sent.code).toBe(1)
+    expect(sent.err).toContain(`GET /api/webboxes/${BOX}/sessions/local-1`)
+    expect(sent.err).toMatch(/releasedSha256/u)
+    expect(box.received.session).toBeUndefined()
+    const download = join(temp('download'), 'local-1.sqlite')
+    const back = await run(box.base, home, ['back', 'local-1', '--box', BOX, '--file', download, '--sessions', root])
+    expect(back.code).toBe(1)
+    expect(back.err).toContain(`GET /api/webboxes/${BOX}/sessions/local-1`)
+    expect(await inputsOf(root, 'local-1')).toEqual(['hi'])
   })
 
   test('a box that refuses is told in its words, and a token echoed in them is never printed', async () => {

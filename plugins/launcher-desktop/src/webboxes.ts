@@ -31,3 +31,14 @@ export function webboxesDeployBlendUrl(blend: { readonly id: string; readonly so
   url.searchParams.set('name', name)
   return url.href
 }
+
+/**
+ * WebBoxes.ai's boxes page filtered to the boxes made from an app's GitHub repository (`?repo=<owner>/<name>`), where each box shows
+ * **Update from GitHub** when the box runs and the person may edit and deploy it. The link carries the repository; it never guesses a box.
+ */
+export function webboxesBoxesUrl(github: string): string {
+  const url = new URL(WEBBOXES_NEW_BOX)
+  const repository = /^https:\/\/github\.com\/([A-Za-z0-9][A-Za-z0-9-]*)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/u.exec(github.trim())
+  if (repository?.[1] !== undefined && repository[2] !== undefined) url.searchParams.set('repo', `${repository[1]}/${repository[2]}`)
+  return url.href
+}

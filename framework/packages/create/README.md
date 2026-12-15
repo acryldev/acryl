@@ -19,7 +19,7 @@ Every template is a Cordis app: `blend.yaml` lists the plugins that are mounted 
 | `notes` | a full-stack starter: accounts (scrypt, cookie session), notes in SQLite through the `db` port, validated forms, search, a JSON API with a typed test client, csrf on, a test for every route |
 | `chat` | an AI chat starter: the answer streams token by token (Server-Sent Events) from an OpenAI-compatible API (DeepSeek by default, key only from `DEEPSEEK_API_KEY`), a client component with a Stop button that also stops the request to the model, history in SQLite, tests with a mock model |
 | `todo` | a to-do list on the router and state: CRUD routes, a page, tests |
-| `agent` | the blank app with an offline agent that builds plugins into the running app, through the door (`acryl-app` is the old name for it and still works) |
+| `agent` | the blank app with the ACRYL frame chat and its `agent-tools` that build plugins into the running app, through the door (`acryl-app` is the old name for it and still works) |
 
 Every template includes `AGENTS.md`, `CLAUDE.md` and a copy of the framework documentation in `docs/framework/`, so a coding agent working in the folder reads the API from the folder.
 

@@ -92,6 +92,8 @@ describe('templates', () => {
       expect(manifest(join(templatesRoot(), template)).dependencies).toEqual({
         '@acryldev/blends': '__ACRYLBLENDS_RANGE__',
         typescript: '6.0.3',
+        // The agent template's agent-tools plugin defines the chat's tools with defineTool from @deepseek-ai/dsh-tools.
+        ...(template === 'agent' ? { '@deepseek-ai/dsh-tools': '0.2.0-rc.2' } : {}),
       })
     },
   )
@@ -146,12 +148,14 @@ describe('what an app needs at run time is not also a development dependency', (
     expect(manifestIn(dir).devDependencies).toEqual({ tsx: '4' })
   })
 
-  it('an agent app made by init lists ws once, as a run-time dependency (the state plugin follows keys over a WebSocket in production)', async () => {
+  it('an agent app made by init carries the chat tools dependency and none of the old agent stack', async () => {
     const session = fakeIo()
-    expect(await runCli(['init', 'ws-once', '--template', 'agent', '-y'], session.io)).toBe(0)
-    const manifest = manifestIn(join(scratch, 'ws-once'))
-    expect(manifest.dependencies?.ws).toBeDefined()
-    expect(manifest.devDependencies?.ws).toBeUndefined()
+    expect(await runCli(['init', 'agent-current', '--template', 'agent', '-y'], session.io)).toBe(0)
+    const dir = join(scratch, 'agent-current')
+    expect(manifestIn(dir).dependencies?.['@deepseek-ai/dsh-tools']).toBeDefined()
+    expect(existsSync(join(dir, 'plugins/agent-tools/index.ts'))).toBe(true)
+    for (const old of ['agent', 'agent-panel', 'builder', 'openai', 'state', 'tasks'])
+      expect(existsSync(join(dir, 'plugins', old)), old).toBe(false)
   })
 })
 
@@ -497,7 +501,8 @@ describe('init', () => {
   it('copies the agent template when asked on the terminal', async () => {
     const session = fakeIo({ answers: ['', 'agent', 'n'] })
     expect(await runCli(['init', 'asked'], session.io)).toBe(0)
-    expect(existsSync(join(scratch, 'asked/plugins/agent/agent.ts'))).toBe(true)
+    expect(existsSync(join(scratch, 'asked/plugins/agent-tools/index.ts'))).toBe(true)
+    expect(existsSync(join(scratch, 'asked/plugins/agent'))).toBe(false)
     expect(session.out()).toContain('created asked (agent)')
   })
 
@@ -759,34 +764,24 @@ describe('add agent-panel and driver-pty', () => {
     expect(pty.err()).toContain('needs the `agent-panel` row')
   })
 
-  it('the agent template ships the panel; add driver-pty and driver-acp mount after it, once, and add agent-panel says it is there', async () => {
+  it('the agent template carries the frame chat tools (agent-tools), not the old panel; adding the old panel is refused', async () => {
     expect(
-      await runCli(['init', 'agent-panel-app', '--template', 'agent', '-y'], fakeIo().io),
+      await runCli(['init', 'agent-current-app', '--template', 'agent', '-y'], fakeIo().io),
     ).toBe(0)
-    const dir = join(scratch, 'agent-panel-app')
+    const dir = join(scratch, 'agent-current-app')
     const shipped = readFileSync(join(dir, 'blend.yaml'), 'utf8')
     expect(shipped).toMatch(
-      /- id: agent-panel\n {6}name: agent-panel\n(?: {4}#[^\n]*\n)* {4}- id: routes\n/u,
+      /- id: agent-tools\n {6}name: agent-tools\n(?: {4}#[^\n]*\n)* {4}- id: routes\n/u,
     )
-    expect(readFileSync(join(dir, 'src/app.ts'), 'utf8')).toContain("'agent-panel': panel,")
-    expect(existsSync(join(dir, 'plugins/agent-panel/index.ts'))).toBe(true)
+    expect(shipped).not.toContain('agent-panel')
+    expect(readFileSync(join(dir, 'src/app.ts'), 'utf8')).toContain('sandbox: sandboxPlugin,')
+    expect(existsSync(join(dir, 'plugins/agent-tools/index.ts'))).toBe(true)
+    expect(existsSync(join(dir, 'plugins/agent-panel'))).toBe(false)
+    expect(readFileSync(join(dir, 'package.json'), 'utf8')).toContain('"@deepseek-ai/dsh-tools"')
     const again = fakeIo()
     expect(await runCli(['add', 'agent-panel', '--dir', dir], again.io)).toBe(1)
-    expect(again.err()).toContain('already has plugins/agent-panel')
-    const session = fakeIo()
-    expect(
-      await runCli(['add', 'driver-pty', 'driver-acp', '--dir', dir], session.io),
-      session.err(),
-    ).toBe(0)
-    const rows = readFileSync(join(dir, 'blend.yaml'), 'utf8')
-    expect(rows).toMatch(
-      /- id: agent-panel\n {6}name: agent-panel\n(?: {4}- id: driver-(?:pty|acp)\n {6}name: driver-(?:pty|acp)\n){2}(?: {4}#[^\n]*\n)* {4}- id: routes\n/u,
-    )
-    const app = readFileSync(join(dir, 'src/app.ts'), 'utf8')
-    expect(app).toContain("import * as driverPty from '../plugins/driver-pty/index.ts'")
-    expect(app).toContain("'driver-pty': driverPty,")
-    expect(app).toContain("'driver-acp': driverAcp,")
-    expect(session.out()).toContain('node-pty')
+    expect(again.err()).toContain('needs the `agent` row in blend.yaml')
+    expect(existsSync(join(dir, 'plugins/agent-panel'))).toBe(false)
   })
 })
 

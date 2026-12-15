@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { MAKEABLE_SURFACES, SURFACES, type AppSharePlanView, type AppShareResponse, type AppView, type BlendView, type NewAppRequest, type PluginView, type PublishPlanView, type PublishResponse, type StateResponse, type Surface } from '../contract.ts'
-import { webboxesDeployBlendUrl, webboxesDeployUrl } from '../webboxes.ts'
+import { webboxesBoxesUrl, webboxesDeployBlendUrl, webboxesDeployUrl } from '../webboxes.ts'
 import type { HealthResponse, LauncherApi } from './api.ts'
 import { blendAppName, folderName, iconColor, storeCategories, initial, runsLine, SURFACE_LABEL, surfaceNote, tilesOf, visibleApps, type SurfaceFilter } from './model.ts'
 import { SITE_FONT_FACES } from './fonts.ts'
@@ -468,7 +468,13 @@ function SharePanel({ api, app, onBuild, onTeamRelease, onClose, openExternal }:
       <p className="acrylHomeNote">Share with team: GitHub builds the installers for macOS, Windows and Linux (about 20 minutes) and puts them on one page of the app's repository, the link to send. {app.github === undefined ? 'It needs the app on GitHub first (step 1).' : ''}</p>
       <h4 className="acrylHomeShareStep">3. Deploy to WebBoxes.ai</h4>
       <p className="acrylHomeNote">{app.github === undefined ? 'Runs the app in the cloud, at an address anyone can open. It deploys from the app\'s GitHub repository: save it to GitHub (public) first.' : `Runs the app in the cloud from ${app.github}, at an address anyone can open.`}</p>
-      <div className="acrylHomeActs"><button type="button" className="acrylHomeBtn" disabled={app.github === undefined} onClick={() => { if (app.github !== undefined) openExternal(webboxesDeployUrl(app.github, app.name)) }}>Deploy to WebBoxes.ai</button></div>
+      <div className="acrylHomeActs">
+        <button type="button" className="acrylHomeBtn" disabled={app.github === undefined} onClick={() => { if (app.github !== undefined) openExternal(webboxesDeployUrl(app.github, app.name)) }}>Deploy to WebBoxes.ai</button>
+        <button type="button" className="acrylHomeBtn" disabled={app.github === undefined}
+          title={app.github === undefined ? 'Deploy it from GitHub first: a box made from the repository updates from GitHub' : `Opens WebBoxes.ai on the boxes made from ${app.github}, each with Update from GitHub`}
+          onClick={() => { if (app.github !== undefined) openExternal(webboxesBoxesUrl(app.github)) }}>Update the box on WebBoxes.ai</button>
+      </div>
+      {app.github === undefined ? null : <p className="acrylHomeNote">A box made from this repository does not update when you push. On WebBoxes.ai, open the box made from it and press Update from GitHub: the box must be running and you need edit-and-deploy access. Uncommitted changes or a conflicting merge are refused with the reason.</p>}
       <h4 className="acrylHomeShareStep">4. Publish a plugin</h4>
       <p className="acrylHomeNote">{app.state === 'running' ? 'A plugin made in this app goes to the plugin registry from its Plugins, below: Share plugin shows exactly what would be published first.' : `Start ${app.name}: its Plugins, below, then publish a plugin made in it to the plugin registry.`}</p>
     </div>

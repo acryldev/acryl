@@ -70,7 +70,7 @@ export interface AppView {
 }
 
 /** The WebBoxes.ai links every Control Center face opens; one builder, kept in `webboxes.ts`. */
-export { WEBBOXES_NEW_BOX, webboxesDeployBlendUrl, webboxesDeployUrl } from './webboxes.ts'
+export { WEBBOXES_NEW_BOX, webboxesBoxesUrl, webboxesDeployBlendUrl, webboxesDeployUrl } from './webboxes.ts'
 
 export interface StarterView {
   readonly value: string
