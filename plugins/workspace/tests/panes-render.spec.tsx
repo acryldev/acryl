@@ -296,6 +296,24 @@ describe('ProjectsSidebar', () => {
     shell.dispose()
   })
 
+  it('renders the workspace.session.action seat for each chat row with its session id, never for an agent row, and only when the slot declared it', async () => {
+    const shell = new WorkspaceShellState(api())
+    const groups = new WorkspaceGroups()
+    act(() => { groups.stateFor('/p/proj-x').addTile('pty', { commandId: 'claude', title: 'Claude' }) })
+    const seen: Array<{ name: string; sessionId: string }> = []
+    const renderSlot = ((name: string, owner: { sessionId: string }) => {
+      seen.push({ name, ...owner })
+      return <span data-testid={`action-${owner.sessionId}`}>act</span>
+    }) as never
+    render(<ProjectsSidebar {...sidebarProps(shell, false, fakeProjects(), groups)} renderSlot={renderSlot} />)
+    await screen.findByText('feature/x')
+    fireEvent.click(screen.getByRole('button', { name: 'Show sessions on feature/x' }))
+    expect(await screen.findByTestId('action-s2')).toBeTruthy()
+    expect(seen).toContainEqual({ name: 'workspace.session.action', sessionId: 's2' })
+    expect(seen.some(entry => entry.sessionId === 'claude')).toBe(false)
+    shell.dispose()
+  })
+
   it('clicking an AcrylDSH Chat entry (by its real title) selects its worktree and opens that session', async () => {
     const shell = new WorkspaceShellState(api())
     const projects = fakeProjects()

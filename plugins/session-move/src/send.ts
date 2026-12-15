@@ -11,6 +11,11 @@ import type { KeyFinding } from './secrets.ts'
 /** The box's thread name rule (spec 030: letters, digits, `-` and `_`, at most 80). */
 export const THREAD = /^[A-Za-z0-9_-]{1,80}$/
 
+/** Why a session id cannot be a box thread name, or undefined when it can. */
+export function threadProblem(id: string): string | undefined {
+  return THREAD.test(id) ? undefined : 'This session id cannot be a box thread name (letters, digits, - and _, at most 80), so it cannot be moved.'
+}
+
 export interface SendTarget {
   /** The platform's origin, e.g. `https://webboxes.ai`. */
   readonly base: string

@@ -332,6 +332,7 @@ export function apply(ctx: ClientContext): void {
           removeSlot = ctx.slots.register({
             name: 'desktop.sidebar',
             priority: 0,
+            children: { 'workspace.session.action': { kind: 'list', scope: 'root' } },
             inject: () => ({ shell, projects, chats, groups, agents, status: agentStatus, panels: upstreamPanels }),
           }, ProjectsSidebar)
         } catch (cause) {

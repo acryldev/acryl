@@ -1,0 +1,34 @@
+T102 checkpoint (c) real-box proof
+Captured 2026-12-15 with the ACRYL Web surface from feat/t102-button, in a scratch HOME (ACRYL_HOME) under _testfield, using the dysprosium token file copied owner-only and removed with the scratch HOME.
+
+Box: dysprosium sandbox t102-proof-1955 (durable engine, organization DeepSeek key), restarted on the updated image (WebBoxes 0a66341c, DURABLE_COMMIT 019fd840f) and stopped after the proof. Existing cloud-proof was stopped earlier.
+
+1. Key question and move (captures t102-c-key-question.png, t102-c-dock.png)
+   - The cold chat's dialog ran the read-only preflight and listed boxes from WebBoxes MCP; picking t102-proof-1955 and Continue in the cloud ran prepare.
+   - Key question shown with the exact headline and row:
+       Found 1 thing that looks like keys. They are removed from the copy that is sent (your local session keeps them):
+       a provider API key in the message from the person in turn 1
+     The key text did not appear in the dialog. Send without them sent the prepared copy and the project bundle (branch import/t102-key-mxp6pww4, commit ab33c92ab3c5).
+   - The cloud panel showed: Running in the cloud on t102-proof-1955 / Following the run / Waiting for events..., with Open on WebBoxes, Message the box, Bring it back and Close.
+   - The record file was written; the prepared snapshot was removed; the record file held no key or token.
+
+2. Watch entries, message and answer (capture t102-c-watch-answer.png)
+   - Message "Write a four-line poem about a lighthouse in the sea, then end with the exact word CLOUD_OK." was accepted: The box has the message (placed).
+   - Watch entries arrived: #7 pi.user (key shown as [removed: a provider API key]), #10 pi.assistant (Ready when you are.), #15 pi.assistant with the poem ending CLOUD_OK.
+
+3. 409 while the turn runs (capture t102-c-bringback-409.png)
+   - Bring it back clicked while the turn ran: The box refused it (409): A turn is running in this session in the box: wait for it to finish, then take the session back.
+   - Hint shown: Follow the turn here, then press Bring it back when it finishes.
+   - The record stayed with lease box, status following, entries 3.
+
+4. Bring it back (captures t102-c-brought-back.png, t102-c-local-chat.png)
+   - After the turn: Took t102-key-mxp6pww4 back: 1 new turn from the box added here (6 log lines).
+   - The box's copy is saved at .../home/session-move/t102-key-mxp6pww4/2026-12-15T20-59-44-816Z/t102-key-mxp6pww4.released.sqlite
+   - The record was deleted and Host /state showed the session live again (records []).
+   - Opening Key chat showed both turns locally: the original prompt with the fixture key still in the local log, and the box's poem ending CLOUD_OK (2 turns 2 steps).
+
+5. Released-copy case (capture t102-c-released-copy.png)
+   - Copy chat was moved to t102-proof-1955 (branch import/t102-copy-mxp6pww4), then the box page release endpoint released it (status 200; lease owner local with releasedSha256 not merged here).
+   - Bring it back showed: The box released a newer copy of this session that is not here yet: take it back first.
+
+Checks on this branch: @acryldev/cloud-sessions check 41 tests plus typecheck and build; @acryldev/ui typecheck and chat.spec.ts 4; workspace panes-render 59; session-move 282; verify-layout 80 packages, no cycles, DSH import lines 78 (48 outside seam).

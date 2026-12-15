@@ -6,7 +6,8 @@ import { Context } from '@deepseek-ai/cordis'
 import { SessionId, SessionSeq, type SessionEvent } from '@deepseek-ai/dsh-session'
 import JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import { afterEach, describe, expect, test } from 'vitest'
-import { prepareMoveToBox } from '../src/prepare.ts'
+import { inspectMoveToBox, prepareMoveToBox, sessionWithinLimit } from '../src/prepare.ts'
+import { MAX_SESSION_BYTES } from '../src/config.ts'
 // @ts-expect-error a plain .mjs copy of the box's own check, without types
 import { checkSession, schemaOf } from './box-session-move.mjs'
 import { writeDurableSession } from '../src/durable-session.ts'
@@ -83,6 +84,53 @@ describe('preparing a session to move: own it, plan it, strip it, snapshot it', 
     if (prepared.ok || prepared.reason !== 'refused') throw new Error(`expected a refusal, got ${JSON.stringify(prepared)}`)
     expect(prepared.refusals.map((refusal) => refusal.reason).join('\n')).toMatch(/compaction/)
     expect(existsSync(work) && readdirSync(work)).toEqual([])
+  })
+
+  test('inspectMoveToBox reads while another handle owns the write side, reports findings, and writes nothing', async () => {
+    const { persistence, id, handle, work } = await localSession(finished(`sk-${'a1B2c3D4e5'.repeat(3)}`))
+    const inspection = await inspectMoveToBox(persistence as never, id)
+    expect(inspection.ok).toBe(true)
+    if (!inspection.ok) return
+    expect(inspection.findings.map((finding) => finding.what)).toEqual(['a provider API key'])
+    expect(readdirSync(work)).toEqual([])
+    // The writer still belongs to the open handle: preparing is refused while inspection was allowed.
+    expect(await prepareMoveToBox(persistence as never, id, { workDir: work, model: MODEL })).toMatchObject({ ok: false, reason: 'in-use' })
+    await handle.close()
+    // After the writer closes, inspecting still does not take the writer lock.
+    expect((await inspectMoveToBox(persistence as never, id)).ok).toBe(true)
+    const prepared = await prepareMoveToBox(persistence as never, id, { workDir: work, model: MODEL })
+    expect(prepared.ok).toBe(true)
+  })
+
+  test('inspectMoveToBox returns the refusal list of a session that cannot move, with nothing written', async () => {
+    const recorded = readFileSync(join(import.meta.dirname, 'fixtures', 'dsh-v4', 'session--compaction-output-reserve.jsonl'), 'utf8').trim().split('\n').slice(1)
+      .map((line) => JSON.parse(line) as { type: string; data: Record<string, unknown>; surfaceOp?: unknown; sourceEventSeqs?: unknown })
+    const { persistence, id, handle, work } = await localSession(recorded.map((row): Row => [row.type, row.data, row.surfaceOp, row.sourceEventSeqs]))
+    const inspection = await inspectMoveToBox(persistence as never, id)
+    expect(inspection.ok).toBe(false)
+    if (inspection.ok || inspection.reason !== 'refused') throw new Error(`expected a refusal, got ${JSON.stringify(inspection)}`)
+    expect(inspection.refusals.map((refusal) => refusal.reason).join('\n')).toMatch(/compaction/)
+    expect(readdirSync(work)).toEqual([])
+    await handle.close()
+  })
+
+  test('inspectMoveToBox reports the continue text for a session cut off mid-work without writing', async () => {
+    const { persistence, id, handle, work } = await localSession([
+      ...finished().slice(0, 3),
+      ['assistant/message', { turn: 1, step: 1, message: { id: 'a', role: 'assistant', content: [{ type: 'tool-call', id: 'c', name: 'bash', arguments: '{}' }], source: { kind: 'model', provider: 'p', model: 'm' } }, stream: [] }, 'append'],
+      ['tool/call', { turn: 1, step: 1, callId: 'c', name: 'bash', arguments: '{}' }],
+    ])
+    const inspection = await inspectMoveToBox(persistence as never, id)
+    expect(inspection.ok && inspection.continueText).toMatch(/Continue where you left off/)
+    expect(readdirSync(work)).toEqual([])
+    await handle.close()
+  })
+
+  test('the snapshot size limit is 50 MB at both edges', () => {
+    expect(MAX_SESSION_BYTES).toBe(50 * 1024 * 1024)
+    expect(sessionWithinLimit(MAX_SESSION_BYTES - 1)).toBe(true)
+    expect(sessionWithinLimit(MAX_SESSION_BYTES)).toBe(true)
+    expect(sessionWithinLimit(MAX_SESSION_BYTES + 1)).toBe(false)
   })
 
   test('a session cut off mid-work (the process was killed during a tool call) carries its continue message for the person to edit', async () => {
