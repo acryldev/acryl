@@ -21,7 +21,7 @@ describe('HTTP/1.1 Early Hints Middleware', () => {
     const server = createServer(getRequestListener(app.fetch))
 
     await new Promise<void>((resolve, reject) => {
-      server.listen(0, () => {
+      server.listen(0, '127.0.0.1', () => {
         const address = server.address() as AddressInfo
         const port = address.port
 
@@ -85,7 +85,7 @@ describe('HTTP/1.1 Early Hints Middleware', () => {
     const server = createServer(getRequestListener(app.fetch))
 
     await new Promise<void>((resolve, reject) => {
-      server.listen(0, () => {
+      server.listen(0, '127.0.0.1', () => {
         const address = server.address() as AddressInfo
         const port = address.port
 
@@ -154,7 +154,7 @@ describe('HTTP/1.1 Early Hints Middleware', () => {
     const server = createServer(getRequestListener(app.fetch))
 
     await new Promise<void>((resolve, reject) => {
-      server.listen(0, () => {
+      server.listen(0, '127.0.0.1', () => {
         const address = server.address() as AddressInfo
         const port = address.port
 
@@ -220,11 +220,11 @@ describe('HTTP/2 Early Hints Middleware', () => {
     const server = http2.createServer(getRequestListener(app.fetch))
 
     await new Promise<void>((resolve, reject) => {
-      server.listen(0, () => {
+      server.listen(0, '127.0.0.1', () => {
         const address = server.address() as AddressInfo
         const port = address.port
 
-        const client = http2.connect(`http://localhost:${port}`)
+        const client = http2.connect(`http://127.0.0.1:${port}`)
         const req = client.request({ ':path': '/' })
 
         let earlyHintReceived = false

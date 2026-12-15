@@ -10,7 +10,7 @@ describe('WebSocket', () => {
     const server = createAdaptorServer({ fetch: app.fetch, websocket: { server: wss } })
     return new Promise<{ server: ReturnType<typeof createAdaptorServer>; address: AddressInfo }>(
       (resolve) => {
-        server.listen(0, () => {
+        server.listen(0, '127.0.0.1', () => {
           resolve({ server, address: server.address() as AddressInfo })
         })
       }
