@@ -503,6 +503,25 @@ ${composition.stdout}`)
     if (freed !== true) fail(`port ${port} stayed held after stopping the host`)
   }
 
+  /** One door call from the app folder: it answers only when the running host has written its door file and serves the door's route. */
+  const doorBrief = () => {
+    const shim = doorSpawn(app)
+    const door = spawnSync(shim.command, ['brief', '--json'], {
+      cwd: app,
+      encoding: 'utf8',
+      ...shim.options,
+    })
+    return door.status === 0 ? door : undefined
+  }
+  /** The pid the app's door file names (the host that wrote it), or undefined while there is no file. */
+  const doorFilePid = () => {
+    try {
+      return JSON.parse(readFileSync(join(app, '.acryl', 'door.json'), 'utf8')).pid
+    } catch {
+      return undefined
+    }
+  }
+
   const url = await startServer()
   log(`the frame boots on our host at ${url}`)
 
@@ -568,15 +587,7 @@ ${composition.stdout}`)
     log(`the app answers at ${page.api.path}: ${JSON.stringify(appApi).slice(0, 200)}`)
   }
 
-  const brief = await until(async () => {
-    const shim = doorSpawn(app)
-    const door = spawnSync(shim.command, ['brief', '--json'], {
-      cwd: app,
-      encoding: 'utf8',
-      ...shim.options,
-    })
-    return door.status === 0 ? door : undefined
-  }, 30_000)
+  const brief = await until(async () => doorBrief(), 30_000)
   if (brief === undefined) fail('a door call did not answer within 30s')
   log('a door call answers')
 
@@ -678,7 +689,31 @@ ${composition.stdout}`)
     const held = new URL(serverUrl).port
     await stopServer()
     bootEnv.ACRYLBLENDS_PORT = held
-    return await startServer()
+    const restarted = await startServer()
+    // The printed URL only says the server listens: the door row writes its file (a new secret) and the app's rows mount after that. A stopped host
+    // does not remove its door file when it is killed (Windows' taskkill /F gives it no chance), so the old file, with the old secret, is still there
+    // until the new host replaces it: a door command run in between is refused ("the secret did not match"), and a request to the app in between can be
+    // reset. Ready means this host's own door file, a door call it answers, and the app's page it serves.
+    const appCode = () =>
+      Number(
+        spawnSync(
+          'curl',
+          ['-s', '-o', '/dev/null', '-w', '%{http_code}', `${origin}${page.api?.path ?? page.path}`],
+          { encoding: 'utf8' },
+        ).stdout,
+      )
+    const ready = await until(
+      async () =>
+        doorFilePid() === server.pid && doorBrief() !== undefined && appCode() === 200
+          ? true
+          : undefined,
+      60_000,
+    )
+    if (ready !== true)
+      fail(
+        `the restarted host (pid ${String(server.pid)}) was not ready 60s after it printed its address: door file pid ${String(doorFilePid())}, door call ${doorBrief() === undefined ? 'unanswered' : 'answered'}, app answered ${String(appCode())}; server said:\n${output.slice(-1500)}`,
+      )
+    return restarted
   }
   await checkTileInBrowser(url, origin, jar, page, output, mock, restartSamePort)
   if (template !== 'todo') await checkFramedPull(app, origin, jar)
