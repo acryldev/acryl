@@ -32,7 +32,7 @@ export function apply(ctx: Context): void {
   const state = new CloudSessions(ctx)
   ctx.effect(() => {
     state.start()
-    return () => { state.dispose() }
+    return () => state.dispose()
   }, '@acryldev/cloud-sessions: session lifecycle watch')
   ctx.router.route('/', cloudRoutes(state, ctx))
   ctx.routerHttp.mount(CLOUD_API_PREFIX)

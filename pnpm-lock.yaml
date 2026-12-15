@@ -869,19 +869,22 @@ importers:
 
   plugins/cloud-sessions:
     dependencies:
+      '@acryldev/blends-core':
+        specifier: workspace:*
+        version: link:../../runtime/blends-core
       '@acryldev/loopback-http':
         specifier: workspace:*
         version: link:../../runtime/loopback-http
       '@acryldev/session-move':
         specifier: workspace:*
         version: link:../session-move
+      '@acryldev/ui':
+        specifier: workspace:*
+        version: link:../ui
     devDependencies:
       '@acryldev/blends':
         specifier: workspace:^
         version: link:../../framework/packages/cli
-      '@acryldev/ui':
-        specifier: workspace:*
-        version: link:../ui
       '@deepseek-ai/cordis':
         specifier: 4.0.4
         version: 4.0.4(@deepseek-ai/cordis-plugin-include@1.0.9)(@deepseek-ai/cordis-plugin-loader@1.0.5)

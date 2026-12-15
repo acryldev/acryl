@@ -5,32 +5,82 @@ import type { CloudActions, CloudStore } from './api.ts'
 import { CloudDialog } from './CloudDialog.tsx'
 import type { CloudLocaleKey } from './locales.ts'
 
+interface SessionRowLike {
+  readonly subagent?: unknown
+  readonly blank?: boolean | undefined
+}
+
+interface SessionListLike {
+  readonly byId: Readonly<Record<string, SessionRowLike | undefined>>
+}
+
+export type UseHeaderSessionsLike = <T>(selector: (state: SessionListLike) => T) => T
+
 export interface CloudHeaderActionProps {
   readonly sessionId: string
   readonly t: (key: CloudLocaleKey) => string
   readonly api: CloudActions
   readonly store: CloudStore
+  readonly useSessions?: UseHeaderSessionsLike | undefined
 }
 
-export function CloudHeaderAction({ sessionId, t, api, store }: CloudHeaderActionProps): ReactNode {
+const noSessions: UseHeaderSessionsLike = <T,>(_selector: (state: SessionListLike) => T): T =>
+  undefined as T
+
+export function CloudHeaderAction({
+  sessionId,
+  t,
+  api,
+  store,
+  useSessions,
+}: CloudHeaderActionProps): ReactNode {
   const view = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  const sessionsHook = useSessions ?? noSessions
+  const row = sessionsHook((state) => state.byId[sessionId])
   const [open, setOpen] = useState(false)
   const inCloud = view?.records[sessionId] !== undefined
+  if (
+    !inCloud &&
+    row !== undefined &&
+    ((row.subagent !== undefined && row.subagent !== null) || row.blank === true)
+  )
+    return null
   return (
     <>
-      {inCloud
-        ? <span className="dshCloudHeaderPill">{t('inCloud')}</span>
-        : (
-          <button
-            type="button"
-            className="dshCloudButton"
-            title="Move this chat to a WebBoxes box and keep working there"
-            onClick={() => { setOpen(true) }}
-          >
-            {t('headerAction')}
-          </button>
-        )}
-      {open && <CloudDialog sessionId={sessionId} api={api} t={t} onClose={() => { setOpen(false) }} />}
+      {inCloud ? (
+        <button
+          type="button"
+          className="dshCloudHeaderPill"
+          title={t('openCloud')}
+          onClick={() => {
+            setOpen(true)
+          }}
+        >
+          {t('inCloud')}
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="dshCloudButton"
+          title={t('headerTitle')}
+          onClick={() => {
+            setOpen(true)
+          }}
+        >
+          {t('headerAction')}
+        </button>
+      )}
+      {open && (
+        <CloudDialog
+          sessionId={sessionId}
+          api={api}
+          store={store}
+          t={t}
+          onClose={() => {
+            setOpen(false)
+          }}
+        />
+      )}
     </>
   )
 }
