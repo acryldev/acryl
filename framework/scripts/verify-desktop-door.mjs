@@ -20,6 +20,7 @@ import { FIRST_PAGE_MARKER } from '../packages/cli/templates/blank/src/first-pag
 import { devtools } from './lib/door-probe.mjs'
 import { assertFrame, evaluator } from './lib/frame-probe.mjs'
 import { frameSpecsEnv } from './lib/ide-specs.mjs'
+import { pinUnpublishedPackages } from './lib/local-packages.mjs'
 import { npmSpawn } from './lib/platform.mjs'
 import { freePort } from './lib/port.mjs'
 import { startGroup, stopGroup } from './lib/proc.mjs'
@@ -119,6 +120,7 @@ try {
       ['--yes', `acrylblends@${npmArg}`, 'init', app, '--template', 'agent', '--desktop', '-y'],
       scratch,
     )
+  pinUnpublishedPackages(app, resolve(root, '..'), scratch, log)
   run('npm', ['install', '--no-audit', '--no-fund'], app)
   // The app installs no Electron (the shell's optional peer): the first desktop launch installs it on demand into the Program.
   if (!existsSync(join(app, 'node_modules', 'electron'))) {
@@ -532,6 +534,7 @@ try {
     if (init.status !== 0) fail(`init of the frame app failed:\n${init.stdout}${init.stderr}`)
     if (!existsSync(join(frameApp, 'scripts', 'ide-host.mjs')))
       fail('the frame app has no scripts/ide-host.mjs')
+    pinUnpublishedPackages(frameApp, resolve(root, '..'), scratch, log)
     run('npm', ['install', '--no-audit', '--no-fund'], frameApp)
     if (!existsSync(join(frameApp, 'node_modules', 'electron'))) {
       const installed = spawnSync('npm', ['run', 'desktop', '--', '--version'], {

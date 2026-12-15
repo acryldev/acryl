@@ -35,6 +35,7 @@ import { fileURLToPath } from 'node:url'
 import { packFolder } from '@acryldev/plugin-hub-core'
 import { devtools, startChrome, stopChrome } from './lib/door-probe.mjs'
 import { frameSpecsEnv } from './lib/ide-specs.mjs'
+import { pinUnpublishedPackages } from './lib/local-packages.mjs'
 import { doorSpawn, npmSpawn } from './lib/platform.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -407,6 +408,8 @@ try {
     log('the panel and the PTY driver are added, with node as the terminal program')
   }
 
+  // A release-prep commit raises versions npm does not have yet: those come from this checkout's packed tarballs, never from the registry.
+  pinUnpublishedPackages(app, resolve(root, '..'), scratch, log)
   const npm = npmSpawn()
   const install = spawnSync(npm.command, ['install', '--no-audit', '--no-fund'], {
     cwd: app,
