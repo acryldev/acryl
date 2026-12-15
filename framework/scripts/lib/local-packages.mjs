@@ -11,6 +11,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { parse, stringify } from 'yaml'
 
 const isWindows = process.platform === 'win32'
 const SCOPE = '@acryldev/'
@@ -97,6 +98,13 @@ export function pinUnpublishedPackages(app, repoRoot, packInto, log = () => {}, 
       if (pinned[name] !== undefined) manifest[field][name] = pinned[name]
   manifest.overrides = { ...manifest.overrides, ...pinned }
   writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`)
+  // pnpm ignores package.json `overrides`; its overrides are in the app's pnpm-workspace.yaml, when the scaffold wrote one.
+  const workspaceFile = join(app, 'pnpm-workspace.yaml')
+  if (existsSync(workspaceFile)) {
+    const workspaceConfig = parse(readFileSync(workspaceFile, 'utf8')) ?? {}
+    workspaceConfig.overrides = { ...workspaceConfig.overrides, ...pinned }
+    writeFileSync(workspaceFile, stringify(workspaceConfig))
+  }
   const names = Object.keys(pinned).map((name) => `${name}@${workspace.get(name).version}`)
   log(`not on npm yet, so installed from this checkout's packed tarballs: ${names.join(', ')}`)
   return names
