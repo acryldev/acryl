@@ -50,6 +50,96 @@ Also:
 - `message` starts the session's next turn in the box and returns; the same `--message-id` never runs twice. Refused while another turn runs.
 - `back` keeps the box's copy in `<ACRYL home>/session-move/<session-id>/<time>/`.
 
+## The command: `acryl attach`
+
+`acryl attach` runs your own coding agent in your terminal and tells a webboxes.ai box that it is there. The people in the box see a chip such as
+"Alex · Claude Code · working" next to your name. The agent stays yours: your login, your subscription, your computer. If you want, you can also
+let people with enough access read the session, read-only. When the agent exits, it is detached.
+
+```
+acryl attach --box <box-id> [--agent claude|codex|pi|<command>] [--share session [--share-results]] [-- <agent options>]
+```
+
+(`acryl attach` is the same as `acryl cloud attach` and `acryl-session-move attach`. The token and server are the ones of `acryl cloud`, see above. For level 1 a token that can read is enough.)
+
+| Flag | What it does |
+| --- | --- |
+| `--box <box-id>` | Required. The box to attach to (its id from webboxes.ai). |
+| `--agent <name>` | The agent to run. `claude` (the default), `codex` or `pi`, or any command. Only Claude Code reports what it is doing; the others show as "attached". |
+| `--share session` | Claude Code only. Also show the session to the box, read-only (see "Share levels" below). The only value is `session`. |
+| `--share-results` | With `--share session`: also share what each tool printed. Without `--share session` it is refused. |
+| `-- <agent options>` | Everything after `--` goes to the agent as it is. |
+
+Examples:
+
+```
+acryl attach --box 4f2c9a                              # Claude Code, the box sees that it is attached and its status
+acryl attach --box 4f2c9a --share session              # also let people with Prompt access read the session
+acryl attach --box 4f2c9a --share session --share-results   # and the output of the tools
+acryl attach --box 4f2c9a --agent codex                # another agent: shown as "attached", no status
+acryl attach --box 4f2c9a -- --model opus              # options for the agent come after --
+```
+
+With `--agent codex` or `pi`, `--share session` is accepted but nothing is shared, because only Claude Code gives the command what it needs.
+
+### How it works
+
+- Every 15 seconds the command asks the box (through webboxes.ai, with your token) to show the agent. The box drops the agent about 40 seconds after
+  the last ask, and at once when the agent exits or you press Ctrl+C (Ctrl+C goes to the agent; attach stays until it exits).
+- For Claude Code, attach starts it with hooks (`--settings`). They report "working", "waiting for you" and "idle" to a small listener on
+  `127.0.0.1` of your computer, which accepts only a random secret made for this run. The secret is in the environment, not in the settings.
+- Each ask carries a random tab id, the agent's name and its status. At level 1 that is all the box gets.
+
+### Share levels
+
+| | Level 1 (no `--share`) | Level 2 (`--share session`) |
+| --- | --- | --- |
+| The box's people see | the chip: your name, the agent, its status | the chip, and **View session** for those who may |
+| The session | never leaves your computer | what you ask, what the agent answers, one line per tool call, and its "waiting" notices; tool output only with `--share-results` |
+
+Who sees what at level 2 depends on the access level the other person has in the box:
+
+- **Prompt access or more** (and you): the editor bar shows **View session** beside the agent's chip. It opens a read-only panel next to the editor, refreshed every 3 seconds.
+- **Watch access**: there is no button. The bar says "session shared, Prompt access needed". The box refuses the session to them.
+
+Nobody can type into your agent from the box. The panel only reads.
+
+### What is sent, and what never is
+
+At level 2, the hooks hand over these turns, and only these:
+
+- your prompt;
+- one line per tool call: the tool name and its first line of work (the command, file, path, pattern, URL or description), for example `Bash: npm test`;
+- the agent's last answer at the end of each turn (its text only, never its hidden reasoning);
+- the notice the agent shows when it needs you;
+- the tool's output, only with `--share-results`.
+
+Each text is cut to 4000 characters. Turns go to the box at most once every 5 seconds, 50 at a time; the last ones are sent just before the agent is detached.
+
+- **Secrets are shown as `[hidden]`.** The box hides secrets in known shapes (keys, tokens) before anyone reads the session. It cannot know
+  about anything else: what you paste, such as a password in plain words, is shared. The command prints this warning when you start.
+- **Nothing is kept on disk.** The box holds the newest 200 turns of a session (512 KiB at most) in memory, for you and for people with Prompt access
+  or more. It drops them when the agent leaves.
+- Your token is only the `Authorization` header to webboxes.ai, and the command hides it from every line it prints.
+- Never sent: the agent's reasoning, and at level 1 any part of the conversation.
+
+### Messages and refusals
+
+The command prints these lines. The agent keeps running in all of them, except where the line says otherwise.
+
+| Line | What it means |
+| --- | --- |
+| `attach: <agent> is attached to box <id>. The team sees that it is attached and what it is doing, never its conversation.` | Level 1 works. |
+| `attach: <agent> is attached to box <id> and shares its session: ...` | Level 2 works. The line lists what people see and says that secrets in known shapes are hidden. |
+| `attach: the box refused <agent>: <sentence>` | The box said no, and the sentence after the colon is the box's own reason, word for word. Read it. For example: the box is not yours, or "This box requires the session of your agent to be shown ... attach with --share session." (the box wants level 2, so add `--share session`). It is printed once; the command keeps asking every 15 seconds. |
+| `attach: the box did not take the heartbeat (HTTP <n>); <agent> keeps running, retrying` | A refusal with no sentence (any status). Check the box id and your token. |
+| `attach: the box cannot be reached; <agent> keeps running, retrying` | The network or webboxes.ai is down. When it is back: `attach: the box sees <agent> again`. |
+| `attach: this box is too old to show a session; it shows only that <agent> is attached` | You asked for `--share session`, but the box's editor is older than sessions. The command falls back to level 1 and shares nothing. |
+| `attach: <agent> is detached from box <id>` | The agent exited and the box was told. |
+
+Mistakes on the command line stop it before the agent starts (exit code 2): `--box <box-id> is needed`, `--share takes one value: session`,
+`--share-results needs --share session`. With no token, it says where to make one (`WEBBOXES_TOKEN` or the token file). `WEBBOXES_URL` must be https.
+
 ## Tests
 
 `pnpm run test`: 51 recorded DSH logs copied from the pinned harness (`tests/fixtures/dsh-v4`): 30 are plain chats and round-trip through a
