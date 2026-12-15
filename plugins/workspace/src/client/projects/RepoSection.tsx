@@ -1,7 +1,7 @@
 /** The tree's rows: a workspace (repository or folder) with its worktrees, each worktree's button and its expanded list of agents and chats.
  * Rendering only; every action is a callback from `ProjectsSidebar`. */
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { CustomAgent } from '../../agents/definition.ts'
 import { ChatIcon, ChevronIcon, FolderIcon, GitRepoIcon } from '../agents/controls.tsx'
 import { MAX_ROW_AGENTS } from '../chrome/worktree-agents.ts'
@@ -29,6 +29,8 @@ interface RepoSectionProps {
   readonly onSelectChat: (path: string, id: string) => void
   readonly onCloseEntry: (path: string, entry: WorktreeSessionEntry) => void
   readonly onRenameEntry: (path: string, entry: WorktreeSessionEntry, title: string) => void
+  /** Plugin actions for a chat row, rendered beside it before the close button. */
+  readonly renderSessionAction?: ((sessionId: string) => ReactNode) | undefined
   /** Remove this whole workspace from the tree (its hover "x"). */
   readonly onRemove: () => void
   readonly onSelect: (path: string) => void
@@ -44,7 +46,7 @@ interface RepoSectionProps {
  * every branch/worktree under it. */
 export function RepoSection({
   repo, collapsed, onToggleCollapse, expandedWorktrees, onToggleWorktree, entriesByWorktree, onSelectAgent, onSelectChat,
-  onCloseEntry, onRenameEntry, onRemove, onSelect, onNewChat, customAgents, creating, onToggleCreate, onCreate,
+  onCloseEntry, onRenameEntry, renderSessionAction, onRemove, onSelect, onNewChat, customAgents, creating, onToggleCreate, onCreate,
 }: RepoSectionProps) {
   const [branch, setBranch] = useState('')
   const [busy, setBusy] = useState(false)
@@ -145,6 +147,7 @@ export function RepoSection({
                   onSelectChat={onSelectChat}
                   onCloseEntry={onCloseEntry}
                   onRenameEntry={onRenameEntry}
+                  renderSessionAction={renderSessionAction}
                 />
               )}
             </li>
@@ -190,7 +193,7 @@ function WorktreeButton({ row, onSelect, customAgents }: { row: WorktreeRow; onS
  * AcrylDSH Chat scoped to it - never a file, browser, diff, board or doc tab.
  */
 function WorktreeSessions({
-  path, entries, customAgents, onSelectAgent, onSelectChat, onCloseEntry, onRenameEntry,
+  path, entries, customAgents, onSelectAgent, onSelectChat, onCloseEntry, onRenameEntry, renderSessionAction,
 }: {
   readonly path: string
   readonly entries: readonly WorktreeSessionEntry[]
@@ -201,6 +204,8 @@ function WorktreeSessions({
   readonly onCloseEntry: (path: string, entry: WorktreeSessionEntry) => void
   /** Rename in place (double-click the row): an agent/terminal tab or a chat session, reflected in the tab strip. */
   readonly onRenameEntry: (path: string, entry: WorktreeSessionEntry, title: string) => void
+  /** Plugin actions for a chat row, rendered beside it before the close button. */
+  readonly renderSessionAction?: ((sessionId: string) => ReactNode) | undefined
 }) {
   const [editing, setEditing] = useState<{ readonly key: string; readonly value: string } | null>(null)
   const [showEarlier, setShowEarlier] = useState(false)
@@ -252,6 +257,9 @@ function WorktreeSessions({
             <span className="dshWorkspaceSessionLabel">{entry.label}</span>
             {entry.running === true && <span className="dshWorkspaceDot" data-dot="running" role="img" aria-label="Running" />}
           </button>
+          )}
+          {!renaming && entry.kind === 'chat' && renderSessionAction !== undefined && (
+            <span className="dshWorkspaceSessionAction">{renderSessionAction(entry.id)}</span>
           )}
           <button
             type="button"

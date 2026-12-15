@@ -290,6 +290,8 @@ body[data-ds-dark-theme] .dshWorkspaceAcrylMarkDark { display: block; }
 .dshWorkspaceSessionRename { flex: 1; min-width: 0; padding: 1px 4px; border: 1px solid #4d6bfe; border-radius: 4px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font: inherit; outline: none; }
 /* The row matching the tab strip's selected tile. */
 .dshWorkspaceSessionRow[aria-pressed="true"] { background: var(--dsw-alias-fill-selected, rgb(77 107 254 / 16%)); color: var(--dsw-alias-label-primary); font-weight: 500; }
+.dshWorkspaceSessionAction { display: inline-flex; align-items: center; flex: none; }
+.dshWorkspaceSessionAction + .dshWorkspaceSessionClose { position: static; margin-left: 2px; }
 .dshWorkspaceSessionLabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Hover "x" to close/hide a session, same reveal-on-hover pattern as a tab strip tab. */
 .dshWorkspaceSessionClose { position: absolute; right: 4px; appearance: none; flex: none; display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; border: 0; border-radius: 4px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-secondary); cursor: pointer; font-size: 13px; line-height: 1; opacity: 0; }
