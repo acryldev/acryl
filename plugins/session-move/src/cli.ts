@@ -7,7 +7,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
@@ -20,7 +20,7 @@ import { CONTINUE_TEXT, planMove } from './plan.ts'
 import { type OwnerLike, prepareMoveToBox } from './prepare.ts'
 import { type SendTarget, sendSessionToBox, sendWorkspaceToBox, THREAD } from './send.ts'
 import { attach } from './attach.ts'
-import { takeBackFromBox } from './take-back.ts'
+import { readSessionLease, takeBackFromBox, takeBackFromFile } from './take-back.ts'
 import { type BoxEvent, messageInBox, resumeInBox, watchBox } from './watch.ts'
 import { bundleWorkspace, WorkspaceError } from './workspace.ts'
 
@@ -69,7 +69,7 @@ Commands:
   message <session-id> "<text>" --box <box-id>   give the moved session its next message; the turn runs in the box
   watch <session-id> --box <box-id>    watch the box run the session; Ctrl+C stops watching only
   resume <session-id> --box <box-id>   open the session in the box so it goes on running there
-  back <session-id> --box <box-id>     take the session back: the box's new turns are added here
+  back <session-id> --box <box-id> [--file <downloaded.sqlite>]   take the session back: the box's new turns are added here
   attach --box <box-id> [--agent claude|codex|pi|<command>] [--share session] [-- <agent options>]
                           run your own coding agent here and show the box's team it is attached (also: acryl attach)
 
@@ -88,7 +88,7 @@ const COMMAND_HELP: Readonly<Record<string, string>> = {
 Lists the sessions: id, title if it has one, size, and whether it can move to a box.
 For one that cannot, the reasons are shown as counts (nothing from the conversation is printed).
 `,
-  send: `acryl cloud send <session-id> --box <box-id> [--project <folder>] [--model provider/modelId] [--yes-remove-keys] [--sessions <folder>]
+  send: `acryl cloud send <session-id> --box <box-id> [--project <folder>] [--model provider/modelId] [--yes-remove-keys] [--force] [--sessions <folder>]
 
 Moves the session to the box. The session must not be open in a window or another process.
   --box <box-id>        the box to move it to (its id from webboxes.ai)
@@ -97,6 +97,7 @@ Moves the session to the box. The session must not be open in a window or anothe
   --model <provider/id> the model the session continues with in the box (default ${DEFAULT_BOX_MODEL})
   --yes-remove-keys     agree that anything that looks like a key is removed from the copy that is sent.
                         On a terminal you are asked instead; without a terminal this flag is required when keys are found.
+  --force               send even when the box released a newer copy of the session that has not been taken here yet (that copy is replaced).
 Your local session is not changed. Needs a token that can write.
 `,
   message: `acryl cloud message <session-id> "<text>" --box <box-id> [--message-id <id>]
@@ -126,9 +127,11 @@ A token that can read is enough.
                   in memory only, until the agent leaves.
 --share-results   with --share session, tool output too (each cut to 4000 characters).
 `,
-  back: `acryl cloud back <session-id> --box <box-id> [--model provider/modelId] [--sessions <folder>]
+  back: `acryl cloud back <session-id> --box <box-id> [--file <path>] [--model provider/modelId] [--sessions <folder>]
 
 Takes the session back: the box lets it go, its copy is saved on this computer, and the turns it ran are added to the local session.
+  --file <path>         take in the copy the box page downloaded (${'<session-id>'}.sqlite) instead of asking the box to release it again.
+                        The file is checked against the copy the box says it released (size and sha256) before anything is added.
   --model <provider/id> the model DSH records on those turns (default ${DEFAULT_BACK_MODEL})
 Needs a token that can write.
 `,
@@ -320,6 +323,31 @@ async function confirm(
   return (await io.ask('Send the copy without them? [y/N] ')).trim().toLowerCase().startsWith('y')
 }
 
+/** The message both `send` and `back` print when the box released a copy the local session does not have yet. */
+const newerCopyMessage = (thread: string, boxId: string): string =>
+  `The box returned a newer copy of this session that is not here yet: take it with\n  acryl cloud back ${thread} --box ${boxId} --file ${thread}.sqlite\nor use --force to send anyway.`
+
+/** The folder this computer keeps for a thread's taken-back copies and what was merged from them. */
+const sessionMoveFolder = (io: CliIo, thread: string): string =>
+  join(acrylRoot(io.platform, io.env, personHome(io.env, io.platform)), 'session-move', thread)
+
+/** The sha256 values of released copies already merged into the local session. */
+function mergedCopies(io: CliIo, thread: string): readonly string[] {
+  try {
+    const parsed = JSON.parse(readFileSync(join(sessionMoveFolder(io, thread), 'merged.json'), 'utf8')) as { merged?: unknown }
+    return Array.isArray(parsed?.merged) ? parsed.merged.filter((value): value is string => typeof value === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function rememberMerged(io: CliIo, thread: string, sha256: string): void {
+  const folder = sessionMoveFolder(io, thread)
+  mkdirSync(folder, { recursive: true })
+  const merged = mergedCopies(io, thread)
+  if (!merged.includes(sha256)) writeFileSync(join(folder, 'merged.json'), `${JSON.stringify({ merged: [...merged, sha256] }, null, 2)}\n`)
+}
+
 async function send(
   io: CliIo,
   id: string | undefined,
@@ -352,7 +380,23 @@ async function send(
         prepared.findings.length === 0 ||
         (await confirm(io, prepared.findings, values['yes-remove-keys'] === true))
       if (!confirmed) return 1
-      const sent = await sendSessionToBox(prepared, target(thread), {
+      const sendTarget = target(thread)
+      // The box released a newer copy than the local one: sending now would silently replace it, so refuse until it is taken here.
+      if (values.force !== true) {
+        const lease = await readSessionLease(sendTarget)
+        if (!lease.ok) {
+          io.err(
+            `Could not check whether the box has a newer copy of this session${lease.status === undefined ? '' : ` (HTTP ${lease.status})`}: ${lease.message}. ` +
+              `The server must report the thread's lease at GET /api/webboxes/${boxId}/sessions/${thread} (owner, releasedSha256). Nothing was sent.`,
+          )
+          return 1
+        }
+        if (lease.lease.owner === 'local' && lease.lease.releasedSha256 !== null && !mergedCopies(io, thread).includes(lease.lease.releasedSha256)) {
+          io.err(newerCopyMessage(thread, boxId))
+          return 1
+        }
+      }
+      const sent = await sendSessionToBox(prepared, sendTarget, {
         keyRemovalConfirmed: prepared.findings.length > 0,
       })
       if (!sent.ok) {
@@ -365,7 +409,9 @@ async function send(
         )
         return 1
       }
-      const { imported, notRepeated, resumed } = sent.answer
+      const { imported, resumed } = sent.answer
+      // The box counts the calls it neutralised; the converter's synthetic results (a tool call cut off with no result) are already not repeated too.
+      const notRepeated = sent.answer.notRepeated + prepared.plan.synthesizedResults
       io.out(
         `Moved session ${thread} to box ${boxId}: ${kb(prepared.bytes)}, imported ${imported ? 'yes' : 'no'}, resumed ${resumed ? 'yes' : 'no'}, tool calls not repeated ${notRepeated}.`,
       )
@@ -524,23 +570,55 @@ async function back(
   target: (thread: string) => SendTarget,
 ): Promise<number> {
   const thread = threadOf(id)
-  need(values.box, '--box <box-id>')
+  const boxId = need(values.box, '--box <box-id>')
   const model = modelOf(values.model ?? DEFAULT_BACK_MODEL, '--model')
   const root = sessionsRoot(io, values.sessions)
   io.out(`sessions: ${root}`)
   // The box's copy is the session once the box lets go, so it is kept where the person can find it, one folder for each time.
-  const saved = join(
-    acrylRoot(io.platform, io.env, personHome(io.env, io.platform)),
-    'session-move',
-    thread,
-    new Date().toISOString().replace(/[:.]/g, '-'),
-  )
+  const saved = join(sessionMoveFolder(io, thread), new Date().toISOString().replace(/[:.]/g, '-'))
   return withPersistence(root, async (persistence) => {
-    const result = await takeBackFromBox(target(thread), persistence, thread, {
-      model,
-      workDir: saved,
-    })
+    if (values.file !== undefined) {
+      const lease = await readSessionLease(target(thread))
+      if (!lease.ok) {
+        io.err(
+          `Could not check the box's released copy${lease.status === undefined ? '' : ` (HTTP ${lease.status})`}: ${lease.message}. ` +
+            `The server must report the lease and the released copy's sha256 at GET /api/webboxes/${boxId}/sessions/${thread}.`,
+        )
+        return 1
+      }
+      if (lease.lease.releasedSha256 === null) {
+        io.err(
+          `The box has not released a copy of ${thread}${lease.lease.owner === 'box' ? ' (it is still running in the box)' : ''}: there is no released copy to take with --file.`,
+        )
+        return 1
+      }
+      const result = await takeBackFromFile(values.file, persistence, thread, {
+        model,
+        workDir: saved,
+        thread,
+        declared: { sha256: lease.lease.releasedSha256, bytes: lease.lease.releasedBytes },
+      })
+      if (result.ok) {
+        rememberMerged(io, thread, result.sha256)
+        io.out(
+          `Took ${thread} back: ${result.newTurns} new turn${result.newTurns === 1 ? '' : 's'} from the box added here (${result.appended} log lines).`,
+        )
+        io.out(`The released copy is saved at ${result.file}`)
+        return 0
+      }
+      io.err(result.message)
+      if ('file' in result) io.err(`The released copy is saved at ${result.file}`)
+      return 1
+    }
+    // If the box already released a copy that is not here yet, say how to take it instead of asking the box again (it answers 409).
+    const lease = await readSessionLease(target(thread))
+    if (lease.ok && lease.lease.owner === 'local' && lease.lease.releasedSha256 !== null && !mergedCopies(io, thread).includes(lease.lease.releasedSha256)) {
+      io.err(newerCopyMessage(thread, boxId))
+      return 1
+    }
+    const result = await takeBackFromBox(target(thread), persistence, thread, { model, workDir: saved })
     if (result.ok) {
+      rememberMerged(io, thread, result.sha256)
       io.out(
         `Took ${thread} back: ${result.newTurns} new turn${result.newTurns === 1 ? '' : 's'} from the box added here (${result.appended} log lines).`,
       )
@@ -548,6 +626,11 @@ async function back(
       return 0
     }
     if (result.reason === 'box-refused') {
+      const late = result.status === 409 && result.code === undefined ? await readSessionLease(target(thread)) : undefined
+      if (late?.ok && late.lease.owner === 'local' && late.lease.releasedSha256 !== null && !mergedCopies(io, thread).includes(late.lease.releasedSha256)) {
+        io.err(newerCopyMessage(thread, boxId))
+        return 1
+      }
       io.err(`The box refused it (${result.status}): ${result.message}`)
       // the box keeps the session and nothing changed here: it can simply be asked again once the turn ends
       if (result.code === 'turn_running')
@@ -571,6 +654,8 @@ type Values = {
   sessions?: string | undefined
   'yes-remove-keys'?: boolean | undefined
   'message-id'?: string | undefined
+  file?: string | undefined
+  force?: boolean | undefined
   agent?: string | undefined
   share?: string | undefined
   'share-results'?: boolean | undefined
@@ -604,6 +689,8 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
           sessions: { type: 'string' },
           'yes-remove-keys': { type: 'boolean' },
           'message-id': { type: 'string' },
+          file: { type: 'string' },
+          force: { type: 'boolean' },
           agent: { type: 'string' },
           share: { type: 'string' },
           'share-results': { type: 'boolean' },

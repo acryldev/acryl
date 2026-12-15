@@ -42,13 +42,14 @@ Also:
 ## The command: `acryl cloud`
 
 `acryl-session-move` (`src/cli.ts`, the bin `lib/bin.js`; `acryl cloud ...` runs it through npm) moves a session from a terminal, as a thin layer over the functions above:
-`list`, `send <session-id> --box <box-id> [--project <folder>] [--model provider/modelId] [--yes-remove-keys]`, `message <session-id> "<text>"`, `watch`, `resume`, `back`. `--help` says the rest.
+`list`, `send <session-id> --box <box-id> [--project <folder>] [--model provider/modelId] [--yes-remove-keys] [--force]`, `message <session-id> "<text>"`, `watch`, `resume`, `back [--file <downloaded.sqlite>]`. `--help` says the rest.
 
 - The sessions folder is `--sessions <dir>`, else `$DSH_HOME/sessions`, else `<ACRYL home>/.dsh/sessions` (the ACRYL home from `@acryldev/instance/home`). The one used is printed.
 - The token is `WEBBOXES_TOKEN`, else the file `<home>/.secure-storage/webboxes/token`. It is only the `Authorization: Bearer` header; every printed line is redacted of it. The server is `WEBBOXES_URL` (default `https://webboxes.ai`, https only except for this computer).
 - `send` needs a write token and says what keys were found and where (never the text); on a terminal it asks, otherwise it needs `--yes-remove-keys`. `watch` needs only a read token.
 - `message` starts the session's next turn in the box and returns; the same `--message-id` never runs twice. Refused while another turn runs.
-- `back` keeps the box's copy in `<ACRYL home>/session-move/<session-id>/<time>/`.
+- `back` keeps the box's copy in `<ACRYL home>/session-move/<session-id>/<time>/`. `back --file <path>` takes in the copy the box page downloaded instead of asking the box to release it again: it checks the file's sha256 (and size, when the platform reports it) against the lease at `GET /api/webboxes/<box>/sessions/<thread>`, saves it the same way, merges its turns, and remembers the sha256 in `<ACRYL home>/session-move/<session-id>/merged.json`.
+- `send` reads that lease first: when the box released a copy (`owner: local`, `releasedSha256`) whose sha256 is not among the merged copies, it refuses and says to run `back --file` first (or send anyway with `--force`).
 
 ## The command: `acryl attach`
 
