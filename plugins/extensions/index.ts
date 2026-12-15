@@ -581,6 +581,7 @@ export class Extensions extends Service {
             return (tools as DshTools).register({
               name,
               description,
+              // shortcut: tool.json declares no input schema, so the model only sees an empty parameter object and must learn the input from the description/examples; upgrade when the tool package contract adds a schema and pass it through.
               parameters: { type: 'object', properties: {} },
               output: {
                 schema: {},
