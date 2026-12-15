@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -423,6 +423,45 @@ describe('CloudSessions Host move flow', () => {
       ok: true,
       box: { phase: 'ready', ready: true, engine: 'durable' },
     })
+  })
+
+  it('validates a token through MCP whoami, saves it owner-only and never returns the value', async () => {
+    const box = await startFakeBox()
+    const home = mkdtempSync(join(tmpdir(), 'cloud-host-home-'))
+    cleanup.push(() => {
+      rmSync(home, { recursive: true, force: true })
+    })
+    const cwd = projectFolder()
+    const previous = {
+      home: process.env.HOME,
+      url: process.env.WEBBOXES_URL,
+      token: process.env.WEBBOXES_TOKEN,
+    }
+    process.env.HOME = home
+    process.env.WEBBOXES_URL = box.origin
+    delete process.env.WEBBOXES_TOKEN
+    cleanup.push(() => {
+      if (previous.home === undefined) delete process.env.HOME
+      else process.env.HOME = previous.home
+      if (previous.url === undefined) delete process.env.WEBBOXES_URL
+      else process.env.WEBBOXES_URL = previous.url
+      if (previous.token === undefined) delete process.env.WEBBOXES_TOKEN
+      else process.env.WEBBOXES_TOKEN = previous.token
+    })
+    const { ctx } = makeCtx(home, cwd)
+    const state = new CloudSessions(ctx)
+    state.start()
+    cleanup.push(() => state.dispose())
+
+    const saved = await state.saveToken('wbx_pat_fake_token')
+    expect(saved).toMatchObject({ ok: true, whoami: { name: 'Dev', level: 'full' } })
+    expect(JSON.stringify(saved)).not.toContain('wbx_pat_fake_token')
+    const file = join(home, '.secure-storage', 'webboxes', 'token')
+    expect(readFileSync(file, 'utf8')).toBe('wbx_pat_fake_token')
+    expect(statSync(file).mode & 0o777).toBe(0o600)
+    expect(state.view().token).toEqual({ configured: true, source: 'file' })
+    expect(JSON.stringify(state.view())).not.toContain('wbx_pat_fake_token')
+    expect(JSON.stringify(await state.boxes('s1'))).not.toContain('wbx_pat_fake_token')
   })
 
   it('runs inspect, prepare, key confirmation, send, watch entries and message for a cold session', async () => {
