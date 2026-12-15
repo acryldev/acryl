@@ -7,7 +7,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
@@ -15,14 +15,17 @@ import { parseArgs } from 'node:util'
 import { acrylRoot, personHome } from '@acryldev/instance/home'
 import { Context } from '@deepseek-ai/cordis'
 import JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
+import { readBase, readWebBoxesToken, redactToken, WebBoxesConfigError } from './auth.ts'
+import { DEFAULT_BACK_MODEL, DEFAULT_BASE, DEFAULT_BOX_MODEL, TOKEN_URL } from './config.ts'
 import type { PersistenceLike } from './dsh-session.ts'
 import { CONTINUE_TEXT, planMove } from './plan.ts'
 import { type OwnerLike, prepareMoveToBox } from './prepare.ts'
-import { type SendTarget, sendSessionToBox, sendWorkspaceToBox, THREAD } from './send.ts'
+import { sendWorkspaceForMove } from './project.ts'
+import { KEY_REMOVAL_PROMPT, keyRemovalText, type KeyFinding } from './secrets.ts'
+import { type SendTarget, sendSessionToBox, THREAD, threadProblem } from './send.ts'
 import { attach } from './attach.ts'
 import { takeBackFromBox } from './take-back.ts'
 import { type BoxEvent, messageInBox, resumeInBox, watchBox } from './watch.ts'
-import { bundleWorkspace, WorkspaceError } from './workspace.ts'
 
 /** What the CLI needs from its surroundings; the bin passes the process's, a test passes its own. */
 export interface CliIo {
@@ -37,13 +40,6 @@ export interface CliIo {
   /** Ends a watch, as Ctrl+C does. */
   readonly signal?: AbortSignal
 }
-
-const DEFAULT_BASE = 'https://webboxes.ai'
-const TOKEN_URL = 'webboxes.ai, your account Settings, Access tokens'
-/** The model a moved session continues with in the box (the durable engine's own default). */
-const DEFAULT_BOX_MODEL = 'deepseek/deepseek-flash'
-/** The model DSH names on the turns the box ran, when they come back. */
-const DEFAULT_BACK_MODEL = 'deepseek-official/deepseek-v4-flash'
 
 /** A problem the person can act on: its message is the whole output. */
 class CliError extends Error {
@@ -136,11 +132,7 @@ Needs a token that can write.
 
 /** Every token-shaped secret this run knows is replaced before a line is printed. */
 function redactor(secrets: string[]): (line: string) => string {
-  return (line) =>
-    secrets.reduce(
-      (text, secret) => (secret === '' ? text : text.replaceAll(secret, '[token]')),
-      line,
-    )
+  return (line) => secrets.reduce((text, secret) => redactToken(text, secret), line)
 }
 
 function modelOf(text: string, what: string): { provider: string; model: string } {
@@ -148,39 +140,6 @@ function modelOf(text: string, what: string): { provider: string; model: string 
   if (slash < 1 || slash === text.length - 1)
     throw new CliError(`${what} is provider/modelId, for example ${DEFAULT_BOX_MODEL}`)
   return { provider: text.slice(0, slash), model: text.slice(slash + 1) }
-}
-
-function readToken(io: CliIo): string {
-  const fromEnv = io.env.WEBBOXES_TOKEN?.trim()
-  if (fromEnv) return fromEnv
-  const file = join(personHome(io.env, io.platform), '.secure-storage', 'webboxes', 'token')
-  try {
-    const fromFile = readFileSync(file, 'utf8').trim()
-    if (fromFile) return fromFile
-  } catch {
-    // Missing or unreadable: the message below says where to put one.
-  }
-  throw new CliError(
-    `No WebBoxes access token. Make one at ${TOKEN_URL} (write scope to send or take back, read is enough to watch),\n` +
-      `then either set WEBBOXES_TOKEN or save it in the file ${file} (chmod 600 it).`,
-  )
-}
-
-function readBase(io: CliIo): string {
-  const text = (io.env.WEBBOXES_URL?.trim() || DEFAULT_BASE).replace(/\/+$/, '')
-  let url: URL
-  try {
-    url = new URL(text)
-  } catch {
-    throw new CliError('WEBBOXES_URL is not an address (for example https://webboxes.ai)')
-  }
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {
-    throw new CliError(
-      'WEBBOXES_URL must be https (http is accepted only for this computer), so the token is never sent in the clear',
-    )
-  }
-  return text
 }
 
 /** The folder of DSH sessions, and where the root came from. */
@@ -238,11 +197,8 @@ async function withPersistence<T>(
 function threadOf(id: string | undefined): string {
   if (id === undefined)
     throw new CliError('Say which session: acryl cloud list shows their ids.', 2)
-  if (!THREAD.test(id)) {
-    throw new CliError(
-      'This session id cannot be a box thread name (letters, digits, - and _, at most 80), so it cannot be moved.',
-    )
-  }
+  const problem = threadProblem(id)
+  if (problem !== undefined) throw new CliError(problem)
   return id
 }
 
@@ -305,19 +261,16 @@ async function list(io: CliIo, sessions: string | undefined): Promise<number> {
 
 async function confirm(
   io: CliIo,
-  findings: ReadonlyArray<{ what: string; where: string }>,
+  findings: readonly KeyFinding[],
   yes: boolean,
 ): Promise<boolean> {
-  io.out(
-    `Found ${findings.length} thing${findings.length === 1 ? '' : 's'} that look${findings.length === 1 ? 's' : ''} like keys. They are removed from the copy that is sent (your local session keeps them):`,
-  )
-  for (const finding of findings) io.out(`  - ${finding.what} in ${finding.where}`)
+  for (const line of keyRemovalText(findings).split('\n')) io.out(line)
   if (yes) return true
   if (!io.tty) {
     io.err('Nothing was sent. Run again with --yes-remove-keys to send the copy without them.')
     return false
   }
-  return (await io.ask('Send the copy without them? [y/N] ')).trim().toLowerCase().startsWith('y')
+  return (await io.ask(KEY_REMOVAL_PROMPT)).trim().toLowerCase().startsWith('y')
 }
 
 async function send(
@@ -341,7 +294,7 @@ async function send(
         model,
       })
       if (!prepared.ok) {
-        if (prepared.reason === 'in-use') io.err(prepared.message)
+        if (prepared.reason === 'in-use' || prepared.reason === 'too-large') io.err(prepared.message)
         else
           io.err(
             `This session cannot move yet: ${countReasons(prepared.refusals.map((refusal) => refusal.reason))}`,
@@ -392,40 +345,29 @@ async function sendProject(
   work: string,
   target: SendTarget,
 ): Promise<number> {
-  let project = given
-  if (project === undefined) {
-    const cwd = (await persistence.stat(thread as never))?.header.cwd
-    try {
-      if (cwd !== undefined && statSync(cwd).isDirectory()) project = cwd
-    } catch {
-      // The folder is gone: only the session moves.
-    }
-  }
-  if (project === undefined) {
+  let cwd: string | undefined
+  if (given === undefined) cwd = (await persistence.stat(thread as never))?.header.cwd
+  const result = await sendWorkspaceForMove(target, { thread, file: join(work, 'workspace.bundle'), project: given, cwd })
+  if (result.kind === 'none') {
     io.out(
       'No project folder was sent (the session has none that exists; --project <folder> sends one).',
     )
     return 0
   }
-  try {
-    const bundle = await bundleWorkspace(project, { thread, file: join(work, 'workspace.bundle') })
-    const result = await sendWorkspaceToBox(bundle, target)
-    if (!result.ok) {
-      io.err(`The session moved, but the project folder did not: ${result.message}`)
-      return 1
-    }
-    io.out(
-      `Sent the project folder ${project}: commit ${result.commit.slice(0, 12)} on ${result.branch}.`,
-    )
-    return 0
-  } catch (error) {
-    if (!(error instanceof WorkspaceError)) throw error
+  if (result.kind === 'skipped') {
     // A folder found on its own that is not a repository is a note; one the person named is a failure.
-    const message = `The session moved, but the project folder ${project} was not sent: ${error.message}.`
-    if (given === undefined) io.out(message)
-    else io.err(message)
+    if (given === undefined) io.out(result.message)
+    else io.err(result.message)
     return given === undefined ? 0 : 1
   }
+  if (result.kind === 'failed') {
+    io.err(result.message)
+    return 1
+  }
+  io.out(
+    `Sent the project folder ${result.project}: commit ${result.commit.slice(0, 12)} on ${result.branch}.`,
+  )
+  return 0
 }
 
 const one = (line: string): string => line.replace(/\s+/g, ' ')
@@ -629,9 +571,9 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
       )
     const [id, text] = parsed.positionals
     if (command === 'list') return await list(surroundings, values.sessions)
-    const token = readToken(surroundings)
+    const token = readWebBoxesToken({ env: surroundings.env, platform: surroundings.platform })
     secrets.push(token)
-    const base = readBase(surroundings)
+    const base = readBase(surroundings.env)
     if (command === 'attach') {
       const box = need(values.box, '--box <box-id>')
       if (values.share !== undefined && values.share !== 'session') throw new CliError('--share takes one value: session. Try: acryl attach --help', 2)
@@ -654,6 +596,10 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
     if (error instanceof CliError) {
       err(error.message)
       return error.code
+    }
+    if (error instanceof WebBoxesConfigError) {
+      err(error.message)
+      return 1
     }
     err(`Failed: ${error instanceof Error ? error.message : String(error)}`)
     return 1

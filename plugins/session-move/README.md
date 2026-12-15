@@ -37,6 +37,15 @@ Also:
   the text) and replaced; the local session is not changed.
 - `prepareMoveToBox(persistence, id, { workDir, model })`: owns the session through DSH (refused while it is open elsewhere), plans, strips keys,
   writes the durable file and snapshots it with `VACUUM INTO`; returns the file, its size and sha256, the findings and the continue message.
+  A snapshot over 50 MB is refused (`A session is at most 50 MB.`) and removed; `sessionWithinLimit(bytes)` and `MAX_SESSION_BYTES` carry that bound.
+- `inspectMoveToBox(persistence, id)`: the read-only preflight (open for read, plan, strip keys); takes no writer lock and writes no files.
+- `sendWorkspaceForMove(target, { thread, file, project?, cwd? })`: bundles and sends the project folder, returning `none`, `skipped`, `sent` or `failed`,
+  so the CLI and the app report the same words.
+- `readWebBoxesToken`, `saveWebBoxesToken`, `webBoxesTokenFile`, `readBase`, `redactToken`: the shared token file (`WEBBOXES_TOKEN`, else
+  `<home>/.secure-storage/webboxes/token`), owner-only atomic save, server address validation, and redaction; `DEFAULT_BASE`, `TOKEN_URL`,
+  `DEFAULT_BOX_MODEL`, `DEFAULT_BACK_MODEL` hold the constants both callers use.
+- `keyRemovalText(findings)`, `KEY_REMOVAL_PROMPT`, `threadProblem(id)`, `CONTINUE_TEXT`: the exact wording for the key question, a bad thread name
+  and the continue message.
 - `scripts/refusal-report.ts <root>...`: counts only, no content: how many session folders move, and why the rest are refused.
 
 ## The command: `acryl cloud`

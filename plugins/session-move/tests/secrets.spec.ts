@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 import { parseDshLog } from '../src/dsh-log.ts'
 import { writeDurableSession } from '../src/durable-session.ts'
 import { planMove, type MovePlan } from '../src/plan.ts'
-import { stripKeys } from '../src/secrets.ts'
+import { KEY_REMOVAL_PROMPT, keyRemovalText, stripKeys } from '../src/secrets.ts'
 // @ts-expect-error a plain .mjs copy of the box's own check, without types
 import { checkSession, schemaOf, snapshot } from './box-session-move.mjs'
 
@@ -74,6 +74,23 @@ describe('keys never travel: found, named and removed from the copy that is sent
     expect(JSON.stringify(stripped.plan)).not.toContain('b3BlbnNzaC1rZXktdjEAAAAABG5vbmU')
     expect(JSON.stringify(stripped.plan)).not.toContain('QQQQ')
     expect(stripped.plan.turns[0]!.steps[0]!.results[0]!.text).toBe('cat id\n[removed: a private key]\nafter')
+  })
+
+  test('the key question names each finding by what and where in the exact CLI wording', () => {
+    expect(keyRemovalText([{ what: 'a provider API key', where: 'the message from the person in turn 1' }])).toBe(
+      'Found 1 thing that looks like keys. They are removed from the copy that is sent (your local session keeps them):\n' +
+        '  - a provider API key in the message from the person in turn 1',
+    )
+    expect(keyRemovalText([
+      { what: 'a provider API key', where: 'a tool result in turn 1, step 1' },
+      { what: 'a GitHub token', where: 'a model message in turn 2, step 1' },
+    ])).toBe(
+      'Found 2 things that look like keys. They are removed from the copy that is sent (your local session keeps them):\n' +
+        '  - a provider API key in a tool result in turn 1, step 1\n' +
+        '  - a GitHub token in a model message in turn 2, step 1',
+    )
+    expect(keyRemovalText([])).toBe('Found 0 things that look like keys. They are removed from the copy that is sent (your local session keeps them):')
+    expect(KEY_REMOVAL_PROMPT).toBe('Send the copy without them? [y/N] ')
   })
 
   test('the stripped copy passes the box\'s own check; the unstripped one does not', async () => {
