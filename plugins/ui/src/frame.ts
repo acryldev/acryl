@@ -41,6 +41,8 @@ export interface AcrylChat {
   phase(sessionId: ChatSessionId): ChatPhase | undefined
   /** Show one line in the session's composer notice, the line under the composer that also shows a command it refused. False when this page holds no scope for it. */
   notice(sessionId: ChatSessionId, level: 'info' | 'error', text: string): boolean
+  /** Raise this session's composer block with a reason, or clear it with undefined. False when this page has no conversation service. */
+  block(sessionId: ChatSessionId, reason: string | undefined): boolean
 }
 
 declare module '@deepseek-ai/cordis' {
