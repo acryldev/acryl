@@ -38,7 +38,7 @@ export function createNodeLauncher(home: string, environment: () => Readonly<Rec
 
 export { LauncherRefusal, LauncherService } from './service.ts'
 export { readBlends, readPluginCatalog, RegistryUnavailable } from './registry.ts'
-export { webboxesDeployBlendUrl, webboxesDeployUrl } from './webboxes.ts'
+export { webboxesBoxesUrl, webboxesDeployBlendUrl, webboxesDeployUrl } from './webboxes.ts'
 export type { AppView, BlendView, PluginCatalogEntry, PluginCatalogView, GithubPollView, GithubStartView, JobView, PluginView, StateResponse, Surface } from './contract.ts'
 // The door client over an app folder's `.acryl/door.json`: what another Blend (ACRYL AOS) uses to drive the apps this service starts.
 export { type Door, type DoorAnswer, DoorUnavailable, fileDoor } from './door.ts'
