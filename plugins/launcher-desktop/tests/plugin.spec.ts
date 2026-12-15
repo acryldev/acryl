@@ -73,20 +73,31 @@ const home = mkdtempSync(join(tmpdir(), 'acryl-launcher-desktop-home-'))
 cleanups.push(() => { rmSync(home, { recursive: true, force: true }) })
 const appInstance = { home, dshHome: join(home, '.dsh') }
 
-async function boot(options: { router?: boolean, instance?: boolean, root?: string } = {}) {
+async function boot(options: { router?: boolean, routerHttp?: boolean, instance?: boolean, root?: string } = {}) {
   const served = await host()
   const ctx = new Context()
   cleanups.push(async () => { await ctx.fiber.dispose() })
   ctx.provide('webServer' as never, served.webServer as never)
   ctx.provide('acrylWeb' as never, served.acrylWeb as never)
   if (options.instance !== false) ctx.provide('appInstance' as never, appInstance as never)
+  const tick = () => new Promise<void>(resolve => { setTimeout(resolve, 0) })
+  let http = options.routerHttp === false ? undefined : ctx.plugin(routerHttpPlugin)
+  const startRouterHttp = async (): Promise<void> => {
+    http ??= ctx.plugin(routerHttpPlugin)
+    await http
+    await tick()
+  }
+  const stopRouterHttp = async (): Promise<void> => {
+    await http?.dispose()
+    http = undefined
+    await tick()
+  }
   // Each dependency's fiber, then the consumer's: a PENDING fiber's await returns at once, so a fixed wait would only race the load.
   const router = async (): Promise<void> => {
     await ctx.plugin({ name: routerName, apply: applyRouter })
-    await http
+    if (http !== undefined) await http
     await fiber
   }
-  const http = ctx.plugin(routerHttpPlugin)
   const fiber = ctx.plugin(launcher, options.root === undefined ? undefined : { root: options.root })
   if (options.router !== false) await router()
   const send = (method: string, path: string, headers: Record<string, string>, body?: string) =>
@@ -102,7 +113,10 @@ async function boot(options: { router?: boolean, instance?: boolean, root?: stri
   const page = { origin: served.origin, 'sec-fetch-site': 'same-origin' }
   const get = (path: string, headers: Record<string, string> = page) => send('GET', path, headers)
   const post = (path: string, value: unknown, headers: Record<string, string> = { ...page, 'content-type': 'application/json' }) => send('POST', path, headers, JSON.stringify(value))
-  return { ...served, ctx, fiber, router, get, post }
+  /** The same request straight into the router, with no routerHttp prefix mount in front of it (the standalone node server's path). */
+  const routed = (path: string, headers: Record<string, string> = { ...page, host: `127.0.0.1:${String(served.port)}` }) =>
+    ctx.router.request(`${served.origin}${path}`, { headers }, { remoteAddress: '127.0.0.1', localPort: served.port })
+  return { ...served, ctx, fiber, router, startRouterHttp, stopRouterHttp, get, post, routed }
 }
 
 describe('@acryldev/launcher-desktop Host plugin', () => {
@@ -143,6 +157,41 @@ describe('@acryldev/launcher-desktop Host plugin', () => {
     expect(app.prefixes.size).toBe(0)
     await app.router()
     expect(app.fiber.state).toBe(ACTIVE)
+    expect((await app.get(LAUNCHER_STATE_PATH)).status).toBe(200)
+  })
+
+  it('activates without routerHttp: its routes answer at the root through the router and no prefix is mounted', async () => {
+    const app = await boot({ routerHttp: false })
+    expect(app.fiber.state).toBe(ACTIVE)
+    expect(app.prefixes.size).toBe(0)
+    expect(app.exact).toEqual([])
+    expect(app.ctx.router.size).toBe(1)
+    const state = await app.routed(LAUNCHER_STATE_PATH)
+    expect(state.status).toBe(200)
+    expect(JSON.parse(await state.text())).toMatchObject({ apps: [] })
+  })
+
+  it('mounts its prefix once when routerHttp arrives later, without mounting its routes twice', async () => {
+    const app = await boot({ routerHttp: false })
+    expect(app.fiber.state).toBe(ACTIVE)
+    expect(app.ctx.router.size).toBe(1)
+    expect((await app.routed(LAUNCHER_STATE_PATH)).status).toBe(200)
+    // routerHttp arrives after the launcher is already active: one prefix mount, and the router keeps its one launch route mount.
+    await app.startRouterHttp()
+    expect([...app.prefixes.keys()]).toEqual([LAUNCHER_API_PREFIX])
+    expect(app.mounts()).toBe(1)
+    expect(app.ctx.router.size).toBe(1)
+    expect((await app.get(LAUNCHER_STATE_PATH)).status).toBe(200)
+    // routerHttp goes away: only its prefix mount leaves; the routes still answer through the router. It returns: mounted once more, still one route mount.
+    await app.stopRouterHttp()
+    expect(app.prefixes.size).toBe(0)
+    expect(app.fiber.state).toBe(ACTIVE)
+    expect(app.ctx.router.size).toBe(1)
+    expect((await app.routed(LAUNCHER_STATE_PATH)).status).toBe(200)
+    await app.startRouterHttp()
+    expect([...app.prefixes.keys()]).toEqual([LAUNCHER_API_PREFIX])
+    expect(app.mounts()).toBe(2)
+    expect(app.ctx.router.size).toBe(1)
     expect((await app.get(LAUNCHER_STATE_PATH)).status).toBe(200)
   })
 
