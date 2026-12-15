@@ -8,7 +8,7 @@ export interface Tiles {
   readonly running: number
   /** Apps whose Blend has a newer release in the registry (`AppView.update`). */
   readonly updates: number
-  /** Deploying to WebBoxes.ai is not built yet (`acryl deploy`). */
+  /** Apps the Host knows are on WebBoxes.ai: deploy opens WebBoxes.ai's New WebBox form in the browser and does not report back, so this is 0 until the Host tracks deployments. */
   readonly cloud: number
 }
 

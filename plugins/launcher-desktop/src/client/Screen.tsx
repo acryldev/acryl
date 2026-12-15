@@ -3,7 +3,8 @@
  * lists and sends what a person asks for; the rules (what an app is, what a name may be, how an app starts) are the Host's.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { MAKEABLE_SURFACES, SURFACES, webboxesDeployBlendUrl, webboxesDeployUrl, type AppSharePlanView, type AppShareResponse, type AppView, type BlendView, type NewAppRequest, type PluginView, type PublishPlanView, type PublishResponse, type StateResponse, type Surface } from '../contract.ts'
+import { MAKEABLE_SURFACES, SURFACES, type AppSharePlanView, type AppShareResponse, type AppView, type BlendView, type NewAppRequest, type PluginView, type PublishPlanView, type PublishResponse, type StateResponse, type Surface } from '../contract.ts'
+import { webboxesDeployBlendUrl, webboxesDeployUrl } from '../webboxes.ts'
 import type { HealthResponse, LauncherApi } from './api.ts'
 import { blendAppName, folderName, iconColor, storeCategories, initial, runsLine, SURFACE_LABEL, surfaceNote, tilesOf, visibleApps, type SurfaceFilter } from './model.ts'
 import { SITE_FONT_FACES } from './fonts.ts'
@@ -137,7 +138,7 @@ export function LauncherScreen({ api, visibility, openExternal, adeUnderneath = 
         {view === 'updates' && <UpdatesView apps={apps.filter(app => app.update !== undefined)} onUpdate={id => act(() => api.update(id))} />}
         {view === 'store' && <StoreView api={api} state={state} openExternal={openExternal} onCreate={async (request) => { const refused = await create(request); if (refused === undefined) setView('apps'); return refused }} />}
         {view === 'plugins' && <PluginStoreView api={api} apps={apps} onStart={id => act(() => api.start(id))} openExternal={openExternal} />}
-        {view === 'cloud' && <Empty title="On WebBoxes.ai" text="Put an app online at <name>.webboxes.ai: Share it to GitHub as Public (its card, Share), then press Deploy to WebBoxes.ai on its card. WebBoxes.ai opens with the app filled in: sign in, press Create, then Publish." />}
+        {view === 'cloud' && <Empty title="On WebBoxes.ai" text="Put an app online at <name>.webboxes.ai: Share it to GitHub as Public (its panel, Share), then press Deploy to WebBoxes.ai beside Share. WebBoxes.ai opens with the app filled in: sign in, press Create, then Publish." />}
         {view === 'health' && <HealthView api={api} />}
         {view === 'settings' && <SettingsView api={api} appsFolder={state?.appsFolder ?? ''} skin={skin} onSkin={(next) => { setSkin(next); saveSkin(next) }} />}
       </main>
@@ -310,6 +311,9 @@ function Detail({ api, app, onStart, onUpdate, onBuild, onTeamRelease, onStop, o
             ? <><button type="button" className="acrylHomeBtn" data-primary={app.surface === 'desktop' ? undefined : ''} disabled={app.address === undefined} onClick={() => { if (app.address !== undefined) openExternal(app.address) }}>Open in the browser</button><button type="button" className="acrylHomeBtn" onClick={() => { void onStop(app.id) }}>Stop</button></>
             : <button type="button" className="acrylHomeBtn" data-primary disabled={app.state === 'missing'} onClick={() => { void onStart(app.id) }}>Start</button>}
           {app.update === undefined ? null : <button type="button" className="acrylHomeBtn" data-primary title={`${app.blend} ${app.update} is out: bring it into this app, keeping your changes (a git merge), then npm install`} onClick={() => { void onUpdate(app.id) }}>Update to {app.update}</button>}
+          <button type="button" className="acrylHomeBtn" disabled={app.state === 'missing' || app.github === undefined}
+            title={app.github === undefined ? 'Share it to GitHub first: WebBoxes.ai deploys an app from its GitHub repository' : `Opens WebBoxes.ai's New WebBox form with ${app.github} filled in`}
+            onClick={() => { if (app.github !== undefined) openExternal(webboxesDeployUrl(app.github, app.name)) }}>Deploy to WebBoxes.ai</button>
           <button type="button" className="acrylHomeBtn" disabled={app.state === 'missing'} aria-expanded={sharing} title="Every way to share or move this app: save it to GitHub, build an installer, deploy it to WebBoxes.ai, publish a plugin" onClick={() => { setSharing(open => !open) }}>Share</button>
           <button type="button" className="acrylHomeBtn" disabled={app.state === 'missing'} title={app.inApplications === true ? 'Takes the launcher out of your Applications (Spotlight, the Start menu, the app menu); the app itself stays' : 'Puts a launcher for this app where your computer looks for apps (Spotlight, the Start menu, the app menu)'}
             onClick={() => { void onApplications(app.id, app.inApplications !== true) }}>{app.inApplications === true ? 'Remove from Applications' : 'Add to Applications'}</button>
@@ -317,6 +321,7 @@ function Detail({ api, app, onStart, onUpdate, onBuild, onTeamRelease, onStop, o
           <button type="button" className="acrylHomeBtn" onClick={() => { void onRemove(app.id) }} title="Takes it off this list; the folder stays">Remove from list</button>
         </div>
       </div>
+      {app.github === undefined ? <p className="acrylHomeNote">WebBoxes.ai deploys an app from GitHub: share it to GitHub first (Share, above).</p> : null}
       <dl className="acrylHomeKv">
         <dt>Blend</dt><dd>{app.blend === '' ? 'none named' : `${app.blend}${app.version === undefined ? '' : ` ${app.version}`}${app.update === undefined ? '' : ` (${app.update} is out)`}`}</dd>
         <dt>Surface</dt><dd>{SURFACE_LABEL[app.surface]}</dd>

@@ -9,10 +9,11 @@ The **ACRYL screen**: the first screen of the desktop app (and of the Web app), 
   `npx -y acryl new <name> <starter>`, both with the machine's Node and npm and the saved model key (`acryl model`). Every process it
   started stops when the plugin unloads. Routes: `/api/acryl-launcher/{state,health,add,remove,new,start,stop}`.
 - **Node** (`src/node.ts`, `@acryldev/launcher-desktop/node`): the same service wired to this machine (`createNodeLauncher(home)`), with
-  `readBlends` and `webboxesDeployUrl`. The Host plugin uses it, and so does the terminal Control Center (`acryl`, distribution/acryl-npm-launcher/tui), so
+  `readBlends`, `webboxesDeployUrl` and `webboxesDeployBlendUrl` (the shared WebBoxes.ai link builders in `src/webboxes.ts`, which the window and the
+  terminal Control Center both use). The Host plugin uses it, and so does the terminal Control Center (`acryl`, distribution/acryl-npm-launcher/tui), so
   the window, the browser and the terminal run one implementation.
 - **Client** (`src/client/`): one entry in the frame's `shell.overlay` seat, a full-window layer over the workspace. "ACRYL ADE" in
   its list closes it; the small ACRYL button reopens it.
 
-Not built yet (shown disabled with "coming", or as a sentence): updates waiting, Deploy to WebBoxes.ai, Share, Open folder,
-Keep and Discard for agent apps. The design, the boundaries and the reasons: spec 050, "Desktop face".
+Not built yet (shown disabled with "coming", or as a sentence): Open folder, Keep and Discard for agent apps. The design, the boundaries and the reasons:
+spec 050, "Desktop face".
