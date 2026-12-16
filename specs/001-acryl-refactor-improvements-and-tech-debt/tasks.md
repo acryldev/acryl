@@ -550,3 +550,13 @@ Follow-up requested 2026-12-16 while adding the store view to acrylblends.github
   - **Handler**: when Control Center receives `acryl://new?blend=<id>` (or the final agreed URL form), open its New app flow with the Blend id preselected and validated against the registry; refuse an unknown id and do not leave a blank window when a URL arrives.
   - **Store button**: once the handler exists and the URL contract is stable, add the "Open in Control Center" action to the acrylblends.github.io `/blends` store cards and Blend detail page, next to "Run on WebBoxes.ai" and the copy command, hiding it for entries the app cannot start.
   - **Acceptance**: on macOS, Windows and Linux, the button on the live store opens Control Center's New app with the same Blend selected; an unknown id falls back cleanly; uninstalling removes the protocol registration.
+
+## Continue in the cloud: title the chat in the brought-back dialog
+
+Follow-up requested 2026-12-16 after the Control Center 0.2.38 isolated-home proof. The "Took ... back" dialog shows the internal session id (`t102-cc-0238-history-mxqnb7a4`) and the full saved sqlite path.
+
+- [ ] T112 The cloud "Took ... back" dialog names the chat by its title, not its session id, and hides the saved-copy path behind a small "Show the box's copy" link.
+  - **Title**: use the chat's title for the moved session, e.g. `Took "CC 0.2.38 old chat" back: 1 new turn from the box added.` Fall back to the session id only when no title is available; keep the same wording in the frame's dock and the IDE dialog.
+  - **Saved copy**: move the "The box's copy is saved at ..." sqlite path out of the dialog body behind a "Show the box's copy" link that reveals or opens it; the main message stays short.
+  - **Capture**: `proof/t102-release-cc-0238-history-brought-back.png` (the 0.2.38 proof dialog showing the session id and path).
+  - **Tests**: update the cloud dock/dialog tests for the title wording and the revealed saved-copy path.
