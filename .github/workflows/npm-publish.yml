@@ -10,6 +10,9 @@ name: npm publish
 # One package outside the framework's release: push the tag pkg/<its folder>/v<version> on a landed main commit; its @acryldev dependencies must already
 # be on npm at the versions it names. @acryldev/session-move is pkg/plugins/session-move/v0.2.0. acryl is pkg/distribution/acryl-npm-launcher/v<version>
 # (scripts/release-acryl.mjs --go pushes it) and is packed with scripts/pack-npm-selector.mjs, which publishes the stripped selector manifest.
+# Every published @acryldev package is also mirrored to GitHub Packages (npm.pkg.github.com) with the same tarball after npmjs.com succeeds, so the
+# repository's Packages box lists them. The mirror is best effort: a failure never fails the release and is written to the run summary. The unscoped
+# acryl command is skipped: GitHub Packages' npm registry publishes packages under the scope of the account or organisation, so it needs @acryldev/*.
 on:
   push:
     tags: ['blends-v*', 'pkg/**']
@@ -85,6 +88,7 @@ jobs:
     permissions:
       contents: read
       id-token: write # the OIDC token npm exchanges for a one-time publish credential
+      packages: write # the GITHUB_TOKEN publishes the mirror to GitHub Packages
     steps:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -103,3 +107,54 @@ jobs:
             npm publish "./release/$file" --access public --provenance
             echo "published $id"
           done < release/order.txt
+      - name: Mirror the published packages to GitHub Packages (best effort; npmjs.com stays primary)
+        id: github-packages
+        continue-on-error: true
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          config="$RUNNER_TEMP/github-packages.npmrc"
+          ( umask 077
+            {
+              echo "@acryldev:registry=https://npm.pkg.github.com"
+              echo "//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}"
+            } > "$config"
+          )
+          export NPM_CONFIG_USERCONFIG="$config"
+          mirrored=0
+          present=0
+          failed=0
+          : > "$RUNNER_TEMP/github-packages-failed.md"
+          while IFS= read -r file; do
+            manifest=$(tar -xzOf "release/$file" package/package.json)
+            name=$(printf '%s' "$manifest" | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).name')
+            version=$(printf '%s' "$manifest" | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).version')
+            # GitHub Packages' npm registry publishes under the scope of the owner org. The unscoped acryl command cannot be published there.
+            case "$name" in
+              @acryldev/*) ;;
+              *) echo "skipped $name@$version: GitHub Packages npm needs an @acryldev/* scope"; continue ;;
+            esac
+            if npm view "$name@$version" version --registry https://npm.pkg.github.com >/dev/null 2>&1; then
+              echo "already on GitHub Packages: $name@$version"
+              present=$((present + 1))
+              continue
+            fi
+            if npm publish "./release/$file" --registry https://npm.pkg.github.com; then
+              echo "mirrored $name@$version"
+              mirrored=$((mirrored + 1))
+            else
+              echo "::warning::GitHub Packages mirror failed for $name@$version"
+              echo "- \`$name@$version\`" >> "$RUNNER_TEMP/github-packages-failed.md"
+              failed=$((failed + 1))
+            fi
+          done < release/order.txt
+          if [ "$failed" -gt 0 ]; then
+            {
+              echo "### GitHub Packages mirror: $failed package(s) failed"
+              echo "npmjs.com publish succeeded; these packages could not be mirrored:"
+              cat "$RUNNER_TEMP/github-packages-failed.md"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "### GitHub Packages mirror: $mirrored published, $present already present" >> "$GITHUB_STEP_SUMMARY"

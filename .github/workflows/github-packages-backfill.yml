@@ -1,0 +1,88 @@
+name: GitHub Packages backfill
+
+# Manual mirror of the current npmjs.com latest version of every @acryldev/* package in this repository to GitHub Packages
+# (https://npm.pkg.github.com), so the repository's Packages box has a starting set. It packs each package from npmjs.com
+# (npm pack) and publishes that tarball with the workflow's GITHUB_TOKEN; no npm token or new secret is needed.
+# The unscoped acryl command is skipped: GitHub Packages' npm registry publishes under the scope of the owner org, so only
+# @acryldev/* packages can be mirrored there. Every later release mirrors its own packages from npm publish.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: github-packages-backfill
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: Mirror the latest @acryldev/* versions from npmjs.com to GitHub Packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          config="$RUNNER_TEMP/github-packages.npmrc"
+          ( umask 077
+            {
+              echo "@acryldev:registry=https://npm.pkg.github.com"
+              echo "//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}"
+            } > "$config"
+          )
+          export NPM_CONFIG_USERCONFIG="$config"
+          work="$RUNNER_TEMP/github-packages-backfill"
+          mkdir -p "$work"
+          git ls-files '*package.json' | grep -v node_modules | while IFS= read -r file; do
+            node -e 'const p=require(process.argv[1]); if (p.name && !p.private && p.name.startsWith("@acryldev/")) console.log(p.name)' "$PWD/$file"
+          done | sort -u > "$work/packages.txt"
+          mirrored=0
+          present=0
+          missing=0
+          failed=0
+          : > "$work/missing.md"
+          : > "$work/failed.md"
+          while IFS= read -r name; do
+            version=$(npm view "$name" version --registry https://registry.npmjs.org 2>/dev/null | tail -1 || true)
+            if [ -z "$version" ]; then
+              echo "not on npmjs.com, skipped: $name"
+              echo "- \`$name\`" >> "$work/missing.md"
+              missing=$((missing + 1))
+              continue
+            fi
+            if npm view "$name@$version" version --registry https://npm.pkg.github.com >/dev/null 2>&1; then
+              echo "already on GitHub Packages: $name@$version"
+              present=$((present + 1))
+              continue
+            fi
+            tgz=$(cd "$work" && npm pack "$name@$version" --silent --registry https://registry.npmjs.org 2>/dev/null | tail -1 || true)
+            if [ -z "$tgz" ] || [ ! -f "$work/$tgz" ]; then
+              echo "::warning::npm pack failed for $name@$version"
+              echo "- \`$name@$version\`: npm pack failed" >> "$work/failed.md"
+              failed=$((failed + 1))
+              continue
+            fi
+            if npm publish "$work/$tgz" --registry https://npm.pkg.github.com; then
+              echo "mirrored $name@$version"
+              mirrored=$((mirrored + 1))
+            else
+              echo "::warning::GitHub Packages publish failed for $name@$version"
+              echo "- \`$name@$version\`" >> "$work/failed.md"
+              failed=$((failed + 1))
+            fi
+            rm -f "$work/$tgz"
+          done < "$work/packages.txt"
+          {
+            echo "### GitHub Packages backfill"
+            echo "- $mirrored mirrored, $present already present, $missing not on npmjs.com, $failed failed"
+            if [ "$missing" -gt 0 ]; then echo; echo "Not on npmjs.com:"; cat "$work/missing.md"; fi
+            if [ "$failed" -gt 0 ]; then echo; echo "Failed:"; cat "$work/failed.md"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$failed" -eq 0 ]
