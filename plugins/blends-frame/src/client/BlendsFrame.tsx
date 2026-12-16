@@ -60,7 +60,7 @@ export interface BlendsFrameInjected {
   readonly desktop?: DesktopApp
 }
 
-export type BlendsFrameProps = PropsRuntime<'root'> & PropsRenderSlots<'main' | 'rightbar' | 'shell.overlay' | 'sidebar.settings'> & BlendsFrameInjected
+export type BlendsFrameProps = PropsRuntime<'root'> & PropsRenderSlots<'main' | 'rightbar' | 'shell.overlay' | 'sidebar.settings' | 'workspace.session.action'> & BlendsFrameInjected
 
 /** Outside a desktop product the bar names the app as its package does. */
 const NO_PRESENCE: Pick<PresenceStore, 'getSnapshot' | 'subscribe'> = { getSnapshot: () => ({ people: [], me: null }), subscribe: () => () => {} }
@@ -347,6 +347,7 @@ export function BlendsFrame({ layout, sidebar, canvas, selection, frameState, ap
               }}
               onVersionLabel={setVersionLabel}
               gitSync={gitSync}
+              renderSessionAction={(sessionId) => renderSlot('workspace.session.action', { sessionId })}
             />
           )}
           {state.status === 'error' && <p className="acrylBlendsNote" data-error>{state.message}</p>}

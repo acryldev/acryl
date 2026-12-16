@@ -19,6 +19,7 @@ export { AgentsState } from './agents/agents-state.ts'
 export { createWorkspaceAgentsApi } from './agents/agents-api.ts'
 export { agentsSettingsPlugin } from './agents/agents-settings-plugin.ts'
 export { settingsSharedPlugin } from './settings/section-plugin.ts'
+export type { WorkspaceSessionActionOwnerProps, WorkspaceSessionActionRenderSlot } from './projects/session-action.ts'
 
 /** xterm's own stylesheet; the importer injects it once, beside the `.xterm` rules a terminal needs. */
 export const XTERM_CSS: string = xtermCss

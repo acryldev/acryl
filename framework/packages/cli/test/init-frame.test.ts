@@ -189,8 +189,9 @@ describe('scaffolding a template into the frame', () => {
       expect(manifest.dependencies[String(entry?.name)]).toBe(`^${String(entry?.version)}`)
       if (row.row !== undefined && row.row !== row.name)
         expect(manifest.dependencies[row.row], row.row).toBeUndefined()
+      const id = row.row ?? row.name
       expect(overlay).toContain(
-        `- id: ${row.row ?? row.name}\n      name: '${String(entry?.name)}'`,
+        `- id: ${id.startsWith('@') ? `'${id}'` : id}\n      name: '${String(entry?.name)}'`,
       )
     }
     // Plugins from their own repositories (Settings > Skills & MCP) are in every framed app, by their own names.

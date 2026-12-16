@@ -1,6 +1,6 @@
 /** The left panel: the app's branches, each with what is open on it, then the versions of the checked-out branch, and where the app runs. */
 
-import { Fragment, useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { Fragment, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { formatRelativeTime } from '@acryldev/versions/client'
 import { secondClick } from './field-button.ts'
 import { branchNameProblem, type FeedbackNoteView, type FeedbackView, type FrameBranch, type FrameState } from '../contract.ts'
@@ -107,9 +107,11 @@ export interface LeftPanelProps {
   readonly onVersionLabel: (label: string | undefined) => void
   /** The branch's remote: the versions header's ↑/↓ chips send the versions there and bring its new ones in (the Git tab's Push and Pull). */
   readonly gitSync: GitSyncPort
+  /** Plugin actions for a chat row (the `workspace.session.action` seam), rendered beside it. */
+  readonly renderSessionAction?: ((sessionId: string) => ReactNode) | undefined
 }
 
-export function LeftPanel({ state, readState, chats, versions, tabs, feedback, branches, branchChats, switchRequests, showTab, onVersionLabel, gitSync, watching = false }: LeftPanelProps) {
+export function LeftPanel({ state, readState, chats, versions, tabs, feedback, branches, branchChats, switchRequests, showTab, onVersionLabel, gitSync, renderSessionAction, watching = false }: LeftPanelProps) {
   const subscribe = useCallback((listener: () => void) => chats.subscribe(listener), [chats])
   const chatRows = useSyncExternalStore(subscribe, () => chats.getSnapshot())
   const subscribeTabs = useCallback((listener: () => void) => tabs.subscribe(listener), [tabs])
@@ -440,23 +442,28 @@ export function LeftPanel({ state, readState, chats, versions, tabs, feedback, b
               {switchNote?.branch === branch.name && <p className="acrylBlendsNote" data-error>{switchNote.message}</p>}
               {unfolded && ownChats.map(item => (
                 <Fragment key={item.id}>
-                  <button
-                    type="button"
-                    className="acrylBlendsItem"
-                    aria-current={(branch.current && item.current && strip.tabs.some(tab => tab.id === strip.active && tab.kind === 'chat')) || undefined}
-                    onClick={() => {
-                      if (branch.current) {
-                        chats.open(item.id)
-                        showTab(tabs.chatTabId(item.id))
-                      } else {
-                        openElsewhere({ branch: branch.name, chat: item.id })
-                      }
-                    }}
-                  >
-                    <span className="acrylBlendsItemIcon">◆</span>
-                    <span className="acrylBlendsItemTitle">Chat · {item.title}</span>
-                    <span className="acrylBlendsMeta acrylBlendsItemMeta">{chatTime(item.updatedAt)}</span>
-                  </button>
+                  <div className="acrylBlendsChatItem">
+                    <button
+                      type="button"
+                      className="acrylBlendsItem"
+                      aria-current={(branch.current && item.current && strip.tabs.some(tab => tab.id === strip.active && tab.kind === 'chat')) || undefined}
+                      onClick={() => {
+                        if (branch.current) {
+                          chats.open(item.id)
+                          showTab(tabs.chatTabId(item.id))
+                        } else {
+                          openElsewhere({ branch: branch.name, chat: item.id })
+                        }
+                      }}
+                    >
+                      <span className="acrylBlendsItemIcon">◆</span>
+                      <span className="acrylBlendsItemTitle">Chat · {item.title}</span>
+                      <span className="acrylBlendsMeta acrylBlendsItemMeta">{chatTime(item.updatedAt)}</span>
+                    </button>
+                    {renderSessionAction !== undefined && (
+                      <span className="acrylBlendsChatAction">{renderSessionAction(item.id)}</span>
+                    )}
+                  </div>
                   {askSwitch?.chat === item.id && askBox(askSwitch)}
                 </Fragment>
               ))}

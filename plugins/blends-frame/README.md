@@ -25,9 +25,12 @@ package folder>`; the plugin-hub refuses a package with secrets before anything 
 account or organization (the signed-in account when absent); a rehearsal sets a test organization there (`shareOwner: inboxxobni`). A version
 already released there is planned as the next patch, and the question says so.
 
-It owns the page's `root` slot, so it is mounted instead of the IDE's workbench (`@acryldev/workspace`), never beside it. The Host half serves one
-private route, `GET /api/acryl-blends-frame/state` (the app's name, folder, page and branches); `appPage` in the row's config says where the
-app's page is served.
+It owns the page's `root` slot, so it is mounted instead of the IDE's workbench (`@acryldev/workspace`), never beside it. The frame also mounts the UI
+library's client half (`@acryldev/ui`, row `@acryl/ui`) for `acrylChat`, and Continue in the cloud (`@acryldev/cloud-sessions`, row
+`@acryldev/cloud-sessions`). Its chat rows render the `workspace.session.action` seat, the same seat the IDE's workspace tree renders, with the row's
+session id, so a plugin's row action (the cloud icon on a cold chat) shows beside the frame's chat rows too; the chat header action and cloud dock use
+DSH's conversation slots. The Host half serves one private route, `GET /api/acryl-blends-frame/state` (the app's name, folder, page and branches);
+`appPage` in the row's config says where the app's page is served.
 
 ## The chat saves by itself
 

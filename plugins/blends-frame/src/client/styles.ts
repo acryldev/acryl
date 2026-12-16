@@ -135,6 +135,10 @@ body[data-dsh-desktop-platform="darwin"] .acrylBlendsBar { padding-left: 78px; }
 .acrylBlendsAskActions { display: flex; gap: 6px; }
 .acrylBlendsAskActions button { white-space: nowrap; }
 .acrylBlendsBranchGroup > .acrylBlendsNote { margin: 2px 8px 6px 22px; }
+.acrylBlendsChatItem { position: relative; display: flex; align-items: center; }
+.acrylBlendsChatAction { position: absolute; top: 50%; right: 8px; display: inline-flex; align-items: center; transform: translateY(-50%); opacity: 0; pointer-events: none; }
+.acrylBlendsChatItem:hover .acrylBlendsChatAction, .acrylBlendsChatAction:focus-within { opacity: 1; pointer-events: auto; }
+.acrylBlendsChatItem:has(.acrylBlendsChatAction button) .acrylBlendsItem { padding-right: 32px; }
 .acrylBlendsItem { display: flex; align-items: center; gap: 7px; width: 100%; padding: 4px 8px 4px 30px; border: 0; border-radius: 6px; background: transparent; color: var(--bf-text-2); white-space: nowrap; cursor: pointer; text-align: left; }
 .acrylBlendsItem:hover { background: var(--bf-surface-2); }
 .acrylBlendsItem[aria-current] { background: var(--bf-accent-dim); color: var(--bf-strong); }

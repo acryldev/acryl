@@ -88,6 +88,10 @@
     "@acryldev/blends-frame": {
       "version": "0.5.1",
       "path": "../plugins/blends-frame"
+    },
+    "@acryldev/cloud-sessions": {
+      "version": "0.1.0",
+      "path": "../plugins/cloud-sessions"
     }
   },
   "plugins": {
