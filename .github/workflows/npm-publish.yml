@@ -115,6 +115,8 @@ jobs:
         run: |
           set -uo pipefail
           config="$RUNNER_TEMP/github-packages.npmrc"
+          # The scoped registry in this npmrc selects GitHub Packages for @acryldev/*; no --registry flag is passed, so a
+          # manifest's publishConfig.registry (present on 8 @acryldev packages) cannot send the mirror back to npmjs.com.
           ( umask 077
             {
               echo "@acryldev:registry=https://npm.pkg.github.com"
@@ -140,7 +142,7 @@ jobs:
               present=$((present + 1))
               continue
             fi
-            if npm publish "./release/$file" --registry https://npm.pkg.github.com; then
+            if npm publish "./release/$file"; then
               echo "mirrored $name@$version"
               mirrored=$((mirrored + 1))
             else
