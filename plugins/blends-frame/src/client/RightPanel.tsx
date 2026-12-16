@@ -52,6 +52,8 @@ export interface RightPanelProps {
   /** Whether DSH's right sidebar is open, as it reports through the layout; it opens and closes its tab here. */
   readonly details: { subscribe(listener: () => void): () => void; getSnapshot(): boolean }
   readonly sidebar: SidebarPort
+  /** Plugin actions for a chat row (the `workspace.session.action` seam), rendered beside each History row. */
+  readonly renderSessionAction?: ((sessionId: string) => ReactNode) | undefined
 }
 
 /** DSH's right sidebar as the Panel tab drives it. */
@@ -106,7 +108,7 @@ function TabLabel({ tab, chatTitle, fileLabel, showKind }: { readonly tab: Frame
   }
 }
 
-export function RightPanel({ chats, tabs, tools, versions, gitSync, state, branchChats, switchRequests, renderConversation, renderDetails, details, sidebar, watching = false }: RightPanelProps) {
+export function RightPanel({ chats, tabs, tools, versions, gitSync, state, branchChats, switchRequests, renderConversation, renderDetails, details, sidebar, renderSessionAction, watching = false }: RightPanelProps) {
   const subscribeChats = useCallback((listener: () => void) => chats.subscribe(listener), [chats])
   const rows = useSyncExternalStore(subscribeChats, () => chats.getSnapshot())
   const subscribeTabs = useCallback((listener: () => void) => tabs.subscribe(listener), [tabs])
@@ -348,22 +350,26 @@ export function RightPanel({ chats, tabs, tools, versions, gitSync, state, branc
                   const elsewhere = group.branch !== undefined && group.branch !== branch
                   const isOpen = row.current || !openKnown || open.has(row.id)
                   return (
-                    <button
-                      key={row.id}
-                      type="button"
-                      className="acrylBlendsHistoryRow"
-                      aria-current={row.current || undefined}
-                      data-closed={!isOpen || undefined}
-                      title={elsewhere ? `On ${group.branch}: switch to that branch to open it.` : isOpen ? undefined : 'Open it as a tab'}
-                      onClick={() => {
-                        if (elsewhere && group.branch !== undefined) switchRequests.request({ branch: group.branch, chat: row.id })
-                        else chats.show(row.id)
-                        setHistory(false)
-                      }}
-                    >
-                      {row.title}
-                      <small>{[isOpen ? 'open' : 'closed', chatTime(row.updatedAt), isOpen || elsewhere ? '' : 'opens as a tab'].filter(part => part !== '').join(' · ')}</small>
-                    </button>
+                    <div key={row.id} className="acrylBlendsHistoryItem">
+                      <button
+                        type="button"
+                        className="acrylBlendsHistoryRow"
+                        aria-current={row.current || undefined}
+                        data-closed={!isOpen || undefined}
+                        title={elsewhere ? `On ${group.branch}: switch to that branch to open it.` : isOpen ? undefined : 'Open it as a tab'}
+                        onClick={() => {
+                          if (elsewhere && group.branch !== undefined) switchRequests.request({ branch: group.branch, chat: row.id })
+                          else chats.show(row.id)
+                          setHistory(false)
+                        }}
+                      >
+                        {row.title}
+                        <small>{[isOpen ? 'open' : 'closed', chatTime(row.updatedAt), isOpen || elsewhere ? '' : 'opens as a tab'].filter(part => part !== '').join(' · ')}</small>
+                      </button>
+                      {renderSessionAction !== undefined && (
+                        <span className="acrylBlendsHistoryAction">{renderSessionAction(row.id)}</span>
+                      )}
+                    </div>
                   )
                 })}
               </Fragment>

@@ -20,7 +20,7 @@ export const cloudBoxPath = (boxId: string): string =>
 
 /** Shown for a chat that is open (or live) in ACRYL: it holds its session, so the move waits for a restart without opening it. */
 export const LIVE_CHAT_MESSAGE =
-  'This chat is open here, so it cannot move yet: a running chat holds its session. Close ACRYL and reopen it without opening this chat, then use Continue in the cloud on its row in the left list. Nothing was changed.'
+  'This chat is open here, so it cannot move yet: a running chat holds its session. Close ACRYL and reopen it without opening this chat, then use Continue in the cloud on its row in the chat list. Nothing was changed.'
 
 export interface TokenStatus {
   readonly configured: boolean

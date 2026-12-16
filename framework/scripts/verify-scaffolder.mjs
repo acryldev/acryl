@@ -12,6 +12,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { scaffoldAgentPanelApp } from './lib/agent-panel-app.mjs'
 /**
  * Prove each template works the way a user runs it:
  *
@@ -182,7 +183,15 @@ try {
   for (const [template, flags] of Object.entries(TEMPLATES)) {
     const dir = join(scratch, template)
     const name = `verify-${template}`
-    capture(process.execPath, [cli, 'init', dir, '--name', name, '--yes', ...withBare(flags)])
+    if (template === 'agent')
+      scaffoldAgentPanelApp({
+        cli,
+        app: dir,
+        name,
+        scratch,
+        run: (command, args, cwd) => capture(command, args, { cwd }),
+      })
+    else capture(process.execPath, [cli, 'init', dir, '--name', name, '--yes', ...withBare(flags)])
     if (!existsSync(join(dir, 'src', 'app.ts'))) fail(`${template}: init wrote no app`)
 
     const again = spawn(process.execPath, [cli, 'init', dir, '--yes', ...withBare(flags)], {
@@ -403,16 +412,13 @@ try {
         const packaged = await ask('package plugin hello')
         if (!packaged.startsWith('hello: packaged in ')) fail(`agent: package plugin: ${packaged}`)
         const other = join(scratch, 'other')
-        capture(process.execPath, [
+        scaffoldAgentPanelApp({
           cli,
-          'init',
-          other,
-          '--bare',
-          '--name',
-          'verify-other',
-          '--yes',
-          '--agent',
-        ])
+          app: other,
+          name: 'verify-other',
+          scratch,
+          run: (command, args, cwd) => capture(command, args, { cwd }),
+        })
         capture(process.execPath, [
           cli,
           'add',

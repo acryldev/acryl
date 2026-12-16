@@ -66,11 +66,15 @@ export const FRAME_PACKAGES: readonly IdeProfilePackage[] = [
   },
   { name: '@acryldev/web', spec: '', row: 'acryl-web-service' },
   { name: '@acryldev/settings', spec: '', row: 'acryl-settings' },
+  // The UI library's client half provides `acrylChat` (composer notices and blocks) and its theme tokens, which client plugins inject.
+  { name: '@acryldev/ui', spec: '', row: '@acryl/ui' },
   // No `@acryldev/shortcuts`: its Settings > Shortcuts and the command palette's key are the IDE's; the frame lists the shortcuts in General.
   { name: '@acryldev/app-shell', spec: '', row: 'acryl-app-shell' },
   { name: '@acryldev/versions', spec: '', row: 'acryl-versions' },
   // The page's root: the Blends frame (docs/design/blends-frame-mockup.html), never the IDE's workbench (`@acryldev/workspace`).
   { name: '@acryldev/blends-frame', spec: '', row: 'acryl-blends-frame' },
+  // Continue in the cloud: the chat header button, the row action on the frame's cold chats, and the cloud dock in the chat.
+  { name: '@acryldev/cloud-sessions', spec: '', row: '@acryldev/cloud-sessions' },
   { name: '@acryldev/plugin-admin', spec: '', row: 'acryl-plugin-admin' },
   // The agent's prompt as ACRYL IDE's agent has it: the identity line first, every section a tagged block (pi.dev's shape), empties dropped.
   {
@@ -841,7 +845,10 @@ function overlayOf(
       lines.push(...WORKSPACE_ROOT_LINES)
       continue
     }
-    lines.push(`    - id: ${entry.row ?? entry.name}`, `      name: ${yamlName(entry.name)}`)
+    lines.push(
+      `    - id: ${yamlName(entry.row ?? entry.name)}`,
+      `      name: ${yamlName(entry.name)}`,
+    )
     // JSON quoting is valid YAML and keeps a sentence with colons or quotes one string. A workbench-rooted product is the IDE, not a
     // Blend: its agent keeps the prompt's own identity, never the frame's "inside an ACRYL Blends app" line.
     if (

@@ -10,6 +10,8 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { scaffoldAgentPanelApp } from './lib/agent-panel-app.mjs'
+import { pinUnpublishedPackages } from './lib/local-packages.mjs'
 import { freePort } from './lib/port.mjs'
 import { startGroup, stopGroup } from './lib/proc.mjs'
 
@@ -83,9 +85,10 @@ const status = async (base, path, method = 'GET') =>
 
 try {
   const app = join(scratch, 'app')
-  if (npmArg === undefined)
-    run(process.execPath, [cli, 'init', app, '--template', 'agent', '--bare', '-y'], scratch)
-  else
+  if (npmArg === undefined) {
+    scaffoldAgentPanelApp({ cli, app, name: 'app', scratch, run })
+    pinUnpublishedPackages(app, resolve(root, '..'), scratch, log)
+  } else
     run(
       'npx',
       ['--yes', `acrylblends@${npmArg}`, 'init', app, '--template', 'agent', '-y'],

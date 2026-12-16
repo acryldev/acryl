@@ -39,6 +39,7 @@ pipeline fail when either drifts. A frame package's version bump is therefore a 
 | `@acryldev/app-context` | `@acryldev/app-context` | the app builder's docs and verified example plugins |
 | `@acryldev/versions` | `@acryldev/versions` | Versions: the branch's commits as save points |
 | `@acryldev/blends-frame` | `@acryldev/blends-frame` | the Blends frame, the page's root |
+| `@acryldev/cloud-sessions` | `@acryldev/cloud-sessions` | Continue in the cloud: move a chat to a WebBoxes box and back |
 
 The owner confirmed these names on 2026-11-05 (`brand-client` because there are two brand packages, `versions` and `blends-frame` added with the
 frame, the rest dropping the `acryl-` prefix). After the first publish a rename is a new package on npm, not a one-line change. `@acryldev/brand` and `@acryldev/shortcuts` are not published: the frame mounts

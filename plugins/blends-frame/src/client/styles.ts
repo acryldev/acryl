@@ -135,6 +135,10 @@ body[data-dsh-desktop-platform="darwin"] .acrylBlendsBar { padding-left: 78px; }
 .acrylBlendsAskActions { display: flex; gap: 6px; }
 .acrylBlendsAskActions button { white-space: nowrap; }
 .acrylBlendsBranchGroup > .acrylBlendsNote { margin: 2px 8px 6px 22px; }
+.acrylBlendsChatItem { position: relative; display: flex; align-items: center; }
+.acrylBlendsChatAction { position: absolute; top: 50%; right: 8px; display: inline-flex; align-items: center; transform: translateY(-50%); opacity: 0; pointer-events: none; }
+.acrylBlendsChatItem:hover .acrylBlendsChatAction, .acrylBlendsChatAction:focus-within { opacity: 1; pointer-events: auto; }
+.acrylBlendsChatItem:has(.acrylBlendsChatAction button) .acrylBlendsItem { padding-right: 32px; }
 .acrylBlendsItem { display: flex; align-items: center; gap: 7px; width: 100%; padding: 4px 8px 4px 30px; border: 0; border-radius: 6px; background: transparent; color: var(--bf-text-2); white-space: nowrap; cursor: pointer; text-align: left; }
 .acrylBlendsItem:hover { background: var(--bf-surface-2); }
 .acrylBlendsItem[aria-current] { background: var(--bf-accent-dim); color: var(--bf-strong); }
@@ -247,8 +251,12 @@ button.acrylBlendsFrow:hover { background: var(--bf-surface-2); }
 .acrylBlendsChatTitle { color: var(--bf-dim); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acrylBlendsHistory { flex: 1; overflow: auto; padding: 8px 10px; display: grid; gap: 2px; align-content: start; }
 .acrylBlendsHistoryGroup { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--bf-dim); padding: 8px 9px 3px; }
+.acrylBlendsHistoryItem { position: relative; display: flex; align-items: center; }
+.acrylBlendsHistoryAction { position: absolute; top: 50%; right: 8px; display: inline-flex; align-items: center; transform: translateY(-50%); opacity: 0; pointer-events: none; }
+.acrylBlendsHistoryItem:hover .acrylBlendsHistoryAction, .acrylBlendsHistoryAction:focus-within { opacity: 1; pointer-events: auto; }
+.acrylBlendsHistoryItem:has(.acrylBlendsHistoryAction button) .acrylBlendsHistoryRow { padding-right: 36px; }
 .acrylBlendsHistoryRow:disabled { opacity: .5; cursor: default; }
-.acrylBlendsHistoryRow { display: grid; gap: 1px; padding: 7px 9px; border: 0; border-radius: 6px; background: transparent; color: var(--bf-text-2); cursor: pointer; text-align: left; }
+.acrylBlendsHistoryRow { display: grid; gap: 1px; width: 100%; padding: 7px 9px; border: 0; border-radius: 6px; background: transparent; color: var(--bf-text-2); cursor: pointer; text-align: left; }
 .acrylBlendsHistoryRow:hover { background: var(--bf-surface-2); }
 .acrylBlendsHistoryRow[aria-current] { color: var(--bf-strong); }
 .acrylBlendsHistoryRow small { color: var(--bf-dim); font-size: 11px; }

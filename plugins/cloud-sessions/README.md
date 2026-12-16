@@ -4,7 +4,7 @@
 `/api/acryl-cloud-sessions` and owns the move (`@acryldev/session-move` is the library; this plugin is its UI and Host wiring). The Client half adds:
 
 - **Continue in the cloud** in the open chat's header (`conversation.session.header.actions`);
-- a small cloud icon button on a cold chat's row in the left list, shown on row hover or keyboard focus like the close button, with the accessible name and tooltip **Continue in the cloud** (`workspace.session.action`, the seat declared by `@acryldev/workspace` on its `desktop.sidebar` tree);
+- a small cloud icon button on a cold chat's row in the chat list (the IDE's left tree, and the frame's left panel and History), shown on row hover or keyboard focus like the close button, with the accessible name and tooltip **Continue in the cloud** (`workspace.session.action`, the seat declared by `@acryldev/workspace` on its `desktop.sidebar` tree and declared by `@acryldev/blends-frame` on its root);
 - a **Connect WebBoxes** token step (the shared `<person home>/.secure-storage/webboxes/token`, also used by `acryl cloud`), a box picker with existing boxes and a new box from the session's Blend (full token only), the key-removal question, the preflight refusal list, and the exact 409/live messages;
 - a cloud session panel that opens after the move and from the row's in-cloud icon (the same component registered in `conversation.input.dock`): it shows the header, box link, watch status and entries, workspace note, message box with idempotent Send again, and **Bring it back** with the saved-copy/retry-merge path.
 

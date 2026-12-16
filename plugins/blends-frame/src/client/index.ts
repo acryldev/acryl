@@ -612,6 +612,8 @@ export function apply(ctx: ClientContext): void {
       'shell.leading': { kind: 'single', scope: 'root' },
       // DSH's Settings modal and its launcher (`dsh-client-ui-settings-general`), drawn in the top bar.
       'sidebar.settings': { kind: 'single', scope: 'root' },
+      // The same chat-row action seat the IDE's workspace tree declares, so a plugin's row action shows on the frame's chats too.
+      'workspace.session.action': { kind: 'list', scope: 'root' },
     },
     inject: () => ({
       layout,

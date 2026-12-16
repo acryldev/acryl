@@ -124,7 +124,7 @@ describe('framework docs: code', () => {
     // errors that only say a placeholder is undefined are ignored. Everything else (a wrong import, a missing export, a method that does not exist) still fails.
     writeFileSync(
       join(out, 'blocks', 'ambient.d.ts'),
-      `// The Cordis side of the docs (ctx.router, ctx.routerHttp) is the vendored @acryldev/router plugin's declaration of those services.\nimport type {} from '${join(library, '@acryldev/router', 'src', 'index.ts')}'\ndeclare global {\n  const app: import('${PACKAGE}').${CLASS}<any, any, any>\n}\nexport {}\n`,
+      `// The Cordis side of the docs (ctx.router, ctx.routerHttp) is the @acryldev/router plugin's declaration of those services.\nimport type {} from '${join(library, 'router', 'src', 'index.ts')}'\ndeclare global {\n  const app: import('${PACKAGE}').${CLASS}<any, any, any>\n}\nexport {}\n`,
     )
     // A block that augments the package's interfaces (`declare module`) changes the types of every other block in the same program, so each one is checked alone.
     const augments = (block: Block) => /declare (module|global)/.test(block.code)
@@ -136,15 +136,7 @@ describe('framework docs: code', () => {
       b.page === join('api', 'summary.md') ||
       b.page === join('guides', 'share-plugins.md') ||
       b.page.startsWith('agents')
-    const appPaths = JSON.parse(
-      readFileSync(join(root, 'packages', 'cli', 'templates', 'agent', 'tsconfig.json'), 'utf8'),
-    ).compilerOptions.paths as Record<string, string[]>
-    const pluginPaths: Record<string, string[]> = Object.fromEntries(
-      Object.entries(appPaths).map(([key, targets]) => [
-        key,
-        targets.map((t) => join(library, 'router', t.replace('./plugins/router/', ''))),
-      ]),
-    )
+    const pluginPaths: Record<string, string[]> = {}
     // The framework plugins by their package names (`@acryldev/state`, `@acryldev/router/middleware`): the source in plugins/, from each plugin's `entries`.
     for (const name of readdirSync(library)) {
       const manifest = join(library, name, 'plugin.json')

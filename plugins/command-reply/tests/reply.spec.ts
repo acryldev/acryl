@@ -13,6 +13,7 @@ async function mount(phase: ChatPhase) {
   const chat: AcrylChat = {
     phase: (sessionId) => sessionId === SID ? phase : undefined,
     notice: (sessionId, level, text) => { if (sessionId !== SID) return false; notices.push([level, text]); return true },
+    block: () => false,
   }
   ctx.provide('acrylChat' as never, chat as never)
   const fiber = ctx.plugin(plugin)
