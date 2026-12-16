@@ -18,6 +18,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { scaffoldAgentPanelApp } from './lib/agent-panel-app.mjs'
 import { npmSpawn, pnpmSpawn } from './lib/platform.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -171,9 +172,17 @@ console.log('ws-check: ok')
   log(
     'nodejs: a WebSocket upgrade route refuses, echoes, and closes with 1001 when its plugin unloads',
   )
-  // The agent template, made by the installed command: its frame packages resolve and it type-checks.
+  // The agent panel and the PTY driver, added by the installed command: copied, installed (node-pty from the registry) and type-checked.
   const agentApp = join(scratch, 'app-agent')
-  run(bin('acrylblends'), ['init', agentApp, '--template', 'agent', '--bare', '-y'], scratch)
+  const installedCli = join(tools, 'node_modules', '@acryldev', 'blends', 'bin', 'acrylblends.js')
+  scaffoldAgentPanelApp({
+    cli: installedCli,
+    app: agentApp,
+    name: 'agent-app',
+    scratch,
+    run: (command, args, cwd) => run(command, args, cwd),
+  })
+  run(bin('acrylblends'), ['add', 'driver-pty'], agentApp)
   run(
     'npm',
     [
@@ -187,7 +196,9 @@ console.log('ws-check: ok')
   )
   run('npm', ['run', 'check'], agentApp)
   assertAcrylLine(agentApp)
-  log('agent: made by the installed command, its packages installed and type-checked')
+  log(
+    'agent: agent-panel and driver-pty added by the installed command, installed and type-checked',
+  )
   // A person's own routes must never make the template's tests fail: the common ones (/hello, /hi, /api) are added to the app's routes, and its tests still pass.
   const routesFile = join(agentApp, 'src', 'routes.ts')
   const routes = readFileSync(routesFile, 'utf8')

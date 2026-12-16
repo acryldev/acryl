@@ -8,7 +8,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:f
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { scaffoldAgentPanelApp } from './lib/agent-panel-app.mjs'
 import { chromeFlags, devtools, findChrome } from './lib/door-probe.mjs'
+import { pinUnpublishedPackages } from './lib/local-packages.mjs'
 import { freePort } from './lib/port.mjs'
 import { startGroup, stopGroup } from './lib/proc.mjs'
 
@@ -69,9 +71,10 @@ let server
 let browser
 try {
   const app = join(scratch, 'app')
-  run(process.execPath, [cli, 'init', app, '--template', 'agent', '--bare', '-y'], scratch)
-  // `add` mounts the panel (and driver-acp) itself: the rows in blend.yaml and the entries in the registry of src/app.ts.
+  scaffoldAgentPanelApp({ cli, app, name: 'app', scratch, run })
+  // `add` mounts driver-acp itself when asked: the rows in blend.yaml and the entries in the registry of src/app.ts.
   if (acp) run(process.execPath, [cli, 'add', 'driver-acp'], app)
+  pinUnpublishedPackages(app, resolve(root, '..'), scratch, log)
   run('npm', ['install', '--no-audit', '--no-fund'], app)
   run('npm', ['run', 'check'], app)
   log('the panel is added to a fresh agent app, which type-checks')
