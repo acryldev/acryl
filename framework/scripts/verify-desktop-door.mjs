@@ -576,14 +576,18 @@ try {
     pinUnpublishedPackages(frameApp, resolve(root, '..'), scratch, log)
     run('npm', ['install', '--no-audit', '--no-fund'], frameApp)
     if (!existsSync(join(frameApp, 'node_modules', 'electron'))) {
-      const installed = spawnSync('npm', ['run', 'desktop', '--', '--version'], {
+      const npm = npmSpawn()
+      const installed = spawnSync(npm.command, ['run', 'desktop', '--', '--version'], {
         cwd: frameApp,
         encoding: 'utf8',
+        ...npm.options,
       })
-      if (installed.status !== 0)
+      if (installed.status !== 0) {
+        const why = installed.stderr ?? installed.error?.message ?? ''
         fail(
-          `the desktop launch could not install Electron in the frame app:\n${installed.stderr.slice(-300)}`,
+          `the desktop launch could not install Electron in the frame app:\n${String(why).slice(-300)}`,
         )
+      }
     }
     const frameAcryl = acrylAt(frameApp)
     // The blank template's page at /app answers its JSON; that text in the tile is the app's own page inside the frame.
