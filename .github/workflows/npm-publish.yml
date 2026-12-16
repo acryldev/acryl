@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: npm-publish
+  group: "npm-publish-${{ github.ref }}"
   cancel-in-progress: false
 
 jobs:
