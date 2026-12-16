@@ -59,7 +59,7 @@ code{font:500 12.5px "JetBrains Mono",monospace;background:#0f0f11;padding:1px 5
 <body>
 <div class="wrap">
 <h1>ACRYL, WebBoxes and all0e: every feature and where it stands</h1>
-<p class="lede">State on 2026-12-16, 22:45. "Live" means shipped where people can use it. Orange text is a step only you can take. Changed since the last version: marked NEW.</p>
+<p class="lede">State on 2026-12-17, 00:25. "Live" means shipped where people can use it. Orange text is a step only you can take. Changed since the last version: marked NEW.</p>
 
 <div class="tally" id="tally"></div>
 <div class="bar" id="bar"></div>
@@ -67,7 +67,7 @@ code{font:500 12.5px "JetBrains Mono",monospace;background:#0f0f11;padding:1px 5
 <div class="block">
 <h2>Unblock these first (only you can)</h2>
 <ol>
-<li>NEW: npm trust for our release workflow: run the script I gave you (npm login as acryldevadmin, then one command). Until then I publish 4 packages by hand.</li>
+<li>NEW: npm trust is done (you ran the script). The next release proves it: the workflow publishes on its own, with no hand publishing.</li>
 <li>Make the 73 packages public on GitHub (or say "yes, make the 73 packages public").</li>
 <li>Decide the voice price: proposed €0.05 per minute, €0.01 per action, €6 starter credit.</li>
 <li>Optional: a GitLab runner on z370n so all0e checks never run out of minutes.</li>
@@ -109,7 +109,7 @@ const A=[
 ["Move a session: acryl cloud list, send, message, watch, back","live","Proved end to end on the sandbox today: keys removed before sending, a real model turn in the box, back adds the box's turns.","Run the five commands with a box id."],
 ["Durable resume (last stored step, cut-off tool call not repeated)","live","Proved: a box restarted mid-turn finished with exactly one answer; a cut-off tool call was not run again.","Restart the box during a turn."],
 ["Release to my computer, then take the file back","live","Data-loss bug found and fixed today: <code>acryl cloud back --file</code> takes the downloaded copy in, and send refuses while a newer released copy is not here. session-move 0.2.2, everyone has it.","Release on the box page, then <code>back --file</code>."],
-["Continue in the cloud button inside ACRYL", "live", "NEW: Live in Control Center 0.2.38 (GitHub release and the Blends store): hover a closed chat in History, press the cloud icon, the chat moves to a WebBoxes box and keeps going there; bring it back adds the box's new turns here. Proven from a fresh install on a real box. All 14 packages it needs are on npm. An open chat still needs the small DeepSeek Harness pull request.", "Install Control Center 0.2.38, open History, hover an older chat, press the cloud."]]],
+["Continue in the cloud button inside ACRYL", "live", "Live in Control Center 0.2.38 (GitHub release and the Blends store): hover a closed chat in History, press the cloud icon, the chat moves to a WebBoxes box and keeps going there; bring it back adds the box's new turns here. Proven from a fresh install on a real box. All 14 packages it needs are on npm. An open chat still needs the small DeepSeek Harness pull request.", "Install Control Center 0.2.38, open History, hover an older chat, press the cloud."]]],
 ["Attaching your own agent","Claude Code, Codex, Pi or any command attached to a box, shared at a chosen level.",[
 ["acryl attach / acryl cloud attach","live","Proved: attach, share session and results, detach. Watch is refused the session; Prompt and up read it.","Attach, share, detach."],
 ["Box page card and View session","built","Built; not yet seen in a signed-in browser.","<span class=mine>Your browser batch.</span>"]]],
