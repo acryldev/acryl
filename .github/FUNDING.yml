@@ -6,12 +6,14 @@
 #     Backer    $25/mo   — name or logo on the sponsors page and README + early roadmap access
 #     Custom     any     — one-time or recurring contribution
 #   Buy Me a Coffee — https://buymeacoffee.com/acryl
+#   Patreon — https://www.patreon.com/cw/acryldev
 #   GitHub Sponsors (tiers in the Sponsors dashboard) — https://github.com/sponsors/musichen
 
 github:
   - musichen
 open_collective: acryl
 buy_me_a_coffee: acryl
+patreon: acryldev
 
 custom:
   - https://acryl.dev
@@ -19,7 +21,6 @@ custom:
 
 # Add each platform only once that account is live (polar.sh/acryl is 404 today):
 # polar: acryl
-# patreon:
 # ko_fi:
 # liberapay:
 # thanks_dev:
