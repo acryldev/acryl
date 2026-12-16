@@ -607,7 +607,7 @@ describe('CloudSessions Host move flow', () => {
     expect(prepared).toEqual({
       ok: false,
       error:
-        'This chat is open here, so it cannot move yet: a running chat holds its session. Close ACRYL and reopen it without opening this chat, then use Continue in the cloud on its row in the left list. Nothing was changed.',
+        'This chat is open here, so it cannot move yet: a running chat holds its session. Close ACRYL and reopen it without opening this chat, then use Continue in the cloud on its row in the chat list. Nothing was changed.',
     })
   })
 })

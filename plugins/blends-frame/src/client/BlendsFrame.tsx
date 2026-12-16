@@ -392,6 +392,7 @@ export function BlendsFrame({ layout, sidebar, canvas, selection, frameState, ap
             renderDetails={(width: number): ReactNode => renderSlot('rightbar', { width, viewportWidth: Math.max(window.innerWidth, 768), canShow: width >= 300 })}
             details={details}
             sidebar={sidebar}
+            renderSessionAction={(sessionId) => renderSlot('workspace.session.action', { sessionId })}
           />
         </aside>
         {/* The inner borders, as grab areas: invisible, a few px over the border, the resize cursor on hover; double-click restores the default. */}
