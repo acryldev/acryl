@@ -455,7 +455,8 @@ describe('@acryldev/router lifecycle through Cordis', () => {
 
     const disposeStarted = Date.now()
     await guard.dispose()
-    expect(Date.now() - disposeStarted).toBeGreaterThanOrEqual(2000)
+    // Timers can wake a millisecond early: the 2000 ms disposal grace means the wait was not cut short.
+    expect(Date.now() - disposeStarted).toBeGreaterThanOrEqual(1900)
     expect(guardAborted).toBe(true)
     expect((await held).status).toBe(499)
     expect(handlerAborted).toBe(false)

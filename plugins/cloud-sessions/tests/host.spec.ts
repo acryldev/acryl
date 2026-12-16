@@ -463,7 +463,7 @@ describe('CloudSessions Host move flow', () => {
     expect(JSON.stringify(saved)).not.toContain('wbx_pat_fake_token')
     const file = join(home, '.secure-storage', 'webboxes', 'token')
     expect(readFileSync(file, 'utf8')).toBe('wbx_pat_fake_token')
-    expect(statSync(file).mode & 0o777).toBe(0o600)
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600)
     expect(state.view().token).toEqual({ configured: true, source: 'file' })
     expect(JSON.stringify(state.view())).not.toContain('wbx_pat_fake_token')
     expect(JSON.stringify(await state.boxes('s1'))).not.toContain('wbx_pat_fake_token')
