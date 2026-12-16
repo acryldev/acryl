@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { pinUnpublishedPackages } from './lib/local-packages.mjs'
 import { freePort } from './lib/port.mjs'
 import { startGroup, stopGroup } from './lib/proc.mjs'
 
@@ -78,6 +79,7 @@ let server
 try {
   const app = join(scratch, 'app')
   run(process.execPath, [cli, 'init', app, '--template', 'agent', '--bare', '-y'], scratch)
+  pinUnpublishedPackages(app, resolve(root, '..'), scratch, log)
   run('npm', ['install', '--no-audit', '--no-fund'], app)
   // `npx @acryldev/blends add ...` is this checkout's command in the scratch app.
   run(process.execPath, [cli, 'add', 'kv', '--suite'], app)

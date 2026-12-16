@@ -105,7 +105,17 @@ try {
   }
   const blank = join(scratch, 'app-blank')
   run(bin('acrylblends'), ['init', blank, '--template', 'todo', '--bare', '-y'], scratch)
-  run('npm', ['install', '--no-audit', '--no-fund'], blank)
+  run(
+    'npm',
+    [
+      'install',
+      '--no-audit',
+      '--no-fund',
+      tarball('acryldev-blends-'),
+      tarball('acryldev-instance-'),
+    ],
+    blank,
+  )
   run('npm', ['test'], blank, { ACRYL_DOOR: 'off' })
   log('todo: made by the installed command, its tests pass')
   // A WebSocket upgrade route in an app made by the installed command (spec 047 T009): a plugin mounts `/ws` behind a check, a real `ws` client echoes through it, and unloading the
@@ -161,10 +171,9 @@ console.log('ws-check: ok')
   log(
     'nodejs: a WebSocket upgrade route refuses, echoes, and closes with 1001 when its plugin unloads',
   )
-  // The agent panel and the PTY driver, added by the installed command: copied, installed (node-pty from the registry) and type-checked.
+  // The agent template, made by the installed command: its frame packages resolve and it type-checks.
   const agentApp = join(scratch, 'app-agent')
   run(bin('acrylblends'), ['init', agentApp, '--template', 'agent', '--bare', '-y'], scratch)
-  run(bin('acrylblends'), ['add', 'driver-pty'], agentApp)
   run(
     'npm',
     [
@@ -178,9 +187,7 @@ console.log('ws-check: ok')
   )
   run('npm', ['run', 'check'], agentApp)
   assertAcrylLine(agentApp)
-  log(
-    'agent: agent-panel and driver-pty added by the installed command, installed and type-checked',
-  )
+  log('agent: made by the installed command, its packages installed and type-checked')
   // A person's own routes must never make the template's tests fail: the common ones (/hello, /hi, /api) are added to the app's routes, and its tests still pass.
   const routesFile = join(agentApp, 'src', 'routes.ts')
   const routes = readFileSync(routesFile, 'utf8')

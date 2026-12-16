@@ -199,6 +199,8 @@ try {
     const allowed = new Set([
       '@deepseek-ai/cordis',
       '@deepseek-ai/schemastery',
+      // The agent template's tools plugin registers through DSH's tools registry (defineTool).
+      '@deepseek-ai/dsh-tools',
       // `.tsx` pages are compiled at start by the app's own typescript (acrylblends/node-server/register), so a production install (`npm ci --omit=dev`) needs it.
       'typescript',
       '@acryldev/app-persistence',
@@ -307,141 +309,28 @@ try {
         await json(await fetch(`${url}/health`), `${template}: GET /health`)
       }
       if (template === 'agent') {
-        const ask = async (question) =>
-          (
-            await json(
-              await fetch(`${url}/ask`, {
-                method: 'POST',
-                headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ question }),
-              }),
-              `agent: POST /ask "${question}"`,
-            )
-          ).output
-        const hello = async () => {
-          const response = await fetch(`${url}/hello`)
-          return response.status === 200 ? (await response.json()).text : response.status
-        }
-        const expect = (actual, expected, what) => {
-          if (actual !== expected)
-            fail(
-              `agent: ${what}: got ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`,
-            )
-        }
-        expect(await ask('add 2 3'), 'The answer is 5.', 'tool call')
-        // The builder loop, against the app a user runs: the agent extends it while it serves.
-        expect(await ask('create route hello /hello Hello'), 'hello: installed, active.', 'create')
-        expect(await hello(), 'Hello', 'GET /hello after create')
-        expect(await ask('update route hello /hello Bonjour'), 'hello: updated, active.', 'update')
-        expect(await hello(), 'Bonjour', 'GET /hello after update')
-        const refused = await ask('break plugin hello')
-        if (!/Previous version restored: true/.test(refused))
-          fail(`agent: broken update: ${refused}`)
-        expect(await hello(), 'Bonjour', 'GET /hello after a broken update')
-        await ask('update route hello /hello Bonjour')
-        log(
-          'agent: built, updated and protected a plugin live (create, update, broken update kept the old one)',
+        // The agent template is the blank app with the ACRYL frame's chat and tools: check the page and About it serves on its own server, that the
+        // app type-checks, and that it starts again after a restart. The frame chat itself is covered by verify-ide-template.
+        const page = await (
+          await fetch(`${url}/`, {
+            headers: { accept: 'text/html,application/xhtml+xml,*/*;q=0.8' },
+          })
+        ).text()
+        if (
+          !page.includes(`<h1>${name}</h1>`) ||
+          !page.includes('This is the page the ACRYL frame opens first')
         )
-        // The agent's code is the app's code: it type-checks with the app, and starts again after a restart.
+          fail('agent: the browser first page is not the frame first screen')
+        const about = await fetch(`${url}/about`)
+        if (about.status !== 200) fail(`agent: GET /about answered ${about.status}`)
         capture(npm, ['run', 'check'], { cwd: dir })
         await stopCleanly(child)
         child = start()
         url = await waitForUrl(child)
-        expect(await hello(), 'Bonjour', 'GET /hello after a restart')
-        const records = await json(await fetch(`${url}/tasks`), 'agent: GET /tasks')
-        const runs = records.filter((record) => record.kind === 'agent-run')
-        if (runs.length < 5 || records.some((record) => record.status === 'running')) {
-          fail(
-            `agent: task records after a restart: ${JSON.stringify(records.map((record) => [record.kind, record.status]))}`,
-          )
-        }
-        // One place to observe: the state cells stream the install as it happens, and hold the run as a task.
-        const stream = await fetch(`${url}/api/state/extensions/events`, {
-          signal: AbortSignal.timeout(20_000),
-        })
-        const reader = stream.body.getReader()
-        const watching = (async () => {
-          let text = ''
-          for (;;) {
-            const { value, done } = await reader.read()
-            if (done) return text
-            text += new TextDecoder().decode(value)
-            if (/"name":"observed"[^\n]*"state":"active"/.test(text)) return text
-          }
-        })()
-        expect(
-          await ask('create route observed /observed Seen'),
-          'observed: installed, active.',
-          'create (observed)',
-        )
-        const streamed = await watching
-        await reader.cancel().catch(() => undefined)
-        if (!/"name":"observed"[^\n]*"state":"active"/.test(streamed))
-          fail(
-            `GET /api/state/extensions/events did not report the install: ${streamed.slice(0, 300)}`,
-          )
-        const tasksCell = await json(
-          await fetch(`${url}/api/state/tasks`),
-          'agent: GET /api/state/tasks',
-        )
-        if (!tasksCell.value.some((record) => record.kind === 'agent-run'))
-          fail(
-            `agent: the tasks cell holds no agent run: ${JSON.stringify(tasksCell).slice(0, 300)}`,
-          )
-        await ask('remove plugin observed')
-        log('agent: the state cells streamed the install as it happened and hold the run as a task')
-        // Untrusted code: the agent writes a tool, it runs in the sandbox, and a tool that reaches outside its folder is refused.
-        expect(await ask('create tool triple 3'), 'triple: installed, active.', 'create tool')
-        expect(await ask('run tool triple 14'), '{"n":42}', 'run tool')
-        const spy = await ask('spy tool snoop')
-        if (!/^Refused: its check failed: denied:/.test(spy))
-          fail(`agent: the sandbox did not refuse the spy tool: ${spy}`)
-        log(
-          'agent: built a sandboxed tool and ran it; the sandbox refused a tool that read outside its folder',
-        )
-        // Internal to external: the agent packages what it built; a second app takes the package in and serves it.
-        const packaged = await ask('package plugin hello')
-        if (!packaged.startsWith('hello: packaged in ')) fail(`agent: package plugin: ${packaged}`)
-        const other = join(scratch, 'other')
-        capture(process.execPath, [
-          cli,
-          'init',
-          other,
-          '--bare',
-          '--name',
-          'verify-other',
-          '--yes',
-          '--agent',
-        ])
-        capture(process.execPath, [
-          cli,
-          'add',
-          join(dir, 'plugin-packages', 'hello'),
-          '--dir',
-          other,
-        ])
-        install(other)
-        const otherHome = mkdtempSync(join(tmpdir(), 'verify-home-other-'))
-        const otherChild = spawn(npm, ['start'], {
-          cwd: other,
-          env: { ...process.env, ACRYLBLENDS_HOME: otherHome, ACRYLBLENDS_PORT: '0' },
-          shell: process.platform === 'win32',
-          detached: process.platform !== 'win32',
-          stdio: ['ignore', 'pipe', 'pipe'],
-        })
-        try {
-          const otherUrl = await waitForUrl(otherChild)
-          const served = await json(await fetch(`${otherUrl}/hello`), 'other app: GET /hello')
-          if (served.text !== 'Bonjour')
-            fail(`other app: GET /hello answered ${JSON.stringify(served)}`)
-        } finally {
-          await stopCleanly(otherChild)
-          rmSync(otherHome, { recursive: true, force: true })
-        }
-        log('agent: packaged its plugin; a second app added the package and serves it')
-        expect(await ask('remove plugin hello'), 'hello: done.', 'remove')
-        expect(await hello(), 404, 'GET /hello after remove')
-        log('agent: the plugin type-checks with the app, survives a restart, and is removed live')
+        const again = await json(await fetch(`${url}/health`), 'agent: GET /health after a restart')
+        if (again.ok !== true)
+          fail(`agent: GET /health after a restart answered ${JSON.stringify(again)}`)
+        log('agent: serves the first page and About, type-checks, and starts again after a restart')
       }
       log(`${template}: served ${url}`)
     } finally {
