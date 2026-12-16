@@ -80,6 +80,8 @@ generated Blend app the same names are the vendored plugin source in `plugins/ro
 - [Release notes @acryldev/create-blends 1.7.52](release-notes/create-blends-1.7.52.md) - released with blends 1.7.52
 - [Release notes @acryldev/blends 1.7.53](release-notes/blends-1.7.53.md) - no false Electron "download failed" (desktop-shell 0.2.3); the ACRYL screen works on its own server (launcher-desktop 0.2.8)
 - [Release notes @acryldev/create-blends 1.7.53](release-notes/create-blends-1.7.53.md) - released with blends 1.7.53
+- [Release notes @acryldev/blends 1.7.54](release-notes/blends-1.7.54.md) - Continue in the cloud in the frame (cloud-sessions 0.1.0, blends-frame 0.6.0, ui 0.6.0, workspace 0.4.0)
+- [Release notes @acryldev/create-blends 1.7.54](release-notes/create-blends-1.7.54.md) - released with blends 1.7.54
 - [Release notes @acryldev/blends 1.7.51](release-notes/blends-1.7.51.md) - a refused page channel stops retrying; a hosted frame says where it runs; skill-mcp-manager 1.3.3
 - [Release notes @acryldev/create-blends 1.7.51](release-notes/create-blends-1.7.51.md) - released with blends 1.7.51
 - [Release notes @acryldev/blends 1.7.50](release-notes/blends-1.7.50.md) - the editor bar shows an attached agent's shared session, read-only (blends-frame 0.5.0)
