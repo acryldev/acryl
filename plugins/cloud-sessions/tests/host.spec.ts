@@ -434,15 +434,20 @@ describe('CloudSessions Host move flow', () => {
     const cwd = projectFolder()
     const previous = {
       home: process.env.HOME,
+      userProfile: process.env.USERPROFILE,
       url: process.env.WEBBOXES_URL,
       token: process.env.WEBBOXES_TOKEN,
     }
     process.env.HOME = home
+    // On Windows the person's home is USERPROFILE, not HOME: keep both inside the temporary home.
+    process.env.USERPROFILE = home
     process.env.WEBBOXES_URL = box.origin
     delete process.env.WEBBOXES_TOKEN
     cleanup.push(() => {
       if (previous.home === undefined) delete process.env.HOME
       else process.env.HOME = previous.home
+      if (previous.userProfile === undefined) delete process.env.USERPROFILE
+      else process.env.USERPROFILE = previous.userProfile
       if (previous.url === undefined) delete process.env.WEBBOXES_URL
       else process.env.WEBBOXES_URL = previous.url
       if (previous.token === undefined) delete process.env.WEBBOXES_TOKEN
