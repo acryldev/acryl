@@ -1,0 +1,41 @@
+T102 release order (Continue in the cloud in users' apps)
+
+Branch: release/t102-cloud-sessions (on top of origin/main b9c4d5deb), commits:
+  dce85fed5 feat(frame): mount cloud sessions and the UI library in the frame, render chat-row actions on workspace.session.action
+  549483fca release prep: @acryldev/blends 1.7.54 (Continue in the cloud in the frame; cloud-sessions 0.1.0, blends-frame 0.6.0, ui 0.6.0, workspace 0.4.0; session-move 0.3.0, durable 0.2.0, coding-capabilities 0.2.0, harness-runtime 0.3.0)
+
+Tag each on the landed main commit, in this order (dependency order from release-local.sh and package manifests):
+  1. pkg/plugins/ui/v0.6.0
+  2. pkg/plugins/app-shell/v0.4.0
+  3. pkg/plugins/workspace/v0.4.0
+  4. pkg/plugins/sign-in/v0.4.0
+  5. pkg/plugins/plugin-admin/v0.4.0
+  6. pkg/plugins/support/v0.4.0
+  7. pkg/plugins/blends-frame/v0.6.0
+  8. pkg/plugins/durable/v0.2.0
+  9. pkg/plugins/session-move/v0.3.0
+ 10. pkg/plugins/cloud-sessions/v0.1.0
+     First public publish: a brand-new package cannot be published by npm trusted publishing yet. The owner publishes the tarball
+     (acryldev-cloud-sessions-0.1.0.tgz) with the acryldevadmin token after 1-9 are on npm, then pushes this tag (the workflow verifies the pack and
+     skips the version already on npm).
+ 11. pkg/plugins/coding-capabilities/v0.2.0
+ 12. blends-v1.7.54 (blends-v tag; release-local.sh --go --pack-out publishes @acryldev/blends 1.7.54 and @acryldev/create-blends 1.7.54; all frame and
+     cloud packages 1-11 are already on npm at the same content, so they are skipped)
+ 13. create-blends-v1.7.54 (same commit; release-local.sh pushes it after blends-v1.7.54 is published)
+ 14. pkg/runtime/harness-runtime/v0.3.0 (needs @acryldev/blends ^1.7.54 on npm, so after blends-v1.7.54)
+
+Control Center chain (after the npm packages above are visible):
+  - launcher-desktop: no bump. 0.2.11 does not pin the frame; its @acryldev/blends range is ^1.7.53 (satisfied by 1.7.54) and @acryldev/ui is a
+    devDependency only.
+  - acrylblends/63-acryl-control-center: update package.json pins to @acryldev/blends 1.7.54, app-shell 0.4.0, blends-frame 0.6.0, plugin-admin 0.4.0,
+    sign-in 0.4.0, support 0.4.0, plus direct @acryldev/ui 0.6.0 and @acryldev/cloud-sessions 0.1.0 (and current npm versions of app-context 0.2.5,
+    app-persistence 0.1.8, blends-core 0.6.4, desktop-shell 0.2.3, instance 0.2.1, plugin-hub-core 0.2.6, settings 0.2.2, system-prompt 0.3.1, versions
+    0.2.2, web 0.3.2, brand-client 0.2.2, launcher 0.2.3, launcher-desktop 0.2.11); regenerate cordis.patch.yml with the rows
+    id '@acryl/ui' name '@acryldev/ui' and id '@acryldev/cloud-sessions' name '@acryldev/cloud-sessions'; bump blend.yaml 0.2.37 -> 0.2.38; release
+    the repository tag v0.2.38.
+  - Registry copy: update the acryl.control-center registry entry in acrylblends/acrylblends.github.io (registry/blends/acryl.control-center) and its
+    index to the 0.2.38 release after the tag.
+
+Known Control Center gap found in the proof: its launcher page (launcher-desktop 0.2.11 frame-panels) closes the frame left panel and hides its
+toggle, so the cold-chat row cloud action is not reachable by a person in Control Center until that page/CC UI is changed; the chat header's
+Continue in the cloud button is visible there. The fresh agent app's frame left panel is open and shows the row cloud icon.
