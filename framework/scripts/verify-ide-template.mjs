@@ -203,6 +203,50 @@ async function stopTree(child) {
   return survivors
 }
 
+/** The connection reset Node's fetch reports when the dev host closes a connection during an app reload. */
+const isConnectionReset = (error) =>
+  error instanceof TypeError &&
+  typeof error.cause === 'object' &&
+  error.cause !== null &&
+  error.cause.code === 'ECONNRESET'
+
+/** A fetch whose response body is not read: retries only connection resets during a reload, a bounded number of times. */
+async function fetchRetryingResets(url, init, what) {
+  const attempts = 20
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await fetch(url, init)
+    } catch (error) {
+      if (!isConnectionReset(error))
+        fail(`${what} failed: ${error instanceof Error ? error.message : String(error)}`)
+      if (attempt >= attempts)
+        fail(
+          `${what} kept failing with a connection reset after ${String(attempts)} attempts: ${String(error.cause?.code ?? error)}`,
+        )
+      await new Promise((resolve) => setTimeout(resolve, 250))
+    }
+  }
+}
+
+/** Fetch and read a response; retries only connection resets during a reload, a bounded number of times. */
+async function readAnswer(url, init, what) {
+  const attempts = 20
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const response = await fetch(url, init)
+      return { status: response.status, text: await response.text() }
+    } catch (error) {
+      if (!isConnectionReset(error))
+        fail(`${what} failed: ${error instanceof Error ? error.message : String(error)}`)
+      if (attempt >= attempts)
+        fail(
+          `${what} kept failing with a connection reset after ${String(attempts)} attempts: ${String(error.cause?.code ?? error)}`,
+        )
+      await new Promise((resolve) => setTimeout(resolve, 250))
+    }
+  }
+}
+
 async function until(fn, ms, every = 300) {
   const end = Date.now() + ms
   while (Date.now() < end) {
@@ -662,6 +706,29 @@ ${composition.stdout}`)
     }
   }
 
+  // The printed URL only says the server listens: the door row writes its file (a new secret) and the app's rows mount after that. A stopped host
+  // does not remove its door file when it is killed (Windows' taskkill /F gives it no chance), so the old file, with the old secret, is still there
+  // until the new host replaces it: a door command run in between is refused ("the secret did not match"), and a request to the app in between can be
+  // reset. Ready means this host's own door file, a door call it answers, and the app's page it serves.
+  const appCode = (path = page.api?.path ?? page.path) =>
+    Number(
+      spawnSync('curl', ['-s', '-o', '/dev/null', '-w', '%{http_code}', `${origin}${path}`], {
+        encoding: 'utf8',
+      }).stdout,
+    )
+  const waitReady = async (what, path = page.api?.path ?? page.path) => {
+    const ready = await until(
+      async () =>
+        doorFilePid() === server.pid && doorBrief() !== undefined && appCode(path) === 200
+          ? true
+          : undefined,
+      60_000,
+    )
+    if (ready !== true)
+      fail(
+        `${what}: door file pid ${String(doorFilePid())}, door call ${doorBrief() === undefined ? 'unanswered' : 'answered'}, app ${path} answered ${String(appCode(path))}; server said:\n${output.slice(-1500)}`,
+      )
+  }
   // The session banner check needs the same host back on the same origin: the page's cookie is gone, the connection cannot recover, and the frame
   // must say so instead of spinning.
   const restartSamePort = async () => {
@@ -669,41 +736,15 @@ ${composition.stdout}`)
     await stopServer()
     bootEnv.ACRYLBLENDS_PORT = held
     const restarted = await startServer()
-    // The printed URL only says the server listens: the door row writes its file (a new secret) and the app's rows mount after that. A stopped host
-    // does not remove its door file when it is killed (Windows' taskkill /F gives it no chance), so the old file, with the old secret, is still there
-    // until the new host replaces it: a door command run in between is refused ("the secret did not match"), and a request to the app in between can be
-    // reset. Ready means this host's own door file, a door call it answers, and the app's page it serves.
-    const appCode = () =>
-      Number(
-        spawnSync(
-          'curl',
-          [
-            '-s',
-            '-o',
-            '/dev/null',
-            '-w',
-            '%{http_code}',
-            `${origin}${page.api?.path ?? page.path}`,
-          ],
-          { encoding: 'utf8' },
-        ).stdout,
-      )
-    const ready = await until(
-      async () =>
-        doorFilePid() === server.pid && doorBrief() !== undefined && appCode() === 200
-          ? true
-          : undefined,
-      60_000,
+    await waitReady(
+      `the restarted host (pid ${String(server.pid)}) was not ready 60s after it printed its address`,
     )
-    if (ready !== true)
-      fail(
-        `the restarted host (pid ${String(server.pid)}) was not ready 60s after it printed its address: door file pid ${String(doorFilePid())}, door call ${doorBrief() === undefined ? 'unanswered' : 'answered'}, app answered ${String(appCode())}; server said:\n${output.slice(-1500)}`,
-      )
     return restarted
   }
   await checkTileInBrowser(url, origin, jar, output, mock, restartSamePort)
-  if (template !== 'todo') await checkFramedPull(app, origin, jar)
-  if (template === 'blank' || template === 'agent') await checkCollectiveApp(app, origin, jar)
+  if (template !== 'todo') await checkFramedPull(app, origin, jar, waitReady)
+  if (template === 'blank' || template === 'agent')
+    await checkCollectiveApp(app, origin, jar, waitReady)
   // The frame's stable launch token end to end (119): verify-frame-token boots this app twice on its own port and asserts the same address after the
   // restart, that the address admits the page (303 and the cookie) and that the cookie admits the frame's WebSocket.
   await stopServer()
@@ -828,7 +869,7 @@ function frameReloadSeq(origin, jar) {
  * The pull line a person copies, in the app as the frame runs it: the door row is the host's and the app's rows are in their own realm, so the line reaches
  * plugin-share only if the overlay lets it, and the plugin's own check finds its route only under the canvas prefix. A wrong digest fails and installs nothing.
  */
-async function checkFramedPull(app, origin, jar) {
+async function checkFramedPull(app, origin, jar, waitReady) {
   const name = 'gate-pull'
   // What the host reported for a door verb that threw: the door answers only "the verb could not be run", the cause is in the app's error log.
   const reported = () => {
@@ -850,7 +891,8 @@ async function checkFramedPull(app, origin, jar) {
       ...npm.options,
     })
   const line = (input) => door('pull', input)
-  const answers = async (path) => (await fetch(`${origin}/app${path}`)).text()
+  const answers = async (path) =>
+    (await readAnswer(`${origin}/app${path}`, undefined, `fetching /app${path}`)).text
   const reloadSeq = () => frameReloadSeq(origin, jar)
   const before = reloadSeq()
 
@@ -863,6 +905,7 @@ async function checkFramedPull(app, origin, jar) {
   const pulled = line(tarball)
   if (pulled.status !== 0)
     fail(`the pull line failed in the frame:\n${pulled.stdout}${pulled.stderr}${reported()}`)
+  await waitReady('the app did not come back after pulling a local plugin', '/app/gate-pull')
   if (!(await answers('/gate-pull')).includes('gate-pull'))
     fail('the pulled plugin does not answer at /app/gate-pull')
   // A release on GitHub, pulled by its https address: remembered in blend.yaml, as a github: pull is. The address, not github:, keeps the gate off
@@ -870,13 +913,17 @@ async function checkFramedPull(app, origin, jar) {
   const POMODORO =
     'https://github.com/inboxxobni/acrylblends-pomodoro/releases/download/v0.1.0/acrylblends-pomodoro-0.1.0.tgz'
   // Offline, a local run skips this one pull and says so; CI never does: a runner that cannot reach github.com fails here.
-  const online = await fetch('https://github.com/', {
-    method: 'HEAD',
-    signal: AbortSignal.timeout(15_000),
-  }).then(
-    () => true,
-    () => false,
-  )
+  let online = false
+  try {
+    const probe = await fetch('https://github.com/', {
+      method: 'HEAD',
+      signal: AbortSignal.timeout(15_000),
+    })
+    await probe.arrayBuffer()
+    online = true
+  } catch {
+    online = false
+  }
   if (!online && process.env.CI)
     fail('CI cannot reach github.com, so the pull of a GitHub release was not checked')
   if (online) {
@@ -885,6 +932,7 @@ async function checkFramedPull(app, origin, jar) {
       fail(
         `a pull from GitHub failed in the frame:\n${fromGitHub.stdout}${fromGitHub.stderr}${reported()}`,
       )
+    await waitReady('the app did not come back after pulling from GitHub', '/app/pomodoro')
     if (!(await answers('/pomodoro')).includes('minutes'))
       fail('the plugin pulled from GitHub does not answer at /app/pomodoro')
   } else
@@ -896,6 +944,7 @@ async function checkFramedPull(app, origin, jar) {
     fail(
       `a pull right after another failed in the frame:\n${second.stdout}${second.stderr}${reported()}`,
     )
+  await waitReady('the app did not come back after the second local pull', '/app/gate-two')
   if (
     !(await answers('/gate-pull')).includes('gate-pull') ||
     !(await answers('/gate-two')).includes('gate-two')
@@ -921,6 +970,7 @@ async function checkFramedPull(app, origin, jar) {
   const removed = door('remove', 'gate-two')
   if (removed.status !== 0)
     fail(`plugin remove failed in the frame:\n${removed.stdout}${removed.stderr}`)
+  await waitReady('the app did not come back after removing the pulled plugin')
   const afterRemove = await answers('/gate-two')
   if (afterRemove.includes('"from":"gate-two"'))
     fail(
@@ -1031,7 +1081,7 @@ export async function check(ctx) {
  * route clash and a wrong digest are refused by name while the others come in; the showcase lists every plugin with where it came from, its links open,
  * and an open showcase page follows a removal live. The frame loads nothing again throughout, so the canvas never shows a reload or a 404.
  */
-async function checkCollectiveApp(app, origin, jar) {
+async function checkCollectiveApp(app, origin, jar, waitReady) {
   // The agent template runs the app's agent tools, so its group list carries a tool too; blank has the widgets and no tools.
   const withTool = template === 'agent'
   const npm = npmSpawn()
@@ -1042,10 +1092,12 @@ async function checkCollectiveApp(app, origin, jar) {
       ...npm.options,
     })
   // As a browser asks: blank's root answers JSON to an API client and its page, with the widgets, to a browser.
-  const answer = async (path) => {
-    const response = await fetch(`${origin}/app${path}`, { headers: { accept: 'text/html,*/*' } })
-    return { status: response.status, text: await response.text() }
-  }
+  const answer = async (path) =>
+    readAnswer(
+      `${origin}/app${path}`,
+      { headers: { accept: 'text/html,*/*' } },
+      `fetching /app${path}`,
+    )
   const before = frameReloadSeq(origin, jar)
   const route = releaseServing(app, 'group-route', '/group-route')
   const widget = releaseWidget(app, 'group-widget')
@@ -1090,6 +1142,7 @@ async function checkCollectiveApp(app, origin, jar) {
   for (const refused of ['group-clash', 'group-late'])
     if (existsSync(join(app, 'plugins', refused)))
       fail(`the refused ${refused} left its folder in the app`)
+  await waitReady('the app did not come back after the group pull', '/app/group-route')
   if (!(await answer('/group-route')).text.includes('group-route'))
     fail('group-route does not answer at /app/group-route')
   const home = await answer('')
@@ -1189,18 +1242,23 @@ async function checkCollectiveApp(app, origin, jar) {
         fail(
           `the showcase links group-widget's home widget to ${String(widgetLink)}, expected ${origin}/app`,
         )
-      const widgetPage = await fetch(widgetLink, { headers: { accept: 'text/html' } })
-      if (
-        widgetPage.status !== 200 ||
-        !(await widgetPage.text()).includes('group-widget says hello')
+      const widgetPage = await readAnswer(
+        widgetLink,
+        { headers: { accept: 'text/html' } },
+        'fetching the showcase home widget link',
       )
+      if (widgetPage.status !== 200 || !widgetPage.text.includes('group-widget says hello'))
         fail(
           `the showcase's home widget link answers ${String(widgetPage.status)} without the widget`,
         )
       // The stream itself, read over HTTP: after the removal it sends cards without the plugin. The door may also reload the open page (it reloads
       // every app page after a plugin change), so the page is checked for the card being gone, whichever of the two brought it.
       const abort = new AbortController()
-      const stream = await fetch(`${origin}/app/showcase/events`, { signal: abort.signal })
+      const stream = await fetchRetryingResets(
+        `${origin}/app/showcase/events`,
+        { signal: abort.signal },
+        'fetching /app/showcase/events',
+      )
       const reader = stream.body.getReader()
       const decoder = new TextDecoder()
       let received = ''
@@ -1227,6 +1285,7 @@ async function checkCollectiveApp(app, origin, jar) {
       const removed = door('remove', 'group-widget')
       if (removed.status !== 0)
         fail(`plugin remove group-widget failed:\n${removed.stdout}${removed.stderr}`)
+      await waitReady('the app did not come back after removing the group widget')
       const timer = setTimeout(() => abort.abort(), 15_000)
       const after = await nextCards().catch(() => undefined)
       clearTimeout(timer)
