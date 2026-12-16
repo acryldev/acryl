@@ -40,6 +40,10 @@ jobs:
             } > "$config"
           )
           export NPM_CONFIG_USERCONFIG="$config"
+          # Reads from npmjs.com use a separate empty npmrc: the scoped @acryldev:registry above would override --registry
+          # for these scoped packages and ask GitHub Packages (which has no versions yet) instead of npmjs.com.
+          npmjs_config="$RUNNER_TEMP/npmjs-read.npmrc"
+          : > "$npmjs_config"
           work="$RUNNER_TEMP/github-packages-backfill"
           mkdir -p "$work"
           git ls-files '*package.json' | grep -v node_modules | while IFS= read -r file; do
@@ -52,19 +56,19 @@ jobs:
           : > "$work/missing.md"
           : > "$work/failed.md"
           while IFS= read -r name; do
-            version=$(npm view "$name" version --registry https://registry.npmjs.org 2>/dev/null | tail -1 || true)
+            version=$(NPM_CONFIG_USERCONFIG="$npmjs_config" npm view "$name" version --registry https://registry.npmjs.org 2>/dev/null | tail -1 || true)
             if [ -z "$version" ]; then
               echo "not on npmjs.com, skipped: $name"
               echo "- \`$name\`" >> "$work/missing.md"
               missing=$((missing + 1))
               continue
             fi
-            if npm view "$name@$version" version --registry https://npm.pkg.github.com >/dev/null 2>&1; then
+            if npm view "$name@$version" version >/dev/null 2>&1; then
               echo "already on GitHub Packages: $name@$version"
               present=$((present + 1))
               continue
             fi
-            tgz=$(cd "$work" && npm pack "$name@$version" --silent --registry https://registry.npmjs.org 2>/dev/null | tail -1 || true)
+            tgz=$(cd "$work" && NPM_CONFIG_USERCONFIG="$npmjs_config" npm pack "$name@$version" --silent --registry https://registry.npmjs.org 2>/dev/null | tail -1 || true)
             if [ -z "$tgz" ] || [ ! -f "$work/$tgz" ]; then
               echo "::warning::npm pack failed for $name@$version"
               echo "- \`$name@$version\`: npm pack failed" >> "$work/failed.md"
