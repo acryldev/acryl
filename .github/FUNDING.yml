@@ -1,23 +1,26 @@
 # ACRYL — open-source funding and sponsorship — https://acryl.dev
 #
-# Monthly tiers (Open Collective — https://opencollective.com/acryl):
-#   Supporter  $5/mo   — name on the sponsors page + monthly project updates
-#   Backer    $25/mo   — name or logo on the sponsors page and README + early roadmap access
-#   Custom     any     — one-time or recurring contribution
-#
-# GitHub Sponsors (tiers live in the Sponsors dashboard — https://github.com/sponsors/musichen)
+# Monthly tiers:
+#   Open Collective — https://opencollective.com/acryl
+#     Supporter  $5/mo   — name on the sponsors page + monthly project updates
+#     Backer    $25/mo   — name or logo on the sponsors page and README + early roadmap access
+#     Custom     any     — one-time or recurring contribution
+#   Buy Me a Coffee — https://buymeacoffee.com/acryl
+#   GitHub Sponsors (tiers in the Sponsors dashboard) — https://github.com/sponsors/musichen
 
-github: [musichen]
+github:
+  - musichen
 open_collective: acryl
+buy_me_a_coffee: acryl
 
 custom:
   - https://acryl.dev
+  - https://webboxes.ai
 
-# Enable each line only once that account is live:
+# Add each platform only once that account is live (polar.sh/acryl is 404 today):
 # polar: acryl
 # patreon:
 # ko_fi:
-# buy_me_a_coffee:
 # liberapay:
 # thanks_dev:
 # tidelift:
