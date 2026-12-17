@@ -1,3 +1,7 @@
+## 2026-12-17 - Release script no longer updates an old Homebrew tap formula
+
+- `d390a1b1be8d4f2c63d54e917a4f25b6a6394576`: `scripts/release-acryl.mjs` no longer updates the old `acryldev/homebrew-tap` formula after publishing. Homebrew's main-list formula (`brew install acryl`, homebrew-core) follows npm releases through Homebrew's own bump PRs, so step 9, the `TAP` and `FORMULA` constants, `formulaFor`, `updateFormula` and its test are gone. The header comment, dry-run message, AGENTS.md (CLAUDE.md symlink) and `docs/RELEASE-FOUNDATION-HANDOFF.md` now name `brew install acryl` and homebrew-core. `node --test scripts/release-acryl.test.mjs` passes (3 tests) and `--check` reports npm latest and GitHub Latest the same.
+
 ## 2026-12-17 - Homebrew install documented next to npm
 
 - `2101b84fd049c99c52e7f77c25fe4e424d4b6916`: the `acryl` formula is in Homebrew's main list (0.4.3, bin `acryl`, depends on `node`; https://formulae.brew.sh/formula/acryl). `brew install acryl` (macOS and Linux) and `brew upgrade acryl` are now listed beside the npm commands in README.md, README.en.md, README.zh.md, the npm launcher and framework package READMEs, docs/testing, the onboarding orientation, the demo runbook, the release handoff, the workshop and share-blends guides, and the generated Control Center README. The npm commands are unchanged. The `npx acryl@latestblends update` typo in the npm launcher README is fixed.
