@@ -58,7 +58,7 @@
     "@acryldev/state": "workspace:*",
     "tsdown": "0.22.2",
     "typescript": "6.0.3",
-    "vitest": "4.1.11",
+    "vitest": "4.1.12",
     "ws": "8.23.0"
   },
   "acryl": {

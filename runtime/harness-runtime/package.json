@@ -180,7 +180,7 @@
     "pnpm": "11.11.0",
     "react": "18.3.1",
     "resolve.exports": "^2.0.3",
-    "semver": "^7.8.5",
+    "semver": "^7.8.6",
     "yaml": "^2.9.0"
   },
   "devDependencies": {
@@ -190,7 +190,7 @@
     "@types/semver": "^7.7.1",
     "tsdown": "0.22.2",
     "typescript": "6.0.3",
-    "vitest": "4.1.11",
+    "vitest": "4.1.12",
     "@acryldev/coding-capabilities": "workspace:*",
     "@acryldev/sign-in": "workspace:*",
     "@acryldev/plugin-admin": "workspace:*",

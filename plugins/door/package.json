@@ -80,7 +80,7 @@
     "jsdom": "29.1.1",
     "tsdown": "0.22.2",
     "typescript": "6.0.3",
-    "vitest": "4.1.11",
+    "vitest": "4.1.12",
     "@deepseek-ai/dsh-host-webserver": "0.2.0-rc.2",
     "@acryldev/router-http": "workspace:*",
     "@acryldev/web-server": "workspace:*",

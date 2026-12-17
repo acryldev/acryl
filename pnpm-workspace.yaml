@@ -42,6 +42,8 @@ overrides:
   node-addon-require-builtin: '-'
   # DSH 0.2.0-rc.2 pins pi-ai ^0.87.1, whose catalog stops at Claude Haiku 4.5, Sonnet 5 and Opus 5; 1.1.0 adds the 5.5 models (owner, 2026-10-11).
   '@earendil-works/pi-ai': 1.1.0
+  # 2026-12-17 Dependabot: @deepseek-ai/libreoffice-kit@0.1.5 pins fflate 0.8.2 exactly; ^0.8.3 fixes the ZIP64 infinite loop (GHSA-px8p-9vwx-vf98).
+  fflate: ^0.8.3
 
 # Published DSH client packages declare React types in generated public APIs but
 # omit the type package from their manifests. Their web surface is React 18;
