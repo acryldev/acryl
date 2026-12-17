@@ -59,7 +59,7 @@ code{font:500 12.5px "JetBrains Mono",monospace;background:#0f0f11;padding:1px 5
 <body>
 <div class="wrap">
 <h1>ACRYL, WebBoxes and all0e: every feature and where it stands</h1>
-<p class="lede">State on 2026-12-17, 04:00. Decided: DeepSeek plus ElevenLabs is the default voice (ElevenLabs for German and the other languages DeepSeek cannot speak). "Live" means shipped where people can use it. Orange text is a step only you can take. Changed since the last version: marked NEW.</p>
+<p class="lede">State on 2026-12-17, 05:30. Decided: DeepSeek plus ElevenLabs is the default voice. NEW: OpenAI voice removed and ElevenLabs picked per language (e074bac); security alerts at 0; overnight work runs while you sleep. "Live" means shipped where people can use it. Orange text is a step only you can take. Changed since the last version: marked NEW.</p>
 
 <div class="tally" id="tally"></div>
 <div class="bar" id="bar"></div>
@@ -67,6 +67,7 @@ code{font:500 12.5px "JetBrains Mono",monospace;background:#0f0f11;padding:1px 5
 <div class="block">
 <h2>Unblock these first (only you can)</h2>
 <ol>
+<li>NEW: npm trust: run the renew script for 6 packages in your terminal (worker 1 prepares it overnight), then we release them. Say "yes, delete the failed npm-release records" if the old red rows should go.</li>
 <li>Make the 73 packages public on GitHub (or say "yes, make the 73 packages public").</li>
 <li>Decide the voice price: proposed €0.05 per minute with actions free, €6 starter credit (say "yes, €0.05 and free actions"). German costs us about $0.021 per minute (ElevenLabs voice, DeepSeek listening), so the price holds.</li>
 <li>Optional: a GitLab runner on z370n so all0e checks never run out of minutes.</li>
@@ -150,8 +151,8 @@ const A=[
 ["Agent template on the frame chat","live","Merged: new agent apps open in the frame with the IDE chat; the chat built a plugin in the proof. NEW: already shipped in @acryldev/blends 1.7.54 (checked in the npm package).","Create an app from the agent Blend."]]],
 ["Reliability","",[
 ["CI red on release prep and from my template merge", "live", "All ACRYL checks green. Three flaky tests fixed properly overnight (timers controlled, a race on app restart closed), not loosened.", "Nothing."],
-["57 security alerts on the ACRYL repo (3 critical)","prog","NEW: all 57 fixed on branch fix/dependabot-2026-12-17 (3 commits, reviewed; local build, typecheck and tests green). Full test on z370n from a fresh copy running now; then merge to main.","Nothing: we merge after the z370n test."],
-["npm releases of the sub-packages","prog","NEW: 6 red releases on the npm-release page (2026-12-14 and 12-16), all before you set up trusted publishing; the 4 versions from 12-16 are on npm anyway. Cause found: the 5 from 12-16 were packages without trusted publishing yet (you published them by hand right after; since fixed by your 74-package setup); blends 1.7.48 was a path bug fixed the same day. The workflow is correct. The red rows stay as history; GitHub cannot recolor them. Live test next: release @acryldev/extensions and showcase 0.2.0 (unreleased tool changes) through the workflow.","Nothing."],
+["57 security alerts on the ACRYL repo (3 critical)","live","NEW: all 57 fixed and on main (bf3f45000); GitHub shows 0 open alerts. Full test on z370n from a fresh copy passed, plus a real start of the app on a test home; GitHub checks green. Two test problems found on the way are fixed too (d0960eddc): a test that called a real model when a key was set, and Node 24.14 support.","Nothing."],
+["npm releases of the sub-packages","prog","NEW: cause found. npm trust settings expire after 2 days if no release uses them; only 14 packages published in time, the other ~60 expired. extensions 0.2.0 failed today for that reason. Fix: renew trust per package right before its release (a script you run once with 2FA), then release it, which binds it for good. Old failed rows cannot turn green; they can only be deleted.","<span class=mine>Run the renew script for 6 packages (ready in the morning). Say whether to delete the 7 old failed records.</span>"],
 ["Start and stop check after every deploy","built","Inactive until a sandbox token and alert target.","<span class=mine>Your decision.</span>"]]]
 ];
 const esc=s=>s;
