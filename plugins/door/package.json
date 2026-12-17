@@ -84,7 +84,7 @@
     "@deepseek-ai/dsh-host-webserver": "0.2.0-rc.2",
     "@acryldev/router-http": "workspace:*",
     "@acryldev/web-server": "workspace:*",
-    "ws": "8.21.3",
+    "ws": "8.23.0",
     "@types/ws": "8.18.2"
   },
   "acryl": {

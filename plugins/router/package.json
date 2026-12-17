@@ -89,7 +89,7 @@
     "tsdown": "0.22.2",
     "typescript": "6.0.3",
     "vitest": "4.1.11",
-    "zod": "3.25.76"
+    "zod": "4.6.7"
   },
   "acryl": {
     "schemaVersion": 1,

@@ -79,7 +79,7 @@
     "@xterm/xterm": "5.5.0",
     "codemirror": "6.0.2",
     "node-pty": "1.2.0-beta.15",
-    "ws": "8.22.0"
+    "ws": "8.23.0"
   },
   "peerDependencies": {
     "@acryldev/blends": "^1.0.0",

@@ -37,7 +37,7 @@
     "typescript": "6.0.3",
     "vitest": "4.1.11",
     "@acryldev/router-http": "workspace:*",
-    "ws": "8.21.3",
+    "ws": "8.23.0",
     "@types/ws": "8.18.2"
   },
   "repository": {
