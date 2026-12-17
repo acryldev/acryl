@@ -59,7 +59,7 @@ code{font:500 12.5px "JetBrains Mono",monospace;background:#0f0f11;padding:1px 5
 <body>
 <div class="wrap">
 <h1>ACRYL, WebBoxes and all0e: every feature and where it stands</h1>
-<p class="lede">State on 2026-12-17, 17:45. Overnight: security alerts at 0, npm trust cause found (script ready), OpenAI voice replaced by ElevenLabs per language, all0e topbar fetches cut to one, scripted spoken-call test, a production slip caught and fixed (277b590). Everything left on the list below needs you. "Live" means shipped where people can use it. Orange text is a step only you can take. Changed since the last version: marked NEW.</p>
+<p class="lede">State on 2026-12-17, 19:45. NEW today: npm releases green again (6 published via trusted publishing), Homebrew install documented in 34 repos, all0e topbar fix confirmed by you, local speech providers live after your migration, voice worker built (waits for a Coolify token). </p>
 
 <div class="tally" id="tally"></div>
 <div class="bar" id="bar"></div>
@@ -67,10 +67,7 @@ code{font:500 12.5px "JetBrains Mono",monospace;background:#0f0f11;padding:1px 5
 <div class="block">
 <h2>Unblock these first (only you can)</h2>
 <ol>
-<li>NEW: npm trust (ready): in your own terminal, logged in to npm as acryldevadmin, run <code>~/_projects/p11_acr_agentcontextrelay/_testfield/npm-trust-renew-2026-12-17/renew.sh</code>. It renews trust for 6 packages (2FA prompts appear; it never shows a token); every list it prints should say "permissions: publish". Then tell me "renewed" and we release all 6 within the hour. Say "yes, delete the failed npm-release records" if the old red rows should go.</li>
-<li>NEW: Check the all0e topbar speed: open all0e.com signed in, reload a page, and say how long the top bar and profile take. A fix is live (f337e22): each page load asked for your user 6 times and your profile 5 times; now once each. Not yet measured on the real site.</li>
 <li>NEW: Voice worker (T185) is built and tested; Coolify access is the last step. Easiest: in Coolify, Settings, API tokens, generate one; on z370n run <code>umask 077; cat &gt; ~/.secure-upload/all0e/coolify-token</code>, paste, Enter, Ctrl-D; tell me "token placed". Or create it in the Coolify UI: project all0e.com, new Docker Compose resource, same GitLab repo, branch main, base directory <code>deploy</code>, compose file <code>docker-compose.voice-worker.coolify.yml</code>, env LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, VOICE_RUNTIME_SHARED_SECRET (same values as the web app), VOICE_RUNTIME_INTERNAL_URL=https://all0e.com, VOICE_AGENTS_ENABLED=false; no domain, no port; deploy.</li>
-<li>NEW: all0e database step (2 minutes, only you have the production database access): apply migration <code>supabase/migrations/20261218060000_all0e_local_speech_providers.sql</code> (adds a model_path column, widens two checks; nothing removed). Then tell the all0e agent, which re-enables the code that uses it.</li>
 <li>NEW: Say "yes, record test audio": one capped DeepSeek speech call (a few cents) to record the learner audio for the automated spoken-call test. Without it the test injects speech events instead of real audio.</li>
 <li>Make the 73 packages public on GitHub (or say "yes, make the 73 packages public").</li>
 <li>Decide the voice price: proposed €0.05 per minute with actions free, €6 starter credit (say "yes, €0.05 and free actions"). German costs us about $0.021 per minute (ElevenLabs voice, DeepSeek listening), so the price holds.</li>
@@ -156,7 +153,7 @@ const A=[
 ["Reliability","",[
 ["CI red on release prep and from my template merge", "live", "All ACRYL checks green. Three flaky tests fixed properly overnight (timers controlled, a race on app restart closed), not loosened.", "Nothing."],
 ["57 security alerts on the ACRYL repo (3 critical)","live","NEW: all 57 fixed and on main (bf3f45000); GitHub shows 0 open alerts. Full test on z370n from a fresh copy passed, plus a real start of the app on a test home; GitHub checks green. Two test problems found on the way are fixed too (d0960eddc): a test that called a real model when a key was set, and Node 24.14 support.","Nothing."],
-["npm releases of the sub-packages","prog","NEW: cause found. npm trust settings expire after 2 days if no release uses them; only 14 packages published in time, the other ~60 expired. extensions 0.2.0 failed today for that reason. Fix: renew trust per package right before its release (a script you run once with 2FA), then release it, which binds it for good. Old failed rows cannot turn green; they can only be deleted.","<span class=mine>Run the renew script for 6 packages (ready in the morning). Say whether to delete the 7 old failed records.</span>"],
+["npm releases of the sub-packages","live","NEW: fixed. Trust renewed and 6 packages released through the workflow with provenance (extensions, showcase 0.2.0; launcher 0.3.0; plugin-context, save, ui-tui 0.2.0). Workflow also handles packages without a build step (c85e55f31). Rule: renew a package's trust just before its first workflow release (renew2.sh). Old red rows stay as history unless you say delete.","<span class=mine>Optional: \"yes, delete the failed npm-release records\".</span>"],
 ["Start and stop check after every deploy","built","Inactive until a sandbox token and alert target.","<span class=mine>Your decision.</span>"]]]
 ];
 const esc=s=>s;
