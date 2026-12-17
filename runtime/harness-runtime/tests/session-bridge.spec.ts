@@ -10,8 +10,12 @@ import { createAcrylSessionBridge } from '../src/session-bridge.ts'
 
 const temporaryHomes: string[] = []
 const initialDshHome = process.env.DSH_HOME
+const initialDeepSeekKey = process.env.DEEPSEEK_API_KEY
 
 async function bootRuntime(profile: string) {
+  // Every test here assumes the profile has no model: its turns end without one. The default route resolves DEEPSEEK_API_KEY from the
+  // launching environment, so a key exported by the shell would turn these turns into real model calls.
+  delete process.env.DEEPSEEK_API_KEY
   process.env.DSH_HOME = await mkdtemp(join(tmpdir(), 'acryl-session-bridge-'))
   temporaryHomes.push(process.env.DSH_HOME)
   const profileDirectory = resolveProfileDir(profile)
@@ -24,6 +28,8 @@ afterEach(async () => {
   // Assigning undefined would store the string "undefined" and the next boot would create a ./undefined profile directory.
   if (initialDshHome === undefined) delete process.env.DSH_HOME
   else process.env.DSH_HOME = initialDshHome
+  if (initialDeepSeekKey === undefined) delete process.env.DEEPSEEK_API_KEY
+  else process.env.DEEPSEEK_API_KEY = initialDeepSeekKey
   await Promise.all(temporaryHomes.splice(0).map(home => rm(home, { force: true, recursive: true })))
 })
 
