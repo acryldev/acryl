@@ -8,13 +8,15 @@
  * `@deepseek-ai/cordis` still gets the bundle's, because two framework copies in one process break it (the `matchedRoutes` 500). Any other package
  * resolves as Node resolves it, from the source's own `node_modules` (what the person added), with the bundle's as the fallback.
  *
- * `NODE_PATH` does not reach ESM; the seam is `registerHooks`, which covers `import`, `require` and (from Node 24, the frame host's Electron Node) `require.resolve` alike. `bundle-overlay.ts`
- * registers it, first, in a product's frame host. Pure apart from `readProduct`.
+ * `NODE_PATH` does not reach ESM; the seam is `registerHooks`, which covers `import` and `require`, and `require.resolve` from Node 24.15 (the frame
+ * host's Electron 44 runs Node 24.22). Node 22.15–22.x and Node 24.0–24.14 run `require` through the hook but skip it for `require.resolve`, so
+ * `bundle-overlay.ts` also installs `installRequireResolveFallback` there: it wraps `Module._resolveFilename`, the CommonJS seam the profile
+ * resolver uses. `bundle-overlay.ts` installs it first, in a product's frame host. Pure apart from `readProduct`.
  */
 import { readFileSync, realpathSync } from 'node:fs'
-import { createRequire, type registerHooks } from 'node:module'
+import Module, { createRequire, type registerHooks } from 'node:module'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { ROOT_ENV } from './index.ts'
 
 /** The product marker at the bundle root: which product it is, its first app's name, and which paths of the app tree are the Program. */
@@ -225,6 +227,65 @@ export function overlayResolve(tree: AppTree): Resolve {
       return nextResolve(specifier, context)
     }
     const served = servedFrom(target, tree)
-    return nextResolve(served === target ? specifier : served, context)
+    if (served === target) return nextResolve(specifier, context)
+    // CommonJS resolves paths, not `file:` URLs, and its hooks run with the require conditions.
+    const next = context.conditions.includes('require')
+      ? fileURLToPath(served.replace(/[?#].*$/u, ''))
+      : served
+    return nextResolve(next, context)
   }
+}
+
+interface CommonJsResolver {
+  _resolveFilename(
+    request: string,
+    parent: { filename?: string | null } | null | undefined,
+    isMain: boolean,
+    options?: { paths?: string[] },
+  ): string
+}
+
+/**
+ * Make `require.resolve` follow the overlay on a Node whose `registerHooks` does not run it through the resolve hook (Node 22.15–22.x and
+ * Node 24.0–24.14; fixed in Node 24.15). It wraps `Module._resolveFilename` with the same routing as `overlayResolve`, so `require`,
+ * `require.resolve` and `import.meta.resolve` agree on every Node version the engines allow.
+ */
+export function installRequireResolveFallback(tree: AppTree): void {
+  const cjs = Module as unknown as CommonJsResolver
+  const original = cjs._resolveFilename
+  const bundleRequire = createRequire(`${tree.bundle}package.json`)
+  const wrapped: CommonJsResolver['_resolveFilename'] = (request, parent, isMain, options) => {
+    const parentFilename = parent?.filename
+    if (parentFilename === undefined || parentFilename === null || options?.paths !== undefined)
+      return original.call(cjs, request, parent, isMain, options)
+    const parentURL = pathToFileURL(parentFilename).href
+    if (isBare(request) || request.startsWith('#')) {
+      if (locate(parentURL, tree)?.half === 'bundle')
+        return original.call(cjs, request, parent, isMain, options)
+      if (isFrameworkPackage(request)) return bundleRequire.resolve(request)
+      try {
+        return original.call(cjs, request, parent, isMain, options)
+      } catch (error) {
+        // Anything else the person's files use and their source does not have: the bundle's packages and import map serve it.
+        if (!NOT_THERE.has((error as { code?: string }).code ?? '')) throw error
+        return bundleRequire.resolve(request)
+      }
+    }
+    let target: string
+    try {
+      target = new URL(request, parentURL).href
+    } catch {
+      return original.call(cjs, request, parent, isMain, options)
+    }
+    const served = servedFrom(target, tree)
+    if (served === target) return original.call(cjs, request, parent, isMain, options)
+    return original.call(
+      cjs,
+      fileURLToPath(served.replace(/[?#].*$/u, '')),
+      parent,
+      isMain,
+      options,
+    )
+  }
+  cjs._resolveFilename = wrapped
 }
