@@ -1,3 +1,7 @@
+## 2026-12-17 - Homebrew install documented next to npm
+
+- `2101b84fd049c99c52e7f77c25fe4e424d4b6916`: the `acryl` formula is in Homebrew's main list (0.4.3, bin `acryl`, depends on `node`; https://formulae.brew.sh/formula/acryl). `brew install acryl` (macOS and Linux) and `brew upgrade acryl` are now listed beside the npm commands in README.md, README.en.md, README.zh.md, the npm launcher and framework package READMEs, docs/testing, the onboarding orientation, the demo runbook, the release handoff, the workshop and share-blends guides, and the generated Control Center README. The npm commands are unchanged. The `npx acryl@latestblends update` typo in the npm launcher README is fixed.
+
 ## 2026-12-17 - The bundle overlay resolves require.resolve on every supported Node; session-bridge tests stay model-free in a keyed shell
 
 - `5ac8c77bfc7509fe739e1435fbc90bc6803a910f`: Node 22.15-22.x and Node 24.0-24.14 run `require` through `registerHooks` but skip the resolve hook for `require.resolve` (fixed in Node 24.15; Electron 44 ships Node 24.22). The bundle overlay probes for that and, where the hook does not run, wraps `Module._resolveFilename` with the same tree routing (`installRequireResolveFallback`); a CommonJS require that maps a tree path to the other half is passed a path instead of a `file:` URL. The bundle test runs on Node 22 and 24.14 again and checks `require.resolve` for a framework package, a tree path, a package only the bundle has and one of the person's.
