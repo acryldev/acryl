@@ -57,7 +57,7 @@ jobs:
           dir="${GITHUB_REF_NAME#pkg/}"; version="${dir##*/v}"; dir="${dir%/v*}"
           name=$(node -p "require('./$dir/package.json').name"); have=$(node -p "require('./$dir/package.json').version")
           [ "$have" = "$version" ] || { echo "tag says $version, but $dir/package.json is $have"; exit 1; }
-          pnpm --filter "$name..." run build
+          pnpm --filter "$name..." --if-present run build
           (cd "$dir" && pnpm run --if-present typecheck && pnpm run --if-present test)
           mkdir -p "$RUNNER_TEMP/release"
           if [ "$name" = acryl ]; then
