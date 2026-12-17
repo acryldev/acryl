@@ -144,6 +144,16 @@ Linux: \`sudo apt install ./ACRYL-Control-Center-linux-x64.deb\`. On Windows and
 
 ## Start with the \`acryl\` command
 
+With Homebrew on macOS or Linux ([formula](https://formulae.brew.sh/formula/acryl)):
+
+\`\`\`bash
+brew install acryl
+acryl --gui    # in its own window
+acryl --web    # in your browser
+\`\`\`
+
+\`brew upgrade acryl\` updates it. Without Homebrew:
+
 \`\`\`bash
 npx acryl --gui    # in its own window
 npx acryl --web    # in your browser

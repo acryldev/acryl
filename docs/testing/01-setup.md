@@ -5,13 +5,25 @@ About 10 minutes on a fast connection. Tested on macOS (Apple Silicon), Ubuntu 2
 ## You need
 
 - **Node.js** `^22.19.0` or `>=24.0.0`, native to your CPU. On an Apple Silicon Mac, check `node -p process.arch` says `arm64` (an Intel-build Node
-  under Rosetta is a known problem, spec 001 T093).
+  under Rosetta is a known problem, spec 001 T093). Homebrew's `brew install acryl` installs Node for you.
 - **git**, and for guide 4 the GitHub CLI `gh`, signed in.
 - **A model key**, for example a DeepSeek API key.
 
-## Get ACRYL: `npx acryl@latest`
+## Get ACRYL: `npx acryl@latest` or `brew install acryl`
 
 `acryl` is one npm package, and it is the entry to everything: it opens **ACRYL Control Center** (your apps, the Blends store, sharing, the model key).
+
+On macOS or Linux with [Homebrew](https://brew.sh), install it once:
+
+```bash
+brew install acryl                  # installs the `acryl` command (and Node)
+acryl                               # Control Center in this terminal
+acryl --gui                         # in its own window
+acryl --web                         # in your browser
+brew upgrade acryl                  # updates it
+```
+
+[Homebrew formula](https://formulae.brew.sh/formula/acryl). Without Homebrew, run it through `npx` without installing, or install it with npm:
 
 ```bash
 npx acryl@latest                    # Control Center in this terminal

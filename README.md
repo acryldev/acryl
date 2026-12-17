@@ -39,6 +39,13 @@ curl -fsSL https://acryl.dev/install.sh | bash
 irm https://acryl.dev/install.ps1 | iex
 ```
 
+**Homebrew (macOS and Linux)**
+```sh
+brew install acryl
+acryl
+```
+[Homebrew formula](https://formulae.brew.sh/formula/acryl). `brew upgrade acryl` updates it.
+
 **Developers:** `npx acryl@latest`
 
 ## What ACRYL is
@@ -49,6 +56,8 @@ the agent is one part of your app, and our own IDE (ACRYL ADE) is one app built 
 ## Start in one command
 
 You need Node.js 22.19 or newer, npm and git. Nothing to install first: `npx` fetches ACRYL when you run it.
+
+On macOS or Linux with [Homebrew](https://brew.sh), `brew install acryl` installs the `acryl` command (`brew upgrade acryl` updates it); then the same commands run without `npx`: `acryl`, `acryl --gui`, `acryl --web`, `acryl new my-app`. Formula: [formulae.brew.sh/formula/acryl](https://formulae.brew.sh/formula/acryl).
 
 | Command | What it opens |
 | --- | --- |

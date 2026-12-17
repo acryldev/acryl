@@ -33,6 +33,13 @@ curl -fsSL https://acryl.dev/install.sh | bash
 irm https://acryl.dev/install.ps1 | iex
 ```
 
+**Homebrew (macOS and Linux)**
+```sh
+brew install acryl
+acryl
+```
+[Homebrew formula](https://formulae.brew.sh/formula/acryl). `brew upgrade acryl` updates it.
+
 **Developers:** `npx acryl@latest`
 
 ```ts

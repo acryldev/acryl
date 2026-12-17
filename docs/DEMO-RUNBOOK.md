@@ -12,7 +12,7 @@ You install ACRYL from a download, with no dev server and no source checkout. Yo
    - macOS Apple silicon: the `mac-arm64` DMG. Intel: the `mac-x64` DMG.
    - Windows 10 or 11: the `win-x64` installer.
    - Ubuntu or Debian: `sudo apt install ./acryl-desktop-linux-amd64-v<version>.deb` (or `arm64`), then start "ACRYL" from the launcher. On Ubuntu 24.04 the package installs its own AppArmor profile, so nothing else is needed.
-   - Terminal only: `curl -fsSL https://acryl.dev/install | bash` (Apple silicon and Linux), then `acryl`. Windows: `npm install -g acryl`.
+   - Terminal only: `brew install acryl` (macOS and Linux with Homebrew, [formula](https://formulae.brew.sh/formula/acryl); `brew upgrade acryl` updates it), or `curl -fsSL https://acryl.dev/install | bash` (Apple silicon and Linux), then `acryl`. Windows: `npm install -g acryl`.
 2. The first launch of an unsigned build shows a system warning. This is expected until we sign the builds:
    - macOS: open System Settings, Privacy & Security, scroll down and choose "Open Anyway" for ACRYL. Or run `xattr -dr com.apple.quarantine /Applications/ACRYL.app` once.
    - Windows: SmartScreen shows "More info", then "Run anyway".

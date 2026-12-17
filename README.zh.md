@@ -41,6 +41,13 @@ curl -fsSL https://acryl.dev/install.sh | bash
 irm https://acryl.dev/install.ps1 | iex
 ```
 
+**Homebrew（macOS 和 Linux）**
+```sh
+brew install acryl
+acryl
+```
+[Homebrew 公式页面](https://formulae.brew.sh/formula/acryl)。`brew upgrade acryl` 用来更新。
+
 **开发者：** `npx acryl@latest`
 
 ## ACRYL 是什么
@@ -51,6 +58,8 @@ irm https://acryl.dev/install.ps1 | iex
 ## 一条命令开始
 
 需要 Node.js 22.19 或更新版本、npm 和 git。不用先安装任何东西：运行时 `npx` 会自动获取 ACRYL。
+
+在 macOS 或 Linux 上装有 [Homebrew](https://brew.sh) 时，`brew install acryl` 会安装 `acryl` 命令（`brew upgrade acryl` 用来更新）；之后同样的命令可以不带 `npx` 使用：`acryl`、`acryl --gui`、`acryl --web`、`acryl new my-app`。公式页面：[formulae.brew.sh/formula/acryl](https://formulae.brew.sh/formula/acryl)。
 
 | 命令 | 打开什么 |
 | --- | --- |

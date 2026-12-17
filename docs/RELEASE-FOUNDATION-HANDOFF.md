@@ -1,6 +1,6 @@
 # ACRYL distribution - how a release is made
 
-State of 2026-11-21. `npx acryl@latest` is the way in: the `acryl` npm package opens ACRYL Control Center (terminal, window or browser). The products are not built
+State of 2026-11-21. `npx acryl@latest` is the way in (or `brew install acryl` on macOS and Linux, [formula](https://formulae.brew.sh/formula/acryl); `brew upgrade acryl` updates it): the `acryl` npm package opens ACRYL Control Center (terminal, window or browser). The products are not built
 here any more: this repository holds the reusable building blocks and the `acryl` selector; the terminal agent has its own repository.
 
 | What | Where it is built and released | Released by |
@@ -57,4 +57,4 @@ A push that changes `.github/workflows` needs SSH (`git@github.com:acryldev/...`
 ## Open
 
 - `flake.nix` and the nix workflows (manual-only, pinned to v0.1.36, building a CLI that no longer lives here): owner decision, retire or move to acryl-terminal.
-- Deferred, not built: AppImage, RPM, auto-update manifests, signing and notarization of the agent runtime, Homebrew, Scoop, Chocolatey, Pacman/AUR, mise.
+- Deferred, not built: AppImage, RPM, auto-update manifests, signing and notarization of the agent runtime, Scoop, Chocolatey, Pacman/AUR, mise. (Homebrew now ships `acryl` from its main list: https://formulae.brew.sh/formula/acryl.)
