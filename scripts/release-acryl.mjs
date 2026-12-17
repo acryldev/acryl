@@ -15,11 +15,11 @@
  *   5. it waits until npm shows acryl@<version>, then fetches npm's published tarball;
  *   6. the tag acryl-v<version> at HEAD is pushed;
  *   7. the GitHub release acryl-v<version> is made Latest, with that tarball and the notes;
- *   8. npm `latest` and the GitHub Latest release are compared: the run fails when they differ;
- *   9. the Homebrew formula (acryldev/homebrew-tap, Formula/acryl.rb) is pointed at the new npm tarball (its sha256), so `brew install acryldev/tap/acryl` follows.
+ *   8. npm `latest` and the GitHub Latest release are compared: the run fails when they differ.
+ * Homebrew's main-list formula (`brew install acryl`, homebrew-core) follows npm's releases through Homebrew's own bump PRs; this script does not
+ * update any Homebrew formula or tap.
  * Without --go it stops after step 2 and says what it would do. Pragmatic Programmer: one command, nothing done by hand.
  */
-import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -51,27 +51,6 @@ export function pkgTagFor(version) {
 /** The id of the npm-publish.yml run for this tag among the runs on the commit; undefined when no such run started. */
 export function publishRunId(runs, tag) {
   return runs.find((row) => row.headBranch === tag)?.databaseId
-}
-
-const TAP = 'acryldev/homebrew-tap'
-const FORMULA = 'Formula/acryl.rb'
-
-/** The formula's text pointed at acryl@<version>'s npm tarball with that sha256; everything else is kept. */
-export function formulaFor(text, version, sha256) {
-  const next = text
-    .replace(/^  url "[^"]*"$/m, `  url "https://registry.npmjs.org/acryl/-/acryl-${version}.tgz"`)
-    .replace(/^  sha256 "[0-9a-f]*"$/m, `  sha256 "${sha256}"`)
-  if (!next.includes(`acryl-${version}.tgz`) || !next.includes(sha256)) throw new Error('the formula has no url or sha256 line to update')
-  return next
-}
-
-/** 9. Point the tap's formula at the published tarball (the same bytes npm serves), through the GitHub contents API. */
-function updateFormula(version, tarballPath) {
-  const sha256 = createHash('sha256').update(readFileSync(tarballPath)).digest('hex')
-  const current = JSON.parse(run('gh', ['api', `repos/${TAP}/contents/${FORMULA}`]))
-  const text = formulaFor(Buffer.from(current.content, 'base64').toString('utf8'), version, sha256)
-  run('gh', ['api', '-X', 'PUT', `repos/${TAP}/contents/${FORMULA}`, '-f', `message=acryl ${version}`, '-f', `content=${Buffer.from(text).toString('base64')}`, '-f', `sha=${current.sha}`])
-  console.log(`9. ${TAP}: ${FORMULA} is acryl ${version}`)
 }
 
 function compare() {
@@ -110,7 +89,7 @@ function main() {
   console.log(`2. packed ${join(out, tarball)}`)
 
   if (!flag('--go')) {
-    console.log(`(dry run) with --go: push tag ${pkgTag} at ${head.slice(0, 8)}; find the npm-publish.yml run for that tag and commit and watch it until it succeeds (the owner approves the npm-release environment; nothing publishes without that); wait until npm shows acryl@${version} and fetch its published tarball; push tag ${tag}; make GitHub release ${tag} Latest with the tarball and the notes; compare npm and GitHub; point the Homebrew formula at the tarball`)
+    console.log(`(dry run) with --go: push tag ${pkgTag} at ${head.slice(0, 8)}; find the npm-publish.yml run for that tag and commit and watch it until it succeeds (the owner approves the npm-release environment; nothing publishes without that); wait until npm shows acryl@${version} and fetch its published tarball; push tag ${tag}; make GitHub release ${tag} Latest with the tarball and the notes; compare npm and GitHub`)
     process.exit(0)
   }
 
@@ -137,7 +116,7 @@ function main() {
   }
   console.log(`4. npm-publish.yml run ${String(runId)} succeeded`)
 
-  // 5. npm's listing can lag behind the publish; the GitHub asset and the Homebrew sha256 are then npm's own published bytes, not a local repack.
+  // 5. npm's listing can lag behind the publish; the GitHub asset is then npm's own published bytes, not a local repack.
   let shown = false
   for (let attempt = 1; attempt <= 60 && !shown; attempt++) {
     shown = tryRun('npm', ['view', `acryl@${version}`, 'version']) === version
@@ -160,9 +139,9 @@ function main() {
   run('gh', ['release', 'create', tag, publishedTarball, '--repo', REPO, '--verify-tag', '--latest', '--title', `ACRYL ${version}`, '--notes-file', notes], { stdio: ['ignore', 'inherit', 'inherit'] })
   console.log(`7. GitHub release ${tag} is Latest`)
 
-  // 8. The same on both (npm's listing took over two minutes for 0.3.7, so it waits up to ten), then the Homebrew formula.
+  // 8. The same on both (npm's listing took over two minutes for 0.3.7, so it waits up to ten).
   for (let attempt = 1; attempt <= 60; attempt++) {
-    if (compare()) { updateFormula(version, publishedTarball); process.exit(0) }
+    if (compare()) process.exit(0)
     pause(10000)
   }
   stop('npm latest and the GitHub Latest release still differ after ten minutes: look at both before anything else')
