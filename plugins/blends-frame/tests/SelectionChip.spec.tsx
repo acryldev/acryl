@@ -23,7 +23,9 @@ function face(store: SelectionStore): SelectionChipInjected {
       subscribe: listener => store.subscribe(listener),
     },
     clear: () => { store.clear() },
-    send: vi.fn(),
+    arm: vi.fn(),
+    disarm: vi.fn(),
+    send: vi.fn(() => true),
     focus: vi.fn(),
   }
 }
@@ -57,6 +59,24 @@ describe('SelectionChip', () => {
     act(() => { getByLabelText('Clear selection').click() })
     expect(store.getSnapshot().selection).toBeUndefined()
     expect(container.querySelector('.acrylBlendsSelectionChip')).toBeNull()
+  })
+
+  it('arms the Host while the chip shows, disarms on a clear, and not on a send', () => {
+    const store = new SelectionStore()
+    const injected = face(store)
+    injected.send = vi.fn(() => { store.clear(); return true })
+    const { getByLabelText } = render(<SelectionChip {...injected} />)
+    expect(injected.disarm).toHaveBeenCalledTimes(1)
+    act(() => { store.select(PICKED) })
+    expect(injected.arm).toHaveBeenCalledTimes(1)
+    act(() => { getByLabelText('Clear selection').click() })
+    expect(injected.disarm).toHaveBeenCalledTimes(2)
+    act(() => { store.select(PICKED) })
+    expect(injected.arm).toHaveBeenCalledTimes(2)
+    document.body.insertAdjacentHTML('beforeend', '<div data-composer-card><div contenteditable="true">text</div><button>Send</button></div>')
+    fireEvent.keyDown(document.querySelector('[contenteditable]') as HTMLElement, { key: 'Enter' })
+    expect(store.getSnapshot().selection).toBeUndefined()
+    expect(injected.disarm).toHaveBeenCalledTimes(2)
   })
 
   it('gives the composer the keyboard when an element is picked', () => {

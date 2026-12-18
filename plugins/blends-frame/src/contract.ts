@@ -691,6 +691,8 @@ export function parseRealChats(value: unknown): RealChatsView {
 export const FRAME_APP_PATH = `${FRAME_API_PREFIX}/app`
 /** POST `{ session, label, page, selector }`: the element the chat message being sent is about, for the Host to hand to the agent as context. */
 export const FRAME_SELECTION_PATH = `${FRAME_API_PREFIX}/selection`
+/** POST `{ session }` when the chip is picked, DELETE `?session=` when it leaves: a hand-off for this chat's next send is on its way. */
+export const FRAME_SELECTION_ARM_PATH = `${FRAME_API_PREFIX}/selection/arm`
 /** POST `{ session }` at a send gesture in a shared box (who is starting a turn); GET `?session=` answers `{ turns: { [turn]: name } }` (./speaker.ts). */
 export const FRAME_SPEAKER_PATH = `${FRAME_API_PREFIX}/speaker`
 

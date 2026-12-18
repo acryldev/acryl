@@ -42,7 +42,7 @@ import { createShareAppApi, ShareAppSection } from './ShareAppSection.tsx'
 import { desktopApp } from './desktop-app.ts'
 import { NameYourApp } from './NameYourApp.tsx'
 import { SelectionChip, type SelectionChipInjected } from './SelectionChip.tsx'
-import { SelectionStore, carriesSelection, handOffSelection } from './selection.ts'
+import { SelectionStore, armSelection, carriesSelection, disarmSelection, handOffSelection } from './selection.ts'
 import { SettingsExpand } from './SettingsExpand.tsx'
 import { SettingsLauncher } from './SettingsLauncher.tsx'
 import { installFrameStyles } from './styles.ts'
@@ -575,17 +575,20 @@ export function apply(ctx: ClientContext): void {
               subscribe: listener => selection.subscribe(listener),
             },
             clear: () => { selection.clear() },
+            arm: () => { void armSelection((request, init) => fetch(request, init), sessionId) },
+            disarm: () => { void disarmSelection((request, init) => fetch(request, init), sessionId) },
             focus: () => { composer()?.focus() },
             send: () => {
               const element = selection.getSnapshot().selection
               const input = composer()
-              if (element === undefined || input === undefined) return
-              if (!carriesSelection(input.state.getSnapshot().draft)) return
+              if (element === undefined || input === undefined) return false
+              if (!carriesSelection(input.state.getSnapshot().draft)) return false
               // The pick belongs to this message, so the chip leaves either way. The post goes out in the same gesture, before the composer
               // sends, and nothing waits on it: the Host attaches the pick to that message's step (../selection-context.ts), and a hand-off that
               // fails costs the context, never the person's message.
               selection.clear()
               void handOffSelection((request, init) => fetch(request, init), sessionId, element)
+              return true
             },
           }
         },

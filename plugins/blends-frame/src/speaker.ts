@@ -6,8 +6,8 @@
  * `session/event` (as the auto-save does), gives the newest note to that turn. The note and the prompt race to the Host from the same gesture: a
  * note up to {@link RACE_MS} before or after the turn's start belongs to it. Without a gate (a laptop: one person) nothing is noted.
  *
- * (The agent's pre-step hook would also let the agent read the name, but a box's chat runs its steps where the frame's hook is not reached; see
- * webboxesai specs/039-shared-box-hosted-anywhere/step3-proof.md.)
+ * (T109 measured that the frame's `agent/pre-step` hook is reached for a box's chat; this row still reads `turn/start`, so it labels the turn
+ * under the answer. Feeding the name to the agent as pre-step context is not done here.)
  */
 
 /** The person a note names, as the gate told the Host. */

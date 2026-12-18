@@ -15,8 +15,15 @@ export interface SelectionChipInjected {
     subscribe(listener: () => void): () => void
   }
   clear(): void
-  /** Hand the pick to the frame's Host just before the person's own send; the message itself is sent untouched. */
-  send(): void
+  /** Tell the Host the chat's next send carries a pick, so its step waits for the hand-off if it arrives late. */
+  arm(): void
+  /** Tell the Host the chip left without a send, so its next step need not wait for a hand-off. */
+  disarm(): void
+  /**
+   * Hand the pick to the frame's Host just before the person's own send; the message itself is sent untouched.
+   * @returns whether the pick was handed off (the draft was a chat message with the pick present).
+   */
+  send(): boolean
   /** Return the keyboard to the composer, the way the frame's feedback hand-off does. */
   focus(): void
 }
@@ -88,16 +95,37 @@ export function isSendGesture(event: Event): boolean {
   return false
 }
 
-export function SelectionChip({ selection, clear, send, focus }: SelectionChipProps) {
+export function SelectionChip({ selection, clear, arm, disarm, send, focus }: SelectionChipProps) {
   const current = useSyncExternalStore(selection.subscribe, selection.get, selection.get)
   const chip = useRef<HTMLSpanElement | null>(null)
+  const callbacks = useRef({ arm, disarm })
+  callbacks.current = { arm, disarm }
+  // A send clears the chip itself; its Host hand-off arrives after the step may have started, so that clear is not a disarm.
+  const sent = useRef(false)
   // A new pick is the person asking the chat about that element: the composer takes the keyboard, as the mockup's next message does.
   useEffect(() => {
     if (current !== undefined) focus()
   }, [current?.selector, current?.page, focus])
+  // The Host hears the chip's presence: arming lets the next step wait for a late hand-off; a clear or a fresh page disarms it.
+  useEffect(() => {
+    if (current !== undefined) {
+      sent.current = false
+      callbacks.current.arm()
+      return
+    }
+    if (sent.current) {
+      sent.current = false
+      return
+    }
+    callbacks.current.disarm()
+  }, [current?.selector, current?.page, current?.label])
   useEffect(() => {
     if (current === undefined) return undefined
-    const onGesture = (event: Event): void => { if (isSendGesture(event)) send() }
+    const onGesture = (event: Event): void => {
+      if (!isSendGesture(event)) return
+      sent.current = true
+      if (!send()) sent.current = false
+    }
     window.addEventListener('keydown', onGesture, true)
     window.addEventListener('click', onGesture, true)
     return () => {

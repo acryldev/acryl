@@ -5,7 +5,7 @@
  * bubble keeps exactly their words.
  */
 
-import { FRAME_SELECTION_PATH } from '../contract.ts'
+import { FRAME_SELECTION_ARM_PATH, FRAME_SELECTION_PATH } from '../contract.ts'
 
 /** One element picked in the app's page. `page` is the app path the canvas shows, with its query. */
 export interface SelectedElement {
@@ -126,6 +126,50 @@ export function selectionPost(session: string, element: SelectedElement): Select
 }
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
+
+/**
+ * Tell the Host a pick is on its way in this chat: its next send's hand-off may reach the Host just after the step has started, and the step waits
+ * for it only when the chat is armed (./selection-context.ts on the Host side). Nothing awaits the answer.
+ * @param fetcher - the page's fetch.
+ * @param session - the chat the chip belongs to.
+ * @returns whether the Host took the note.
+ */
+export async function armSelection(fetcher: FetchLike, session: string): Promise<boolean> {
+  try {
+    const response = await fetcher(FRAME_SELECTION_ARM_PATH, {
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      keepalive: true,
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ session }),
+    })
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Tell the Host the chip left this chat without a send: no hand-off is coming, so the next step need not wait for one.
+ * @param fetcher - the page's fetch.
+ * @param session - the chat the chip belonged to.
+ * @returns whether the Host took the note.
+ */
+export async function disarmSelection(fetcher: FetchLike, session: string): Promise<boolean> {
+  try {
+    const response = await fetcher(`${FRAME_SELECTION_ARM_PATH}?session=${encodeURIComponent(session)}`, {
+      method: 'DELETE',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      keepalive: true,
+      headers: { Accept: 'application/json' },
+    })
+    return response.ok
+  } catch {
+    return false
+  }
+}
 
 /**
  * Hand the pick to the frame's Host at the person's send gesture, before the composer sends: the Host attaches it to the step that reads this

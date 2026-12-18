@@ -4,7 +4,8 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  SelectionStore, carriesSelection, elementLabel, elementSelector, handOffSelection, selectedElement,
+  SelectionStore, armSelection, carriesSelection, disarmSelection, elementLabel, elementSelector, handOffSelection,
+  selectedElement,
 } from '../src/client/selection.ts'
 
 afterEach(() => { document.body.innerHTML = '' })
@@ -88,6 +89,24 @@ describe('the pick at the send gesture', () => {
   it('costs only the context when the Host refuses it or the post fails', async () => {
     expect(await handOffSelection(async () => new Response(null, { status: 400 }), 'chat-1', picked)).toBe(false)
     expect(await handOffSelection(async () => { throw new Error('offline') }, 'chat-1', picked)).toBe(false)
+  })
+
+  it('arms the Host when the chip appears and disarms it when it leaves', async () => {
+    const calls: { url: string; method: string; body: unknown }[] = []
+    const fetcher = async (url: string, init?: RequestInit): Promise<Response> => {
+      calls.push({ url, method: init?.method ?? 'GET', body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined })
+      return new Response(null, { status: 202 })
+    }
+    expect(await armSelection(fetcher, 'chat-1')).toBe(true)
+    expect(await disarmSelection(fetcher, 'chat-1')).toBe(true)
+    expect(calls).toEqual([
+      { url: '/api/acryl-blends-frame/selection/arm', method: 'POST', body: { session: 'chat-1' } },
+      { url: '/api/acryl-blends-frame/selection/arm?session=chat-1', method: 'DELETE', body: undefined },
+    ])
+    expect(await armSelection(async () => new Response(null, { status: 400 }), 'chat-1')).toBe(false)
+    expect(await armSelection(async () => { throw new Error('offline') }, 'chat-1')).toBe(false)
+    expect(await disarmSelection(async () => new Response(null, { status: 400 }), 'chat-1')).toBe(false)
+    expect(await disarmSelection(async () => { throw new Error('offline') }, 'chat-1')).toBe(false)
   })
 })
 

@@ -60,6 +60,7 @@ import {
   FRAME_REAL_CHATS_PATH,
   FRAME_BRANCH_CHATS_PATH,
   FRAME_SELECTION_PATH,
+  FRAME_SELECTION_ARM_PATH,
   FRAME_SPEAKER_PATH,
   FRAME_BRANCHES_SWITCH_PATH,
   FRAME_FEEDBACK_PATH,
@@ -896,6 +897,20 @@ export function frameRoutes({ state, report = () => {}, plugins, graph, feedback
     })
   }
   if (selection !== undefined) {
+    // The chip arms the chat when it is picked and disarms it when it leaves: the coming send's pick hand-off may reach this Host just after
+    // the step has started, and the pre-step waits for it only then (./selection-context.ts).
+    app.post(FRAME_SELECTION_ARM_PATH, ownPage, jsonBody(), async (c) => {
+      const session = sessionOf(await readJson(c))
+      if (session === undefined) return c.json(error('the selection needs its chat'), 400)
+      selection.arm(session)
+      return c.json({ ok: true }, 202)
+    })
+    app.delete(FRAME_SELECTION_ARM_PATH, ownPage, (c) => {
+      const session = sessionOf({ session: c.req.query('session') })
+      if (session === undefined) return c.json(error('the selection needs its chat'), 400)
+      selection.disarm(session)
+      return c.json({ ok: true }, 202)
+    })
     // The composer's send gesture posts the pick here before the message reaches the Host: the next pre-step of that chat takes it once
     // (./selection-context.ts). Answered as accepted, never as applied: the message goes whether or not the pick arrives.
     app.post(FRAME_SELECTION_PATH, ownPage, jsonBody(), async (c) => {
