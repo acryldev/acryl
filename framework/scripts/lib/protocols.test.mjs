@@ -4,13 +4,25 @@ import { builderProtocols, nsisProtocolInclude, protocolsOf } from './protocols.
 
 test('protocols come from acrylblends.protocols: lower-case, valid, unique; absent means none; malformed throws', () => {
   assert.deepEqual(protocolsOf({ acrylblends: { protocols: ['acryl'] } }), ['acryl'])
-  assert.deepEqual(protocolsOf({ acrylblends: { protocols: ['acryl', 'acryl', 'my-app'] } }), ['acryl', 'my-app'])
+  assert.deepEqual(protocolsOf({ acrylblends: { protocols: ['acryl', 'acryl', 'my-app'] } }), [
+    'acryl',
+    'my-app',
+  ])
   assert.deepEqual(protocolsOf({}), [])
   assert.deepEqual(protocolsOf({ acrylblends: {} }), [])
   assert.deepEqual(protocolsOf(null), [])
-  assert.throws(() => protocolsOf({ acrylblends: { protocols: 'acryl' } }), /must be a list of URL schemes/u)
-  assert.throws(() => protocolsOf({ acrylblends: { protocols: ['Acryl'] } }), /is not a URL scheme/u)
-  assert.throws(() => protocolsOf({ acrylblends: { protocols: ['acryl://'] } }), /is not a URL scheme/u)
+  assert.throws(
+    () => protocolsOf({ acrylblends: { protocols: 'acryl' } }),
+    /must be a list of URL schemes/u,
+  )
+  assert.throws(
+    () => protocolsOf({ acrylblends: { protocols: ['Acryl'] } }),
+    /is not a URL scheme/u,
+  )
+  assert.throws(
+    () => protocolsOf({ acrylblends: { protocols: ['acryl://'] } }),
+    /is not a URL scheme/u,
+  )
   assert.throws(() => protocolsOf({ acrylblends: { protocols: [7] } }), /is not a URL scheme/u)
 })
 

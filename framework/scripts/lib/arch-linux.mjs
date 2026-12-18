@@ -42,7 +42,10 @@ exec "$here/lib/${exe}" "$@"
 
 /** The menu entry; Exec and Icon name the launcher and icon the PKGBUILD installs. Protocols (T111) add the x-scheme-handler MimeType lines. */
 export function desktopEntry({ exe, product, description, protocols = [] }) {
-  const mime = protocols.length === 0 ? '' : `MimeType=${protocols.map((scheme) => `x-scheme-handler/${scheme}`).join(';')};\n`
+  const mime =
+    protocols.length === 0
+      ? ''
+      : `MimeType=${protocols.map((scheme) => `x-scheme-handler/${scheme}`).join(';')};\n`
   return (
     '[Desktop Entry]\n' +
     'Type=Application\n' +
