@@ -121,6 +121,30 @@ function acceptsEncoding(req: IncomingMessage): string | undefined {
   return Array.isArray(value) ? value.join(', ') : value
 }
 
+/** A compressed representation is not byte-identical to the identity one: a strong ETag becomes weak, as in the router's compress middleware. */
+function weakEtag(value: string): string {
+  const trimmed = value.trim()
+  return trimmed.startsWith('W/') ? trimmed : `W/${trimmed}`
+}
+
+/** Weak comparison of an If-None-Match header with an ETag (W/ prefixes ignored, comma lists and * allowed). */
+function etagMatches(ifNoneMatch: string | undefined, etag: string): boolean {
+  if (ifNoneMatch === undefined) return false
+  const opaque = (tag: string): string => tag.trim().replace(/^W\//iu, '')
+  const wanted = opaque(etag)
+  return ifNoneMatch.split(',').some((part) => {
+    const candidate = part.trim()
+    return candidate === '*' || opaque(candidate) === wanted
+  })
+}
+
+function cacheDirectives(value: HeaderValue | undefined): string[] {
+  return (headerText(value) ?? '')
+    .split(',')
+    .map((part) => part.trim().toLowerCase())
+    .filter((part) => part !== '')
+}
+
 function encode(body: Buffer, encoding: Encoding): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const done = (error: Error | null, result: Buffer): void => {
@@ -222,9 +246,11 @@ export function compressResponses(handler: RawHandler, cache: CompressedCache = 
           if (value !== undefined) merged[name.toLowerCase()] = value as HeaderValue
         }
       }
+      const directives = cacheDirectives(merged['cache-control'])
       const transformable =
         merged['content-encoding'] === undefined &&
         merged['content-range'] === undefined &&
+        !directives.includes('no-transform') &&
         compressible(headerText(merged['content-type']))
       if (!transformable) {
         writeCapturedRaw()
@@ -232,12 +258,27 @@ export function compressResponses(handler: RawHandler, cache: CompressedCache = 
         return
       }
       merged.vary = withVary(merged.vary)
+      const etag = headerText(merged.etag)
+      const weak = etag === undefined ? undefined : weakEtag(etag)
+      if (
+        weak !== undefined &&
+        !directives.includes('no-store') &&
+        (method === 'GET' || method === 'HEAD') &&
+        etagMatches(headerText(req.headers['if-none-match']), weak)
+      ) {
+        merged.etag = weak
+        delete merged['content-length']
+        delete merged['content-encoding']
+        send(304, undefined, merged, undefined, [])
+        return
+      }
       const encoding = preferredEncoding(acceptsEncoding(req))
       if (encoding === undefined) {
         send(statusCode, captured?.statusMessage, merged, body, args)
         return
       }
-      const immutable = statusCode === 200 && (headerText(merged['cache-control']) ?? '').toLowerCase().includes('immutable')
+      if (weak !== undefined) merged.etag = weak
+      const immutable = statusCode === 200 && directives.includes('immutable')
       const cacheKey = `${encoding}\0${req.url ?? ''}\0${String(body.length)}`
       let encoded = immutable ? cache.get(cacheKey) : undefined
       if (encoded === undefined) {
@@ -250,7 +291,6 @@ export function compressResponses(handler: RawHandler, cache: CompressedCache = 
         }
         if (immutable) cache.set(cacheKey, encoded)
       }
-      delete merged.etag
       merged['content-encoding'] = encoding
       merged['content-length'] = String(encoded.length)
       send(statusCode, captured?.statusMessage, merged, encoded, args)

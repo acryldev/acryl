@@ -175,6 +175,13 @@ describe('@acryldev/page', () => {
     expect((await fetch(`${ctx.nodeServer.url}/nope`)).status).toBe(404)
   })
 
+  it('does not reflect the request path or query into the document', async () => {
+    const ctx = await boot()
+    const html = await (await fetch(`${ctx.nodeServer.url}/?probe=REFLECT_MARKER_123`)).text()
+    expect(html).not.toContain('REFLECT_MARKER_123')
+    expect(html).not.toContain('probe=')
+  })
+
   it('answers HEAD without a body', async () => {
     const ctx = await boot()
     const response = await fetch(ctx.nodeServer.url, { method: 'HEAD' })

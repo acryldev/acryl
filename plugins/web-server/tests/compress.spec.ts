@@ -104,6 +104,68 @@ describe('webServer compression', () => {
     expect((await get(url, { 'accept-encoding': '*' })).headers['content-encoding']).toBe('br')
   })
 
+  it('keeps a weak ETag when compressing and answers If-None-Match with 304', async () => {
+    const ctx = await boot()
+    await owner(ctx, (inner) => {
+      inner.webServer.register({
+        kind: 'exact',
+        path: '/cached',
+        handler: (_req, res) => {
+          res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-cache', etag: '"abc"' })
+          res.end(BIG)
+        },
+      })
+      inner.webServer.register({
+        kind: 'exact',
+        path: '/weak',
+        handler: (_req, res) => {
+          res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-cache', etag: 'W/"xyz"' })
+          res.end(BIG)
+        },
+      })
+      inner.webServer.register({
+        kind: 'exact',
+        path: '/frozen',
+        handler: (_req, res) => {
+          res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-transform', etag: '"stay"' })
+          res.end(BIG)
+        },
+      })
+    })
+    const base = ctx.nodeServer.url
+    const compressed = await get(`${base}/cached`, { 'accept-encoding': 'br' })
+    expect(compressed.status).toBe(200)
+    expect(compressed.headers['content-encoding']).toBe('br')
+    expect(compressed.headers.etag).toBe('W/"abc"')
+    expect(decoded(compressed).toString('utf8')).toBe(BIG)
+
+    const revalidated = await get(`${base}/cached`, { 'accept-encoding': 'br', 'if-none-match': 'W/"abc"' })
+    expect(revalidated.status).toBe(304)
+    expect(revalidated.body.length).toBe(0)
+    expect(revalidated.headers.etag).toBe('W/"abc"')
+    expect(revalidated.headers['cache-control']).toBe('no-cache')
+    expect(revalidated.headers.vary).toBe('Accept-Encoding')
+    expect(revalidated.headers['content-length']).toBeUndefined()
+
+    const strongMatch = await get(`${base}/cached`, { 'accept-encoding': 'identity', 'if-none-match': '"abc"' })
+    expect(strongMatch.status).toBe(304)
+    expect(strongMatch.body.length).toBe(0)
+    const listMatch = await get(`${base}/cached`, { 'accept-encoding': 'gzip', 'if-none-match': '"other", W/"abc"' })
+    expect(listMatch.status).toBe(304)
+    const miss = await get(`${base}/cached`, { 'accept-encoding': 'br', 'if-none-match': 'W/"other"' })
+    expect(miss.status).toBe(200)
+    expect(miss.headers['content-encoding']).toBe('br')
+
+    const weak = await get(`${base}/weak`, { 'accept-encoding': 'br' })
+    expect(weak.headers.etag).toBe('W/"xyz"')
+    expect(weak.headers['content-encoding']).toBe('br')
+
+    const frozen = await get(`${base}/frozen`, { 'accept-encoding': 'br' })
+    expect(frozen.headers['content-encoding']).toBeUndefined()
+    expect(frozen.headers.etag).toBe('"stay"')
+    expect(frozen.body.toString('utf8')).toBe(BIG)
+  })
+
   it('compresses headers set before end without writeHead', async () => {
     const ctx = await boot()
     await owner(ctx, (inner) => {

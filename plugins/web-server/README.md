@@ -12,7 +12,9 @@ our node server presents the web-server interface a DSH row expects.
   and owns the response; the router is not run for it. A path already served throws; the returned remover restores it.
   A complete compressible response (`writeHead` + `end`, or headers set then `end`) is sent brotli- or gzip-compressed when
   `Accept-Encoding` allows it, with `Vary: Accept-Encoding`; a streaming response (`write` or `flushHeaders` before `end`) is
-  passed through untouched. Compressed bodies of `immutable` responses (built assets and plugin bundles) are kept in a bounded
+  passed through untouched. A strong `ETag` on a compressed response becomes weak (`W/...`), and a matching `If-None-Match`
+  on a GET or HEAD gets `304 Not Modified` without re-sending or re-compressing the body; `Cache-Control: no-transform` is
+  never compressed. Compressed bodies of `immutable` responses (built assets and plugin bundles) are kept in a bounded
   in-memory cache by URL and encoding, so each is compressed once per host, not once per page load.
 - `registerUpgrade({ path, handler })`: one exact path; the handler receives `(req, socket, head)` and owns the socket. The router's
   WebSocket handling never sees a claimed upgrade.
