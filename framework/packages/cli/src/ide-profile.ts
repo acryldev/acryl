@@ -78,7 +78,12 @@ export const FRAME_PACKAGES: readonly IdeProfilePackage[] = [
   { name: '@acryldev/plugin-admin', spec: '', row: 'acryl-plugin-admin' },
   // Agent Control: the loopback MCP gateway with ACRYL's extension tools, so terminal agents (Claude Code, Codex, Pi, OpenCode) can drive
   // the app through the same tools as the chat. `online` keeps the gateway on only for loopback callers presenting the run's secret.
-  { name: '@acryldev/agent-control', spec: '', row: 'acryl-agent-control', config: { online: true } },
+  {
+    name: '@acryldev/agent-control',
+    spec: '',
+    row: 'acryl-agent-control',
+    config: { online: true },
+  },
   // The agent's prompt as ACRYL IDE's agent has it: the identity line first, every section a tagged block (pi.dev's shape), empties dropped.
   {
     name: '@acryldev/system-prompt',
@@ -861,7 +866,8 @@ function overlayOf(
       lines.push(
         '      config:',
         ...Object.entries(entry.config).map(
-          ([key, value]) => `        ${key}: ${typeof value === 'boolean' ? String(value) : JSON.stringify(value)}`,
+          ([key, value]) =>
+            `        ${key}: ${typeof value === 'boolean' ? String(value) : JSON.stringify(value)}`,
         ),
       )
     // The app's page, which the frame shows in its centre.
