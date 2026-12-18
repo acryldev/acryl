@@ -31,6 +31,11 @@
     "contracts",
     "registry-manifest.yml",
     "README.md",
+    "src/**",
+    "tsdown.config.ts",
+    "tsconfig.json",
+    "tsconfig.client.json",
+    "scripts/clean.mjs",
     "!lib/**/*.map"
   ],
   "dsh": {
