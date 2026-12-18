@@ -18,7 +18,7 @@ export const cloudSessionPath = (
 export const cloudBoxPath = (boxId: string): string =>
   `${CLOUD_BOXES_PATH}/${encodeURIComponent(boxId)}`
 
-/** Shown for a chat that is open (or live) in ACRYL: it holds its session, so the move waits for a restart without opening it. */
+/** Shown for a chat that is open (or live) in ACRYL when the Host cannot close it (no `sessionController.close`): the move waits for a restart without opening it. */
 export const LIVE_CHAT_MESSAGE =
   'This chat is open here, so it cannot move yet: a running chat holds its session. Close ACRYL and reopen it without opening this chat, then use Continue in the cloud on its row in the chat list. Nothing was changed.'
 

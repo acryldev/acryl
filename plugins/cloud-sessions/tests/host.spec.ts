@@ -336,9 +336,23 @@ function projectFolder(blend = false): string {
   return root
 }
 
-function makeCtx(home: string, cwd: string, options: { keyed?: boolean; live?: string[] } = {}) {
+function makeCtx(
+  home: string,
+  cwd: string,
+  options: {
+    keyed?: boolean
+    live?: string[]
+    close?: (id: string) => Promise<void>
+    flush?: (id: string) => Promise<void> | void
+    stillLocked?: boolean
+  } = {},
+) {
   let stored = events('Build a page', options.keyed)
   const resolved: string[] = []
+  const closed: string[] = []
+  const flushed: string[] = []
+  const opens: Array<{ id: string; access: 'read' | 'write' }> = []
+  const owned = new Set(options.live ?? [])
   const handle = (access: 'read' | 'write') => ({
     access,
     header: { cwd },
@@ -350,27 +364,49 @@ function makeCtx(home: string, cwd: string, options: { keyed?: boolean; live?: s
     close: async () => {},
   })
   const persistence = {
-    open: async (_id: unknown, access: 'read' | 'write') => handle(access),
+    open: async (id: unknown, access: 'read' | 'write') => {
+      opens.push({ id: String(id), access })
+      if (access === 'write' && (owned.has(String(id)) || options.stillLocked === true)) {
+        throw Object.assign(new Error(`session "${String(id)}" is already owned`), {
+          name: 'SessionAlreadyOwnedError',
+        })
+      }
+      return handle(access)
+    },
+  }
+  const controller: Record<string, unknown> = {
+    resolveAgent: async (id: string) => {
+      resolved.push(id)
+      return {}
+    },
+  }
+  if (options.close !== undefined) {
+    controller.close = async (id: string) => {
+      closed.push(id)
+      await options.close!(id)
+      owned.delete(id)
+    }
   }
   const services = new Map<string, unknown>([
     ['appInstance', { home, dshHome: join(home, '.dsh') }],
-    ['sessions', { list: () => (options.live ?? []).map((id) => ({ id })) }],
-    ['sessionPersistence', persistence],
     [
-      'sessionController',
+      'sessions',
       {
-        resolveAgent: async (id: string) => {
-          resolved.push(id)
-          return {}
+        list: () => (options.live ?? []).map((id) => ({ id })),
+        flush: async (session: { readonly id: string }) => {
+          flushed.push(String(session.id))
+          await options.flush?.(String(session.id))
         },
       },
     ],
+    ['sessionPersistence', persistence],
+    ['sessionController', controller],
   ])
   const ctx = {
     get: (name: string) => services.get(name),
     on: () => () => {},
   } as never
-  return { ctx, resolved }
+  return { ctx, resolved, closed, flushed, opens }
 }
 
 function envFor(origin: string): () => void {
@@ -603,7 +639,7 @@ describe('CloudSessions Host move flow', () => {
       rmSync(home, { recursive: true, force: true })
     })
     const cwd = projectFolder()
-    const { ctx } = makeCtx(home, cwd, { live: ['s-live'] })
+    const { ctx, closed, flushed, opens } = makeCtx(home, cwd, { live: ['s-live'] })
     const state = new CloudSessions(ctx)
     state.start()
     cleanup.push(() => state.dispose())
@@ -614,5 +650,76 @@ describe('CloudSessions Host move flow', () => {
       error:
         'This chat is open here, so it cannot move yet: a running chat holds its session. Close ACRYL and reopen it without opening this chat, then use Continue in the cloud on its row in the chat list. Nothing was changed.',
     })
+    expect(closed).toEqual([])
+    expect(flushed).toEqual([])
+    expect(opens).toEqual([])
+  })
+
+  it('flushes a live session for the read-only preflight, then closes it before preparing and reopens on cancel', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'cloud-host-home-'))
+    cleanup.push(() => {
+      rmSync(home, { recursive: true, force: true })
+    })
+    const cwd = projectFolder()
+    const { ctx, resolved, closed, flushed, opens } = makeCtx(home, cwd, {
+      live: ['s-live'],
+      close: async () => {},
+    })
+    const state = new CloudSessions(ctx)
+    state.start()
+    cleanup.push(() => state.dispose())
+
+    expect(await state.inspect('s-live')).toEqual({
+      live: false,
+      inspection: { ok: true, findings: [] },
+    })
+    expect(flushed).toEqual(['s-live'])
+    expect(closed).toEqual([])
+    expect(opens.every((entry) => entry.access === 'read')).toBe(true)
+
+    expect(await state.prepare('s-live', BOX_ID)).toMatchObject({ ok: true })
+    expect(closed).toEqual(['s-live'])
+    expect(opens).toContainEqual({ id: 's-live', access: 'write' })
+
+    expect(await state.cancel('s-live')).toEqual({ ok: true })
+    expect(resolved).toEqual(['s-live'])
+  })
+
+  it('reports a close failure, leaves the session open, and reopens it when preparing fails after close', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'cloud-host-home-'))
+    cleanup.push(() => {
+      rmSync(home, { recursive: true, force: true })
+    })
+    const cwd = projectFolder()
+    const failing = makeCtx(home, cwd, {
+      live: ['s-live'],
+      close: async () => {
+        throw new Error('close refused')
+      },
+    })
+    const failingState = new CloudSessions(failing.ctx)
+    failingState.start()
+    cleanup.push(() => failingState.dispose())
+    expect(await failingState.prepare('s-live', BOX_ID)).toEqual({
+      ok: false,
+      error: 'The session could not be stopped here: close refused',
+    })
+    expect(failing.resolved).toEqual([])
+    expect(failing.opens.filter((entry) => entry.access === 'write')).toEqual([])
+
+    const relocked = makeCtx(home, cwd, {
+      live: ['s-live'],
+      close: async () => {},
+      stillLocked: true,
+    })
+    const relockedState = new CloudSessions(relocked.ctx)
+    relockedState.start()
+    cleanup.push(() => relockedState.dispose())
+    expect(await relockedState.prepare('s-live', BOX_ID)).toEqual({
+      ok: false,
+      error: 'The session is open in a window or another process. Stop it there first, then move it.',
+    })
+    expect(relocked.closed).toEqual(['s-live'])
+    expect(relocked.resolved).toEqual(['s-live'])
   })
 })

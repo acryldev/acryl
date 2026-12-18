@@ -239,6 +239,23 @@ describe('the Continue in the cloud header button', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('offers the move for a live chat when the Host returns its inspection', async () => {
+    const api = fakeApi({
+      inspect: { live: false, inspection: { ok: true, findings: [] } },
+    })
+    render(
+      <CloudHeaderAction
+        sessionId="s1"
+        t={t}
+        api={api}
+        store={new Store({ ...CONFIGURED, live: ['s1'] })}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Continue in the cloud' }))
+    expect(await screen.findByText('Choose a box')).toBeTruthy()
+    expect(screen.queryByText(LIVE_CHAT_MESSAGE)).toBeNull()
+  })
+
   it('is hidden for a blank or subagent chat', () => {
     const hook =
       (row: { readonly subagent?: unknown; readonly blank?: boolean }): UseHeaderSessionsLike =>

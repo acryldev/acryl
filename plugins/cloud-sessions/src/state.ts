@@ -62,8 +62,12 @@ import {
   type WorkspaceResultView,
 } from './shared.ts'
 
+interface SessionLike {
+  readonly id: string
+}
 interface SessionStoreLike {
-  list(): ReadonlyArray<{ readonly id: string }>
+  list(): ReadonlyArray<SessionLike>
+  flush?(session: SessionLike): Promise<unknown> | unknown
 }
 interface ServiceGetter {
   get(name: string): unknown
@@ -257,14 +261,32 @@ export class CloudSessions {
     }
   }
 
-  liveSessions(): string[] {
+  private sessionList(): readonly SessionLike[] {
     const sessions = serviceOf<SessionStoreLike>(this.ctx, 'sessions')
     if (sessions === undefined) return []
     try {
-      return sessions.list().map((session) => String(session.id))
+      return sessions.list()
     } catch {
       // The store is unavailable while the engine unloads; an empty live set is the safe answer.
       return []
+    }
+  }
+
+  liveSessions(): string[] {
+    return this.sessionList().map((session) => String(session.id))
+  }
+
+  private liveSession(sessionId: string): SessionLike | undefined {
+    return this.sessionList().find((session) => String(session.id) === sessionId)
+  }
+
+  private async flushLive(session: SessionLike): Promise<void> {
+    const sessions = serviceOf<SessionStoreLike>(this.ctx, 'sessions')
+    if (sessions?.flush === undefined) return
+    try {
+      await sessions.flush(session)
+    } catch {
+      // A failed flush leaves the read to the durable log; preparing rescans after close.
     }
   }
 
@@ -292,7 +314,12 @@ export class CloudSessions {
   async inspect(sessionId: string): Promise<InspectResponse> {
     const problem = threadProblem(sessionId)
     if (problem !== undefined) return { live: false, error: problem }
-    if (this.liveSessions().includes(sessionId)) return { live: true }
+    const live = this.liveSession(sessionId)
+    if (live !== undefined) {
+      const controller = serviceOf<SessionControllerLike>(this.ctx, 'sessionController')
+      if (controller?.close === undefined) return { live: true }
+      await this.flushLive(live)
+    }
     const persistence = serviceOf<ReadOnlyOwnerLike>(this.ctx, 'sessionPersistence')
     if (persistence === undefined)
       return { live: false, error: 'Session storage is not available here.' }
@@ -493,7 +520,7 @@ export class CloudSessions {
       const previous = this.pending.get(sessionId)
       if (previous !== undefined) await this.cleanupPending(sessionId, previous)
       let closed = false
-      if (this.liveSessions().includes(sessionId)) {
+      if (this.liveSession(sessionId) !== undefined) {
         const controller = serviceOf<SessionControllerLike>(this.ctx, 'sessionController')
         if (controller?.close === undefined) return { ok: false, error: LIVE_CHAT_MESSAGE }
         try {

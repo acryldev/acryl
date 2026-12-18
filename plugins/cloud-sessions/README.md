@@ -14,16 +14,19 @@ All under `/api/acryl-cloud-sessions`, private to the app's own page:
 
 - `GET /state`, `GET /events` (SSE view);
 - `POST /token` (`{ token }`; validates with WebBoxes MCP `whoami`, then saves 0600); `GET /boxes?sessionId=` (MCP `boxes_list`, `organizations_list` and the Blend descriptor resolved from the session's cwd); `POST /boxes` (`{ sessionId, name, organizationId }`; MCP `box_create`); `GET /boxes/:boxId` (MCP `box_get`);
-- `POST /inspect?sessionId=` and `/sessions/:sessionId/inspect` (read-only preflight);
-- `POST /sessions/:sessionId/prepare` (`{ boxId }`; close if the Host exposes `sessionController.close`, then `prepareMoveToBox` and keep the prepared snapshot in memory);
+- `POST /inspect?sessionId=` and `/sessions/:sessionId/inspect` (read-only preflight; for a live session it flushes the Session first and inspects when the Host exposes `sessionController.close`, otherwise answers `{ live: true }` and refuses);
+- `POST /sessions/:sessionId/prepare` (`{ boxId }`; when the Host exposes `sessionController.close`, closes the live chat before `prepareMoveToBox` and keeps the prepared snapshot in memory; reopens the local chat through `resolveAgent` on cancel or failure);
 - `POST /sessions/:sessionId/send` (`{ boxId, keyRemovalConfirmed }`; lease/newer-copy check, `sendSessionToBox`, `sendWorkspaceForMove`, record, watch);
 - `POST /sessions/:sessionId/cancel`, `/message`, `/bring-back`, `/retry-merge`.
 
 Cloud records live under `<appInstance.home>/cloud-sessions/<sessionId>.json`; prepared snapshots and workspace bundles under `<appInstance.home>/cloud-sessions/<sessionId>/` are transient and removed on send/cancel/activation. The token is never in a response, a record, a log, or a prepared snapshot.
 
-## Known limits (v1 without `SessionController.close`)
+## Live chats and the `SessionController.close` patch
 
-The DSH `SessionController` has no Host API to close a live session's Agent yet; a chat open in ACRYL holds its session's writer lock. The header button tells the person to close ACRYL and reopen it without opening that chat, then use the action on its row. Once the upstream `SessionController.close` patch lands, the open chat moves directly.
+The pinned DSH `SessionController` did not retain the Agent handles it resumed or created, so no Host API could close a live chat: it held its session's writer lock and the header action showed the close-ACRYL sentence. The prepared upstream change now lands as a pnpm patch
+(`patches/@deepseek-ai__dsh-api-session-controller@0.2.0-rc.2.patch`, plus the tool-cordis API catalog patch): `SessionController.close(sessionId)` waits for an in-flight activation, disposes the owned handle (aborting a running turn with `turn/end` reason `aborted`), releases the writer lock, and is idempotent; the client clears `removed` on `api-session/added`. The move flow now flushes the live Session for the read-only preflight, closes it on prepare, and reopens it if nothing is sent. On a Host whose `sessionController` has no `close`, the old refusal and `{ live: true }` preflight stay exact.
+
+The CLI `acryl cloud send` still refuses a session a live process holds (no cross-process protocol); in the terminal agent the live move is task T113 (a `/cloud` command inside the TUI process).
 
 After a cold chat moves, use its row's in-cloud icon to open the cloud session panel: watch entries, messages and **Bring it back** work there while the local chat stays closed. Opening the local chat first makes its DSH session live; **Bring it back** then keeps the released copy on disk (`not-merged`) and offers **Try adding the turns again** after ACRYL is reopened without opening that chat.
 
