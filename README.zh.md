@@ -48,6 +48,8 @@ acryl
 ```
 [Homebrew 公式页面](https://formulae.brew.sh/formula/acryl)。`brew upgrade acryl` 用来更新。
 
+Packages: https://www.npmjs.com/org/acryldev (npm)
+
 **开发者：** `npx acryl@latest`
 
 ## ACRYL 是什么
@@ -117,7 +119,7 @@ ACRYL 构建在 [Cordis](https://github.com/cordiverse/cordis)（可组合插件
 
 ## 软件包
 
-本仓库中的每个可复用包都以 `@acryldev` 作用域发布到 [npmjs.com](https://www.npmjs.com/)；GitHub Packages 镜像同一批发布，以便仓库侧栏列出它们。每个包都链接到其 npm 页面：
+本仓库中的每个可复用包都以 `@acryldev` 作用域发布到 [npmjs.com](https://www.npmjs.com/)。每个包都链接到其 npm 页面：
 
 | 包 | 作用 |
 | --- | --- |

@@ -46,6 +46,8 @@ acryl
 ```
 [Homebrew formula](https://formulae.brew.sh/formula/acryl). `brew upgrade acryl` updates it.
 
+Packages: https://www.npmjs.com/org/acryldev (npm)
+
 **Developers:** `npx acryl@latest`
 
 ## What ACRYL is
@@ -115,7 +117,7 @@ ACRYL builds on [Cordis](https://github.com/cordiverse/cordis), the meta-framewo
 
 ## Packages
 
-Every reusable package in this repository is published to [npmjs.com](https://www.npmjs.com/) under the `@acryldev` scope; GitHub Packages mirrors the same releases so the repository sidebar lists them. Each package links to its npm page:
+Every reusable package in this repository is published to [npmjs.com](https://www.npmjs.com/) under the `@acryldev` scope. Each package links to its npm page:
 
 | Package | What it does |
 | --- | --- |
