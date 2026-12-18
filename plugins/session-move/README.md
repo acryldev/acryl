@@ -24,11 +24,13 @@ The DSH chat stays the chat, with its approvals and permission mode; a session t
 
 Also:
 
-- **Stopped mid-work moves.** A call without a result gets the result DSH itself writes when it reopens a session (`OUTCOME_UNKNOWN_TEXT`, or
+- **Stopped mid-work moves.** A call without a result, or whose result is DSH's abort error (`ABORTED` / `ABORTED_BEFORE_DISPATCH`, which
+  closing a live chat writes for the running call), gets the result DSH itself writes when it reopens a session (`OUTCOME_UNKNOWN_TEXT`, or
   `NOT_STARTED_TEXT`), counted in `synthesizedResults`; a log ending in tool results moves as it is; a log cut off inside a turn moves as an
   interrupted turn. Such a turn ends the replay stopped (nothing in the box runs by itself) and the plan suggests `CONTINUE_TEXT`, for the person
   to see and edit before it is sent. (DSH never stores a finished step with a call unanswered, so an unanswered call means the log was cut off.)
 - Commands the person ran (`/permission`, ...) stay here, counted by name.
+- What DSH injects into every request (`agent-instructions`, `runtime-context`, `skill-catalog`, `time-context`, `tmux-context` user messages) stays here; the box makes its own context.
 - `readDshSessionText(folder)`: the highest generation of a DSH session folder, plain or as concatenated Zstandard frames (cut apart by their
   headers, each verified by the decoder). Older generations are refused by name.
 - `appendTurnsToDshSession(persistence, id, turns)`: the way back, through DSH's own persistence (DSH's admission checks every row; a session open

@@ -75,9 +75,13 @@ process fights for ownership).
 - Host lifecycle events: `api-session/removed` on Agent disposal (already emitted); `api-session/added` on the
   next activation; the patched client's `Session.handleAdded` clears its `removed` flag and marks dirty so the
   reopened chat's composer is usable again.
-- Durable facts: the DSH log gets the aborted `turn/end` row before close returns. If a tool call was cut off,
-  `prepareMoveToBox` keeps its existing synthesis (`OUTCOME_UNKNOWN_TEXT` / `NOT_STARTED_TEXT`) and
-  `CONTINUE_TEXT`; no new event type and no change to the cloud record or durable schema.
+- Durable facts: the DSH log gets the aborted `turn/end` row before close returns. Closing a running tool
+  makes DSH record its abort result (`Error: tool call aborted`, error code `ABORTED`); `planMove` replaces
+  that cut-off result (and any call left with no result) with `OUTCOME_UNKNOWN_TEXT` / `NOT_STARTED_TEXT`,
+  counted in `synthesizedResults`, and offers `CONTINUE_TEXT`, so the box is told the call's outcome is
+  unknown and does not retry a side-effecting call. DSH's per-request context user messages
+  (`agent-instructions`, `runtime-context`, `skill-catalog`, `time-context`, `tmux-context`) stay local,
+  like the box's own regenerated context. No new event type and no change to the cloud record or durable schema.
 
 ## 6. Verification
 

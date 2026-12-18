@@ -51,6 +51,29 @@ describe('the plan of a move', () => {
     expect(plan.leftHere['permission/preset']).toBe(1)
   })
 
+  test('DSH context injections in a real turn stay here and are counted by source', () => {
+    const plan = planMove(parseDshLog(log([
+      ['turn/start', { turn: 1 }], ['step/start', { turn: 1, step: 1 }],
+      user('see AGENTS.md', { kind: 'agent-instructions' }),
+      user('current runtime', { kind: 'runtime-context' }),
+      user('available skills', { kind: 'skill-catalog' }),
+      user('current time', { kind: 'time-context' }),
+      user('terminal', { kind: 'tmux-context' }),
+      user('hi'), assistant(1, 1, [{ type: 'text', text: 'hello' }]),
+      ['step/end', { turn: 1, step: 1 }], ['turn/end', { turn: 1, reason: { kind: 'completed' } }],
+    ])))
+    expect(plan.ok).toBe(true)
+    if (!plan.ok) return
+    expect(plan.turns.map((turn) => turn.input)).toEqual(['hi'])
+    expect(plan.leftHere).toMatchObject({
+      'user/message:agent-instructions': 1,
+      'user/message:runtime-context': 1,
+      'user/message:skill-catalog': 1,
+      'user/message:time-context': 1,
+      'user/message:tmux-context': 1,
+    })
+  })
+
   test('a real terminal session\'s bookkeeping events stay here: title request, log delivery, a model attempt and the end-seed marker', () => {
     const plan = planMove(parseDshLog(log([
       ['session/title-llm-request', { titleProvider: 'session-title-first-prompt-llm', messageSeqs: [2], route: { provider: 'deepseek-official', model: 'deepseek-flash' } }],
@@ -105,6 +128,35 @@ describe('the plan of a move', () => {
       expect(plan.ok).toBe(true)
       if (!plan.ok) return
       expect(plan.turns[0]!.steps[0]!.results).toEqual([{ callId: 'c1', text: OUTCOME_UNKNOWN_TEXT, isError: true, synthetic: true }])
+      expect(plan.synthesizedResults).toBe(1)
+    })
+
+    test('a tool call aborted by stopping or closing the chat gets the outcome-unknown result, not the bare abort error', () => {
+      const plan = planMove(parseDshLog(log([
+        ...calling('c1'),
+        call('c1'),
+        ['tool/result', { turn: 1, step: 1, message: { role: 'tool', toolCallId: 'c1', content: [{ type: 'text', text: 'Error: tool call aborted' }], isError: true, source: { kind: 'tool', callId: 'c1' } }, error: { name: 'AbortError', code: 'ABORTED' } }],
+        ['step/end', { turn: 1, step: 1 }],
+        ['turn/end', { turn: 1, reason: { kind: 'aborted', reason: { kind: 'disposed' } } }],
+      ])))
+      expect(plan.ok).toBe(true)
+      if (!plan.ok) return
+      expect(plan.turns[0]!.steps[0]!.results).toEqual([{ callId: 'c1', text: OUTCOME_UNKNOWN_TEXT, isError: true, synthetic: true }])
+      expect(plan.synthesizedResults).toBe(1)
+      expect(plan.continueSuggested).toBe(true)
+    })
+
+    test('a tool call aborted before dispatch gets the not-started wording and is counted', () => {
+      const plan = planMove(parseDshLog(log([
+        ...calling('c1'),
+        call('c1'),
+        ['tool/result', { turn: 1, step: 1, message: { role: 'tool', toolCallId: 'c1', content: [{ type: 'text', text: 'Error: tool call aborted before dispatch' }], isError: true, source: { kind: 'tool', callId: 'c1' } }, error: { name: 'AbortError', code: 'ABORTED_BEFORE_DISPATCH' } }],
+        ['step/end', { turn: 1, step: 1 }],
+        ['turn/end', { turn: 1, reason: { kind: 'aborted', reason: { kind: 'disposed' } } }],
+      ])))
+      expect(plan.ok).toBe(true)
+      if (!plan.ok) return
+      expect(plan.turns[0]!.steps[0]!.results).toEqual([{ callId: 'c1', text: NOT_STARTED_TEXT, isError: true, synthetic: true }])
       expect(plan.synthesizedResults).toBe(1)
     })
 

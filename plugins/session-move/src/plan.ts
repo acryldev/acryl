@@ -19,7 +19,7 @@ export interface PlannedResult {
   readonly synthetic?: true
 }
 
-/** The model-visible text DSH writes for a tool call that was recorded as started but has no result (`core/session/src/repair.ts`, cause `interrupted`). */
+/** The model-visible text DSH writes for a tool call that was recorded as started but has no result (`core/session/src/repair.ts`, cause `interrupted`), or whose result records its abort. */
 export const OUTCOME_UNKNOWN_TEXT = 'The tool call was interrupted after it was recorded, but no result was durably recorded. Its outcome is unknown. Decide whether to retry from the tool semantics: retry only if the operation is read-only or idempotent; if it may have side effects, first verify external state or ask the user. Do not retry blindly.'
 
 /** The same for a call the harness had not yet recorded as started. */
@@ -59,7 +59,7 @@ export type MovePlan =
       readonly turns: readonly PlannedTurn[]
       /** Events that stay in the local log, by type: the session's settings, titles, request headers, approvals. They are not model input in a box. */
       readonly leftHere: Readonly<Record<string, number>>
-      /** Results written for calls that had none (counted, never hidden). */
+      /** Results written or replaced for calls that had none or were aborted (counted, never hidden). */
       readonly synthesizedResults: number
       /** The last turn stopped mid-work: the box is to get one message asking it to continue ({@link CONTINUE_TEXT}). */
       readonly continueSuggested: boolean
@@ -76,8 +76,8 @@ const LEFT_HERE = new Set([
   'developer/message', 'approval/asked', 'approval/decided', 'workspace/changes', 'deliverables/presented', 'feedback/record', 'model/selection',
 ])
 
-/** `user/message` sources that DSH writes itself for every request; the box makes its own. */
-const LEFT_HERE_SOURCES = new Set(['runtime-context', 'skill-catalog'])
+/** `user/message` sources that DSH writes itself for every request (workspace instructions, runtime, skills, clock, terminal); the box makes its own. */
+const LEFT_HERE_SOURCES = new Set(['agent-instructions', 'runtime-context', 'skill-catalog', 'time-context', 'tmux-context'])
 
 const BOUNDARY = new Set(['turn/start', 'turn/end', 'step/start', 'step/end'])
 
@@ -245,7 +245,27 @@ export function planMove(log: Pick<DshLog, 'events'>): MovePlan {
         if (turn === undefined || current === undefined) refuse(event, event.type, 'a tool result outside a step')
         else {
           const callId = String(message.toolCallId)
-          current.results.push({ callId, text: content.map((block) => String(block.text ?? '')).join(''), isError: message.isError === true })
+          const text = content.map((block) => String(block.text ?? '')).join('')
+          const error = isRecord(event.data.error) ? event.data.error : undefined
+          const code = typeof error?.code === 'string' ? error.code : undefined
+          // Disposal while a tool runs drains DSH's abort result for the call; the box must not read it as a finished attempt it may freely retry.
+          const aborted =
+            code === 'ABORTED' || text === 'Error: tool call aborted'
+              ? 'after-start'
+              : code === 'ABORTED_BEFORE_DISPATCH' || text === 'Error: tool call aborted before dispatch'
+                ? 'before-start'
+                : undefined
+          if (aborted !== undefined) {
+            current.results.push({
+              callId,
+              text: aborted === 'before-start' ? NOT_STARTED_TEXT : OUTCOME_UNKNOWN_TEXT,
+              isError: true,
+              synthetic: true,
+            })
+            synthesized += 1
+          } else {
+            current.results.push({ callId, text, isError: message.isError === true })
+          }
           turn.answered.add(callId)
         }
       }
