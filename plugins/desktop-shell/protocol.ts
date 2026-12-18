@@ -5,8 +5,10 @@
  */
 import { request as httpRequest } from 'node:http'
 
-/** The Host route that takes a link (`LAUNCHER_LINK_PATH` in @acryldev/launcher-desktop's contract; keep the two in step). */
+/** The launcher Host route that takes a link (`LAUNCHER_LINK_PATH` in @acryldev/launcher-desktop's contract; keep the two in step). */
 export const LAUNCHER_LINK_PATH = '/api/acryl-launcher/link'
+/** Where the ACRYL frame mounts the app's routes (`FRAME_MOUNT_PREFIX` in every template): in a framed app the launcher routes live under it. */
+export const APP_MOUNT_PREFIX = '/app'
 
 /** A URL scheme name (RFC 3986): a letter, then letters, digits, +, - or . */
 const SCHEME = /^[a-z][a-z0-9+.-]{0,31}$/u
@@ -49,15 +51,16 @@ export interface LinkAnswer {
   readonly status: number
 }
 
-/**
- * Hand one raw link URL to the launcher Host at `origin`: a same-origin JSON POST (the Host's own-page guard). Resolves with the HTTP status
- * (200 accepted, 429 rate limited by the Host); rejects on a network error or timeout. Only a loopback http address is ever called.
- */
-export function postLink(origin: string, url: string, timeoutMs = 3000): Promise<LinkAnswer> {
+function postPath(
+  origin: string,
+  path: string,
+  body: Buffer,
+  timeoutMs: number,
+): Promise<LinkAnswer> {
   return new Promise((resolve, reject) => {
     let target: URL
     try {
-      target = new URL(LAUNCHER_LINK_PATH, origin)
+      target = new URL(path, origin)
     } catch {
       reject(new Error(`not an address: ${origin}`))
       return
@@ -69,7 +72,6 @@ export function postLink(origin: string, url: string, timeoutMs = 3000): Promise
       reject(new Error(`refusing to send a link to ${origin}: not a loopback address`))
       return
     }
-    const body = Buffer.from(JSON.stringify({ url }), 'utf8')
     const req = httpRequest(
       target,
       {
@@ -95,4 +97,16 @@ export function postLink(origin: string, url: string, timeoutMs = 3000): Promise
     req.on('error', reject)
     req.end(body)
   })
+}
+
+/**
+ * Hand one raw link URL to the launcher Host at `origin`: a same-origin JSON POST (the Host's own-page guard). A framed app mounts its routes
+ * under {@link APP_MOUNT_PREFIX}; an app whose routes answer at the root gets the bare path when the framed one is 404. Resolves with the HTTP
+ * status (200 accepted, 429 rate limited by the Host); rejects on a network error or timeout. Only a loopback http address is ever called.
+ */
+export async function postLink(origin: string, url: string, timeoutMs = 3000): Promise<LinkAnswer> {
+  const body = Buffer.from(JSON.stringify({ url }), 'utf8')
+  const framed = await postPath(origin, `${APP_MOUNT_PREFIX}${LAUNCHER_LINK_PATH}`, body, timeoutMs)
+  if (framed.status !== 404) return framed
+  return postPath(origin, LAUNCHER_LINK_PATH, body, timeoutMs)
 }

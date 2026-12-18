@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { test } from 'node:test'
-import { findProtocolUrl, LAUNCHER_LINK_PATH, postLink, protocolsOf } from '../protocol.ts'
+import {
+  APP_MOUNT_PREFIX,
+  findProtocolUrl,
+  LAUNCHER_LINK_PATH,
+  postLink,
+  protocolsOf,
+} from '../protocol.ts'
 
 test('the declared schemes come from acrylblends.protocols, lower-cased, valid and unique only', () => {
   assert.deepEqual(protocolsOf({ acrylblends: { protocols: ['acryl'] } }), ['acryl'])
@@ -75,7 +81,7 @@ test('postLink sends the raw URL as JSON with the Host origin, and resolves with
     })
     assert.equal(seen.length, 2)
     assert.equal(seen[0]?.method, 'POST')
-    assert.equal(seen[0]?.url, LAUNCHER_LINK_PATH)
+    assert.equal(seen[0]?.url, `${APP_MOUNT_PREFIX}${LAUNCHER_LINK_PATH}`)
     assert.equal(seen[0]?.origin, origin)
     assert.equal(seen[0]?.type, 'application/json')
     assert.deepEqual(JSON.parse(seen[0]?.body ?? 'null'), {
@@ -103,4 +109,28 @@ test('postLink refuses anything but a loopback http address', async () => {
     /not a loopback address/u,
   )
   await assert.rejects(postLink('not a url', 'acryl://blend/x'), /not an address/u)
+})
+
+test('postLink retries the bare route when the framed /app path is 404', async () => {
+  const seen: string[] = []
+  const server = createServer((req, res) => {
+    seen.push(req.url ?? '')
+    res.statusCode = (req.url ?? '').startsWith('/app/') ? 404 : 200
+    res.end('{}')
+  })
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', resolve)
+  })
+  const port = (server.address() as { port: number }).port
+  const origin = `http://127.0.0.1:${String(port)}`
+  try {
+    assert.deepEqual(await postLink(origin, 'acryl://blend/acrylblends.notes'), { status: 200 })
+    assert.deepEqual(seen, [`${APP_MOUNT_PREFIX}${LAUNCHER_LINK_PATH}`, LAUNCHER_LINK_PATH])
+  } finally {
+    await new Promise<void>((resolve) => {
+      server.close(() => {
+        resolve()
+      })
+    })
+  }
 })
