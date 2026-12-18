@@ -23,9 +23,9 @@
   },
   "files": [
     "lib/**",
-    "!lib/**/*.map",
     "LICENSE",
-    "README.md"
+    "README.md",
+    "!lib/**/*.map"
   ],
   "exports": {
     ".": {

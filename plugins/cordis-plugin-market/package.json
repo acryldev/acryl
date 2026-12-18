@@ -54,7 +54,8 @@
     "README.i18n.yaml",
     "SECURITY.md",
     "SECURITY.zh.md",
-    "SECURITY.i18n.yaml"
+    "SECURITY.i18n.yaml",
+    "!lib/**/*.map"
   ],
   "engines": {
     "node": "^22.19.0 || >=24.0.0"

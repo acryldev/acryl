@@ -19,7 +19,8 @@
   "files": [
     "bin",
     "dist",
-    "docs"
+    "docs",
+    "!dist/**/*.map"
   ],
   "scripts": {
     "build": "tsdown",

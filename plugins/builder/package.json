@@ -48,5 +48,12 @@
   },
   "scripts": {
     "build": "tsdown && tsc -p tsconfig.json --emitDeclarationOnly"
-  }
+  },
+  "files": [
+    "lib/**",
+    "!lib/**/*.map",
+    "README.md",
+    "LICENSE",
+    "plugin.json"
+  ]
 }

@@ -20,9 +20,9 @@
   "types": "./lib/types/index.d.ts",
   "files": [
     "lib/**",
-    "!lib/**/*.map",
     "LICENSE",
-    "README.md"
+    "README.md",
+    "!lib/**/*.map"
   ],
   "exports": {
     ".": {

@@ -408,7 +408,9 @@
     "shared",
     "plugins",
     "docs",
-    "pack"
+    "pack",
+    "!lib/**/*.map",
+    "!dist/**/*.map"
   ],
   "scripts": {
     "build": "tsdown && node ../../scripts/stage-framework.mjs",

@@ -37,5 +37,12 @@
   },
   "scripts": {
     "build": "tsdown && tsc -p tsconfig.json --emitDeclarationOnly && node scripts/copy-assets.mjs"
-  }
+  },
+  "files": [
+    "lib/**",
+    "!lib/**/*.map",
+    "README.md",
+    "LICENSE",
+    "plugin.json"
+  ]
 }

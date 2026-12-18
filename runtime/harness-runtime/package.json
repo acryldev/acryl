@@ -211,5 +211,11 @@
   "homepage": "https://github.com/acryldev/acryl/tree/main/runtime/harness-runtime#readme",
   "bugs": {
     "url": "https://github.com/acryldev/acryl/issues"
-  }
+  },
+  "files": [
+    "lib/**",
+    "!lib/**/*.map",
+    "README.md",
+    "LICENSE"
+  ]
 }

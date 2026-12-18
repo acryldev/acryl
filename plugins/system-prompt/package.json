@@ -35,10 +35,7 @@
     "lib/**",
     "drift/**",
     "README.md",
-    "src/**",
-    "tsdown.config.ts",
-    "tsconfig.json",
-    "scripts/clean.mjs"
+    "!lib/**/*.map"
   ],
   "dsh": {
     "bundle": {

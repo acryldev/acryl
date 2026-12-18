@@ -36,7 +36,8 @@
     "lib/**",
     "README.md",
     "LICENSE",
-    "NOTICE"
+    "NOTICE",
+    "!lib/**/*.map"
   ],
   "engines": {
     "node": "^22.19.0 || >=24.0.0"

@@ -79,7 +79,8 @@
     "LICENSE",
     "NOTICE.md",
     "THIRD_PARTY_NOTICES",
-    "README.md"
+    "README.md",
+    "!lib/**/*.map"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

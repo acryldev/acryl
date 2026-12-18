@@ -30,7 +30,8 @@
     "skills/**",
     "scripts/lib/**",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "!lib/**/*.map"
   ],
   "scripts": {
     "sync:corpus": "node scripts/sync-corpus.mjs",

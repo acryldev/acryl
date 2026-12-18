@@ -33,5 +33,12 @@
     "@types/node": "^22.20.0",
     "tsdown": "0.22.2",
     "typescript": "6.0.3"
-  }
+  },
+  "files": [
+    "lib/**",
+    "!lib/**/*.map",
+    "README.md",
+    "LICENSE",
+    "plugin.json"
+  ]
 }

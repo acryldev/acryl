@@ -31,10 +31,7 @@
     "cordis.patch.yml",
     "lib/**",
     "README.md",
-    "src/**",
-    "tsdown.config.ts",
-    "tsconfig.json",
-    "scripts/clean.mjs"
+    "!lib/**/*.map"
   ],
   "engines": {
     "node": "^22.19.0 || >=24.0.0"

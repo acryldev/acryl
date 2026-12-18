@@ -16,7 +16,8 @@
     "lib",
     "README.md",
     "plugin.json",
-    "LICENSE"
+    "LICENSE",
+    "!lib/**/*.map"
   ],
   "scripts": {
     "build": "node scripts/clean.mjs && tsdown && tsc -p tsconfig.json --emitDeclarationOnly",
