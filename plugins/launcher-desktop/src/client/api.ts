@@ -1,6 +1,6 @@
 /** Same-origin browser client for the launcher routes (`../contract.ts`). */
 import {
-  LAUNCHER_ADD_PATH, LAUNCHER_ADE_PATH, LAUNCHER_APPLICATIONS_PATH, LAUNCHER_ASSISTANT_FOLDER_PATH, LAUNCHER_BLENDS_PATH, LAUNCHER_BUILD_PATH, LAUNCHER_PLUGIN_CATALOG_PATH, LAUNCHER_TEAM_RELEASE_PATH, LAUNCHER_PLUGIN_PULL_PATH, LAUNCHER_PLUGINS_PATH, LAUNCHER_PUBLISH_PATH, LAUNCHER_PUBLISH_PLAN_PATH, LAUNCHER_SHARE_PATH, LAUNCHER_SHARE_PLAN_PATH, LAUNCHER_GITHUB_PATH, LAUNCHER_GITHUB_START_PATH, LAUNCHER_GITHUB_POLL_PATH, LAUNCHER_GITHUB_DISCONNECT_PATH, LAUNCHER_HEALTH_PATH, LAUNCHER_NEW_PATH, LAUNCHER_REMOVE_PATH, LAUNCHER_START_PATH, LAUNCHER_STATE_PATH, LAUNCHER_STOP_PATH, LAUNCHER_UPDATE_PATH, LAUNCHER_UPDATE_SELF_PATH,
+  LAUNCHER_ADD_PATH, LAUNCHER_ADE_PATH, LAUNCHER_APPLICATIONS_PATH, LAUNCHER_ASSISTANT_FOLDER_PATH, LAUNCHER_BLENDS_PATH, LAUNCHER_BUILD_PATH, LAUNCHER_PLUGIN_CATALOG_PATH, LAUNCHER_TEAM_RELEASE_PATH, LAUNCHER_PLUGIN_PULL_PATH, LAUNCHER_PLUGINS_PATH, LAUNCHER_PUBLISH_PATH, LAUNCHER_PUBLISH_PLAN_PATH, LAUNCHER_LINK_ACK_PATH, LAUNCHER_SHARE_PATH, LAUNCHER_SHARE_PLAN_PATH, LAUNCHER_GITHUB_PATH, LAUNCHER_GITHUB_START_PATH, LAUNCHER_GITHUB_POLL_PATH, LAUNCHER_GITHUB_DISCONNECT_PATH, LAUNCHER_HEALTH_PATH, LAUNCHER_NEW_PATH, LAUNCHER_REMOVE_PATH, LAUNCHER_START_PATH, LAUNCHER_STATE_PATH, LAUNCHER_STOP_PATH, LAUNCHER_UPDATE_PATH, LAUNCHER_UPDATE_SELF_PATH,
   type AppSharePlanRequest, type AppSharePlanView, type GithubPollView, type GithubStartView, type GithubView, type AppShareRequest, type AppShareResponse, type AssistantFolderResponse, type BlendView, type BlendsResponse, type HealthView, type NewAppRequest, type PluginPullResponse, type PluginsResponse, type PluginView, type PublishPlanRequest, type PublishPlanView,
   type PluginCatalogView, type PublishRequest, type PublishResponse, type StateResponse,
 } from '../contract.ts'
@@ -51,6 +51,8 @@ export interface LauncherApi {
   githubDisconnect(): Promise<GithubView>
   /** The person's yes to the share plan they read. */
   share(request: AppShareRequest): Promise<AppShareResponse>
+  /** Tell the Host the pending link request was seen (shown or put away), so the next state read does not show it again. */
+  openLinkAck(nonce: string): Promise<void>
 }
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
@@ -106,5 +108,6 @@ export function createLauncherApi(fetchImpl: FetchLike = (input, init) => fetch(
     githubPoll: () => send<GithubPollView>(LAUNCHER_GITHUB_POLL_PATH, {}),
     githubDisconnect: () => send<GithubView>(LAUNCHER_GITHUB_DISCONNECT_PATH, {}),
     share: request => send<AppShareResponse>(LAUNCHER_SHARE_PATH, request),
+    openLinkAck: async (nonce) => { await send<{ ok: boolean }>(LAUNCHER_LINK_ACK_PATH, { nonce }) },
   }
 }

@@ -37,6 +37,7 @@ import { createSource, repositoryOnlyIn } from './lib/create-source.mjs'
 import { DEB_DEPENDS, debPackageName } from './lib/deb.mjs'
 import { osVersion, withManifestName, withManifestVersion } from './lib/os-version.mjs'
 import { productDependencies } from './lib/pack-dependencies.mjs'
+import { builderProtocols, nsisProtocolInclude, protocolsOf } from './lib/protocols.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 /**
@@ -476,6 +477,8 @@ exports.default = async (context) => {
 `,
 )
 const manifest = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8'))
+/** The URL schemes the app declared (acrylblends.protocols, read before the build fields were written): registered by every installer. */
+const protocols = protocolsOf(scaffoldManifest)
 // The installed app's icon (Dock, Finder, About, the installer) is the one its window wears (plugins/desktop-shell/brand.ts iconFile): the app's own
 // assets/icon.png, else the ACRYL Blends logo. Left unset, every product showed Electron's default icon.
 // The app's desktop shell: its own copy in plugins/desktop-shell, or the @acryldev/desktop-shell package it depends on (spec 051 T011).
@@ -533,7 +536,10 @@ manifest.build = {
     oneClick: false,
     perMachine: false,
     allowToChangeInstallationDirectory: true,
+    // electron-builder registers protocols on macOS and Linux only; Windows gets a small NSIS include that writes HKCU\Software\Classes.
+    ...(platform === 'win' && protocols.length > 0 ? { include: join(work, 'protocol.nsh') } : {}),
   },
+  ...(protocols.length === 0 ? {} : { protocols: builderProtocols(protocols, PRODUCT) }),
   linux: {
     target: [{ target: 'deb', arch: [arch] }],
     category: 'Development',
@@ -576,6 +582,10 @@ if (existsSync(join(app, 'blend.yaml'))) {
 log(
   `version ${manifest.version}${blendVersion === undefined ? '' : ` (package.json and the Blend's ${blendVersion})`}`,
 )
+if (protocols.length > 0) {
+  writeFileSync(join(work, 'protocol.nsh'), nsisProtocolInclude(protocols))
+  log(`protocols: ${protocols.map((scheme) => `${scheme}://`).join(', ')}`)
+}
 // 4a. The product's own git (app-storage.md, "Git on a clean machine"): a clean Mac has only the shim that asks to install the Command Line Tools, and
 // versions, export, the terminals and the agents all run `git`. It lies beside the app in Resources/git, and the desktop shell puts it first on the
 // frame host's PATH (plugins/desktop-shell/git.ts).
@@ -768,7 +778,7 @@ if (platform === 'linux') {
   writeFileSync(join(portable, EXE), launcherScript(EXE), { mode: 0o755 })
   writeFileSync(
     join(portable, `${EXE}.desktop`),
-    desktopEntry({ exe: EXE, product: PRODUCT, description: DESCRIPTION }),
+    desktopEntry({ exe: EXE, product: PRODUCT, description: DESCRIPTION, protocols }),
   )
   cpSync(appIcon, join(portable, `${EXE}.png`))
   // The app's licence, which the PKGBUILD installs where Arch looks for it (/usr/share/licenses).

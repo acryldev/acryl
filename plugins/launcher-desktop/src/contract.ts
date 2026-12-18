@@ -34,6 +34,10 @@ export const LAUNCHER_GITHUB_PATH = `${LAUNCHER_API_PREFIX}/github`
 export const LAUNCHER_GITHUB_START_PATH = `${LAUNCHER_API_PREFIX}/github-start`
 export const LAUNCHER_GITHUB_POLL_PATH = `${LAUNCHER_API_PREFIX}/github-poll`
 export const LAUNCHER_GITHUB_DISCONNECT_PATH = `${LAUNCHER_API_PREFIX}/github-disconnect`
+/** A link from the OS protocol handler (`acryl://blend/<registry id>`, T111): the launcher validates it and leaves one pending link request. */
+export const LAUNCHER_LINK_PATH = `${LAUNCHER_API_PREFIX}/link`
+/** The screen's acknowledgement of the pending link request, by its nonce. */
+export const LAUNCHER_LINK_ACK_PATH = `${LAUNCHER_API_PREFIX}/link/ack`
 
 /** The three kinds of app (spec 050 D10): a web app, a desktop window, and the lightest, a terminal app, which is listed but not yet made. */
 export type Surface = 'web' | 'desktop' | 'tui'
@@ -114,6 +118,17 @@ export interface StateResponse {
   readonly job: JobView | null
   /** This app itself, when it runs from a Blend copy it can update and there is something to say: a newer release, an update running, done or failed. */
   readonly self?: SelfView
+  /** A link from the OS waiting for the screen: a Blend in the registry to confirm, or why the link was refused. One at a time, cleared by the acknowledgement. */
+  readonly incoming?: IncomingLink
+}
+
+/** One link request from the OS (T111): a catalog Blend to show for confirmation, or the reason it was refused. Never installed by itself. */
+export interface IncomingLink {
+  readonly nonce: string
+  /** The Blend the link names, when it is in the catalog. */
+  readonly blend?: BlendView
+  /** Why the link was refused, when it was not accepted. */
+  readonly problem?: string
 }
 
 export interface SelfView {

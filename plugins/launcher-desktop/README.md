@@ -14,6 +14,11 @@ The **ACRYL screen**: the first screen of the desktop app (and of the Web app), 
   the window, the browser and the terminal run one implementation.
 - **Client** (`src/client/`): one entry in the frame's `shell.overlay` seat, a full-window layer over the workspace. "ACRYL ADE" in
   its list closes it; the small ACRYL button reopens it.
+- **Links from the OS (T111)**: `POST /api/acryl-launcher/link { url }` takes an `acryl://blend/<registry id>` link from the desktop
+  shell (`src/link.ts` parses the exact shape; the id must be in the registry catalog). A valid link becomes the pending request the
+  screen shows for confirmation ("Make it"; a Community Blend also needs the "I trust this source" tick); anything else becomes a
+  refusal it shows. `POST /api/acryl-launcher/link/ack { nonce }` clears it; more than 5 links in 10 s are ignored (429). Nothing is
+  installed until the person presses Make it.
 
 Not built yet (shown disabled with "coming", or as a sentence): Open folder, Keep and Discard for agent apps. The design, the boundaries and the reasons:
 spec 050, "Desktop face".

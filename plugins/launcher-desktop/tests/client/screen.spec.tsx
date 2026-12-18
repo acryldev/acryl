@@ -53,7 +53,7 @@ function fake(initial: StateResponse, over: Partial<LauncherApi> = {}): Launcher
     sharePlan: vi.fn(async () => SHARE_PLAN), share: vi.fn(async () => ({ remote: 'https://github.com/o/shop.git', created: true })),
     publishPlan: vi.fn(async () => PLAN), publish: vi.fn(async () => ({ releaseUrl: 'https://github.com/o/demo/releases/tag/v0.1.0', pullLine: PLAN.pullLine })),
     health: vi.fn(async () => ({ node: '24.19.0', npm: '11.1.0', modelKey: true, home: '/h/.acryl', keyMask: 'sk-...6789' })),
-    add: vi.fn(async () => initial), remove: vi.fn(async () => initial), inApplications: vi.fn(async () => initial), create: vi.fn(async () => initial), start: vi.fn(async () => initial), stop: vi.fn(async () => initial), openAde: vi.fn(async () => initial), update: vi.fn(async () => initial), buildInstaller: vi.fn(async () => initial), teamRelease: vi.fn(async () => initial), updateSelf: vi.fn(async () => initial),
+    add: vi.fn(async () => initial), remove: vi.fn(async () => initial), inApplications: vi.fn(async () => initial), create: vi.fn(async () => initial), start: vi.fn(async () => initial), stop: vi.fn(async () => initial), openAde: vi.fn(async () => initial), update: vi.fn(async () => initial), buildInstaller: vi.fn(async () => initial), teamRelease: vi.fn(async () => initial), updateSelf: vi.fn(async () => initial), openLinkAck: vi.fn(async () => {}),
     ...over,
   }
 }
@@ -630,5 +630,54 @@ describe('the plugin catalog', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('The registry could not be read.')
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByText('3 plugins')).toBeTruthy()
+  })
+})
+
+describe('a link from the OS (T111)', () => {
+  it('opens the store on the Blend from the link with its confirm, acknowledges the link once, and installs nothing until Make it is pressed', async () => {
+    const api = fake({ ...state([]), incoming: { nonce: 'link-1', blend: BLENDS[0]! } })
+    open(api)
+    expect(await screen.findByText('New app from Notes')).toBeTruthy()
+    expect(screen.getByText(/Opened from a link: nothing has been installed yet/u)).toBeTruthy()
+    expect(screen.queryByLabelText(/I trust this source/u)).toBeNull()
+    await waitFor(() => { expect(api.openLinkAck).toHaveBeenCalledWith('link-1') })
+    expect(api.openLinkAck).toHaveBeenCalledTimes(1)
+    expect(api.create).not.toHaveBeenCalled()
+    const make = screen.getByRole('button', { name: 'Make it' }) as HTMLButtonElement
+    expect(make.disabled).toBe(false)
+    fireEvent.click(make)
+    await waitFor(() => { expect(api.create).toHaveBeenCalledWith({ where: '/h/ACRYL', name: 'notes-desktop', surface: 'web', blend: 'acrylblends.notes-desktop' }) })
+  })
+
+  it('says plainly that a Community Blend from a link is not reviewed by ACRYL, and needs the trust tick before Make it', async () => {
+    const api = fake({ ...state([]), incoming: { nonce: 'link-2', blend: BLENDS[1]! } })
+    open(api)
+    expect((await screen.findAllByRole('note')).map(note => note.textContent).join(' ')).toMatch(/Its code is not reviewed by ACRYL/u)
+    const make = screen.getByRole('button', { name: 'Make it' }) as HTMLButtonElement
+    expect(make.disabled).toBe(true)
+    fireEvent.click(make)
+    expect(api.create).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByLabelText(/I trust this source/u))
+    expect(make.disabled).toBe(false)
+    fireEvent.click(make)
+    await waitFor(() => { expect(api.create).toHaveBeenCalledWith({ where: '/h/ACRYL', name: 'accounting', surface: 'web', blend: 'github:ana/accounting#v0.2.0' }) })
+  })
+
+  it('shows a refused link as an alert, acknowledges it, and leaves the store usable', async () => {
+    const api = fake({ ...state([]), incoming: { nonce: 'link-3', problem: 'That link names a Blend that is not in the registry: acrylblends.nope. Nothing was installed.' } })
+    open(api)
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toBe('That link names a Blend that is not in the registry: acrylblends.nope. Nothing was installed.')
+    expect(api.create).not.toHaveBeenCalled()
+    await waitFor(() => { expect(api.openLinkAck).toHaveBeenCalledWith('link-3') })
+    expect(screen.getByRole('button', { name: 'Blends store' })).toBeTruthy()
+  })
+
+  it('reopens a closed screen when a link arrives', async () => {
+    const api = fake({ ...state([]), incoming: { nonce: 'link-4', blend: BLENDS[0]! } })
+    const visibility = new LauncherVisibility(false)
+    open(api, visibility)
+    expect(await screen.findByText('New app from Notes')).toBeTruthy()
+    expect(visibility.isOpen()).toBe(true)
   })
 })

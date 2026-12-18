@@ -14,7 +14,7 @@ import { apply as applyRouter, name as routerName } from '@acryldev/blends/cordi
 import * as routerHttpPlugin from '@acryldev/blends/cordis/router-http'
 import { afterAll, afterEach, describe, expect, it } from 'vitest'
 import * as launcher from '../src/index.ts'
-import { LAUNCHER_API_PREFIX, LAUNCHER_NEW_PATH, LAUNCHER_STATE_PATH } from '../src/contract.ts'
+import { LAUNCHER_API_PREFIX, LAUNCHER_LINK_ACK_PATH, LAUNCHER_LINK_PATH, LAUNCHER_NEW_PATH, LAUNCHER_STATE_PATH } from '../src/contract.ts'
 
 const PENDING = 0 as FiberState.PENDING
 const ACTIVE = 2 as FiberState.ACTIVE
@@ -224,5 +224,35 @@ describe('@acryldev/launcher-desktop Host plugin', () => {
     }
     expect(app.prefixes.size).toBe(0)
     expect(app.mounts()).toBe(4)
+  })
+})
+
+describe('the link route (T111)', () => {
+  it('needs the app\'s own page and a well-formed body, and stores a malformed link as a refusal the screen acknowledges', async () => {
+    const app = await boot()
+    expect((await app.post(LAUNCHER_LINK_PATH, { url: 'acryl://blend/acrylblends.notes' }, { origin: 'http://evil.test', 'sec-fetch-site': 'cross-site', 'content-type': 'application/json' })).status).toBe(403)
+    expect((await app.post(LAUNCHER_LINK_PATH, { url: 'acryl://blend/acrylblends.notes' }, { 'content-type': 'application/json' })).status).toBe(403)
+    expect((await app.post(LAUNCHER_LINK_PATH, { url: 7 })).status).toBe(400)
+    expect((await app.post(LAUNCHER_LINK_PATH, { url: 'acryl://blend/acrylblends.notes', extra: 1 })).status).toBe(400)
+    expect((await app.post(LAUNCHER_LINK_PATH, { url: 'x'.repeat(2000) })).status).toBe(400)
+    const refused = await app.post(LAUNCHER_LINK_PATH, { url: 'acryl://new?blend=acrylblends.notes' })
+    expect(refused.status).toBe(200)
+    const incoming = (JSON.parse(refused.body) as { incoming: { nonce: string; problem?: string; blend?: unknown } }).incoming
+    expect(incoming.nonce).toMatch(/^[0-9a-f-]{36}$/u)
+    expect(incoming.blend).toBeUndefined()
+    expect(incoming.problem).toMatch(/^That link is not an acryl:\/\/blend\/<registry id> link/u)
+    const state = JSON.parse((await app.get(LAUNCHER_STATE_PATH)).body) as { incoming?: { nonce: string } }
+    expect(state.incoming?.nonce).toBe(incoming.nonce)
+    const ack = await app.post(LAUNCHER_LINK_ACK_PATH, { nonce: incoming.nonce })
+    expect(ack.status).toBe(200)
+    expect(JSON.parse(ack.body)).toEqual({ ok: true })
+    expect((JSON.parse((await app.get(LAUNCHER_STATE_PATH)).body) as { incoming?: unknown }).incoming).toBeUndefined()
+    expect((await app.post(LAUNCHER_LINK_ACK_PATH, {})).status).toBe(400)
+  })
+
+  it('answers 429 after 5 links in 10 s', async () => {
+    const app = await boot()
+    for (let i = 0; i < 5; i += 1) expect((await app.post(LAUNCHER_LINK_PATH, { url: 'not a link' })).status).toBe(200)
+    expect((await app.post(LAUNCHER_LINK_PATH, { url: 'not a link' })).status).toBe(429)
   })
 })
