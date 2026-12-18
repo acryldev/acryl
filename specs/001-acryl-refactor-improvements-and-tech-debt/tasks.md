@@ -598,7 +598,7 @@ Follow-up requested 2026-12-16 while adding the store view to acrylblends.github
   - **Handler**: when Control Center receives `acryl://new?blend=<id>` (or the final agreed URL form), open its New app flow with the Blend id preselected and validated against the registry; refuse an unknown id and do not leave a blank window when a URL arrives.
   - **Store button**: once the handler exists and the URL contract is stable, add the "Open in Control Center" action to the acrylblends.github.io `/blends` store cards and Blend detail page, next to "Run on WebBoxes.ai" and the copy command, hiding it for entries the app cannot start.
   - **Acceptance**: on macOS, Windows and Linux, the button on the live store opens Control Center's New app with the same Blend selected; an unknown id falls back cleanly; uninstalling removes the protocol registration.
-  - **Status (2026-12-18): Open.** Next: add `acryl://` protocol registration (Info.plist `CFBundleURLTypes`, `HKCU\Software\Classes\acryl`, `x-scheme-handler/acryl`), the URL handler in Control Center and then the store button. Checked main, `plugins/desktop-shell`, `63-acryl-control-center` and `acrylblends.github.io`: no `acryl://` handler or protocol registration exists yet.
+  - **Status (2026-12-18): Approved; implementation in progress.** The Cordis mini-design and the URL/security contract are in `design-t111-open-in-control-center.md` (approved by the coordinator with a Community trust tick, a 5 links per 10 s limit on the link route, and the Control Center store page as the fallback).
 
 ## Continue in the cloud: title the chat in the brought-back dialog
 
