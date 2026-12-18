@@ -25,6 +25,18 @@ export interface KeyFinding {
   readonly where: string
 }
 
+/** The question the terminal asks before sending a copy whose keys were removed; the app asks with its own buttons. */
+export const KEY_REMOVAL_PROMPT = 'Send the copy without them? [y/N] '
+
+/** What the person is told before a copy with removed keys is sent: the count, the promise that the local session keeps them, and each one by what and where. */
+export function keyRemovalText(findings: readonly KeyFinding[]): string {
+  const count = findings.length
+  return [
+    `Found ${count} thing${count === 1 ? '' : 's'} that look${count === 1 ? 's' : ''} like keys. They are removed from the copy that is sent (your local session keeps them):`,
+    ...findings.map((finding) => `  - ${finding.what} in ${finding.where}`),
+  ].join('\n')
+}
+
 type Ok = Extract<MovePlan, { ok: true }>
 
 export function stripKeys(plan: Ok): { readonly plan: Ok; readonly findings: readonly KeyFinding[] } {

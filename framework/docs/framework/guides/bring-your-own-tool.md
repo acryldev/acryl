@@ -23,8 +23,10 @@ npm install
 ## 2. Install the tool
 
 ```sh
-npm install lowdb
+npm install lowdb@7
 ```
+
+lowdb 7: version 8 no longer has the `lowdb/node` file adapter this guide uses.
 
 ## 3. Write the provider
 

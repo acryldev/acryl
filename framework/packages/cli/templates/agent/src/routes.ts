@@ -1,163 +1,80 @@
 import type { Context } from '@deepseek-ai/cordis'
-import type {} from '../plugins/agent/index.ts'
-import type {} from '../plugins/extensions/index.ts'
 import { type Home, renderWidgets } from '../plugins/home/index.ts'
 import { Acryl } from '../plugins/router/src/index.ts'
-import { bodyLimit } from '../plugins/router/src/middleware/index.ts'
-import type {} from '../plugins/tasks/index.ts'
+import { aboutPage } from './about.tsx'
+import { FIRST_PAGE_MARKER } from './first-page.ts'
 
 export const APP_NAME = '__APP_NAME__'
 
-/** The only place the app's mount prefix is named: the root on its own server (`npm start`), `/app` when the ACRYL frame hosts it (`npm run dev`). */
+/**
+ * The only place the app's mount prefix is named. On its own server (production, `npm start`) the app mounts at the root and
+ * its public URLs are `/`, `/about`, `/health`; when the ACRYL frame hosts it (`npm run dev`) the routes mount here, and the
+ * frame opens its tile at `/app` (`/app/` answers too). Every page link and asset URL this template writes is derived from the prefix it is
+ * mounted at, so the same source serves both.
+ */
 export const FRAME_MOUNT_PREFIX = '/app'
 
-/** The door's page script (`.acryl/bin/acryl look` and `act`), in development only: `src/app.ts` leaves the door out in production and with ACRYL_DOOR=off. */
-const DOOR_TAG =
-  process.env.NODE_ENV !== 'production' && process.env.ACRYL_DOOR !== 'off'
-    ? '<script type="module" src="/api/acryl-door/page.js"></script>'
-    : ''
+/** The scaffold's name comes from the folder, so the first screen escapes it like any other user text. */
+const escapeHtml = (text: string): string =>
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
 
 /**
- * The app's own routes on the router. Always: the page and `GET /health`. While the agent, the extensions and the task recorder run: `POST /ask` for the agent; `GET /extensions`
- * (and `POST /extensions/approve` and `/deny`) and `GET /tasks` to observe and steer what it did (every run is a durable task owning one task per tool call); `POST /tasks/cancel`.
- * What changes is also streamed: `GET /api/state/tasks/events` and `GET /api/state/extensions/events` (a page follows them with `watch` of `/api/state/client.js`, over one WebSocket). In production `src/app.ts` leaves the agent and builder rows out
- * and starts the extensions read-only (unless `ACRYL_PRODUCTION_KEEP` names them), and then those routes are not mounted at all. The mounts are removed when the plugin is disposed.
+ * The first screen: the page a browser gets at the root, which is what the ACRYL frame's first tile shows. A blank app whose root answered JSON to
+ * every client gave the tile Chrome's JSON viewer, nearly invisible in the frame's dark surface (owner review, 2026-11-02); the root now answers a page
+ * to a browser and the JSON hello to everything else, the way the agent template does. The About link is relative, so it works under the frame's /app
+ * mount and on the app's own server alike.
  */
-/**
- * The app's look: the person's choice from /settings (kept in this browser), as `GET /appearance.js`. One script tag in a page's head (`<script src="/appearance.js"></script>`) applies it
- * before the page paints, again whenever another window of the app changes it (the `storage` event), and defines the colours as custom properties for the page to use:
- * `--bg`, `--fg`, `--muted`, `--surface`, `--border`, `--accent` (`html[data-theme=dark|light]` is set when the person chose one, and the system's choice decides otherwise). A page the agent builds
- * carries the tag and colours itself with `var(--bg)` and the rest, and so follows Dark and Light.
- */
-const APPEARANCE_JS = `(function () {
-  var root = document.documentElement
-  function apply() {
-    var saved
-    try { saved = localStorage.getItem('theme') } catch (e) { /* storage blocked: follow the system */ }
-    if (saved === 'dark' || saved === 'light') root.dataset.theme = saved
-    else delete root.dataset.theme
-  }
-  apply()
-  addEventListener('storage', function (event) { if (event.key === null || event.key === 'theme') apply() })
-  var light = '--bg:#ffffff;--fg:#111827;--muted:#6b7280;--surface:#f3f4f6;--border:#d1d5db;--accent:#2563eb'
-  var dark = '--bg:#111827;--fg:#f9fafb;--muted:#9ca3af;--surface:#1f2937;--border:#374151;--accent:#60a5fa'
-  var style = document.createElement('style')
-  style.id = 'appearance'
-  style.textContent = ':root{color-scheme:light dark;' + light + '}'
-    + '@media (prefers-color-scheme:dark){html:not([data-theme]){' + dark + '}}'
-    + 'html[data-theme=dark]{color-scheme:dark;' + dark + '}'
-    + 'html[data-theme=light]{color-scheme:light;' + light + '}'
-    + 'html{background:var(--bg);color:var(--fg)}'
-  ;(document.head || root).appendChild(style)
-})()
-`
-/** The home and settings pages' own layout; their colours come from /appearance.js. */
-const APPEARANCE_STYLE =
-  '<style>body{font:16px system-ui,sans-serif;margin:2rem auto;max-width:42rem;padding:0 1rem}a{color:inherit}</style>'
-const appearanceScript = (prefix: string) => `<script src="${prefix}/appearance.js"></script>`
-
-/** `/settings`: the one setting the template has, the appearance. The desktop app's Settings menu item opens this page. */
-const settingsPage = (prefix: string) =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Settings - ${APP_NAME}</title>${APPEARANCE_STYLE}${appearanceScript(prefix)}</head><body><h1>Settings</h1><p><label for="theme">Appearance</label> <select id="theme" name="theme"><option value="system">Match the system</option><option value="light">Light</option><option value="dark">Dark</option></select></p><p id="saved" role="status"></p><p><a href="${prefix}/">Back to ${APP_NAME}</a></p><script>(function(){var select=document.getElementById('theme'),saved=document.getElementById('saved');try{select.value=localStorage.getItem('theme')||'system'}catch(e){}select.addEventListener('change',function(){var value=select.value;try{if(value==='system'){localStorage.removeItem('theme');delete document.documentElement.dataset.theme}else{localStorage.setItem('theme',value);document.documentElement.dataset.theme=value}saved.textContent='Saved: '+select.options[select.selectedIndex].text}catch(e){saved.textContent='This browser would not keep the setting.'}})})()</script></body></html>`
-
-const widgetsOf = (home: Home | undefined): Promise<string> =>
-  home === undefined ? Promise.resolve('') : renderWidgets(home)
+const homePage = (name: string, widgets: string): string => `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>${escapeHtml(name)}</title>
+    <style>:root{color-scheme:light dark;background:Canvas;color:CanvasText}body{margin:2rem auto;max-width:44rem;padding:0 1rem;font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}h1{font-size:1.6rem;margin:0 0 .5rem}a{color:#5468ff}code{font:.9em ui-monospace,"SF Mono",Menlo,monospace}</style>
+  </head>
+  <body>
+    <main>
+      <h1>${escapeHtml(name)}</h1>
+      <p>Your app is running. ${FIRST_PAGE_MARKER}; edit <code>src/routes.ts</code> or add a plugin in <code>plugins/</code> to change it.</p>
+      <p>Ask the agent in the ACRYL frame chat (<code>npm run dev</code>, then Settings &gt; Models once) for a feature: its <code>list_plugins</code>, <code>write_plugin</code> and <code>install_plugin</code> tools write a plugin into <code>plugins/</code> and the running app starts it.</p>
+      <p><a href="./about">About</a></p>
+      ${widgets}
+    </main>
+  </body>
+</html>`
 
 /**
- * The app's own pages and routes, mountable at any prefix: the standalone server mounts it at the root, the frame row at {@link FRAME_MOUNT_PREFIX}.
- * Every absolute URL a page writes is derived from the prefix it is mounted at. The home page shows the widgets of the app's plugins (`ctx.home`), read
- * at each request through `home()`, so a plugin pulled, switched off or removed shows at the next load; without a home service the page has none.
+ * The app's own pages and routes, mountable at any prefix: the standalone server mounts it at the root, the frame host at {@link FRAME_MOUNT_PREFIX}.
+ * The first screen shows the widgets of the app's plugins (`ctx.home`), read at each request, so a plugin switched on or off shows at the next load.
  */
-export function makeApp(prefix = '', home: () => Home | undefined = () => undefined): Acryl {
-  const limit = bodyLimit({ maxSize: 64 * 1024 })
+export function makeApp(home: Home, name: () => string = () => APP_NAME): Acryl {
   return (
     new Acryl()
-      .use(limit)
-      // A browser gets a page (the door's and the agent panel's script tags are added where they are mounted); everything else gets the JSON.
+      // A browser gets the first screen; an API client gets the JSON hello.
       .get('/', async (c) =>
         (c.req.header('accept') ?? '').includes('text/html')
-          ? c.html(
-              `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${APP_NAME}</title>${APPEARANCE_STYLE}${appearanceScript(prefix)}</head><body><h1>${APP_NAME}</h1><p>This app runs an agent unless it is switched off (production switches it off, see ACRYL_PRODUCTION_KEEP in AGENTS.md). In ACRYL, ask it for a change in the chat beside the app (or with <code>POST /ask</code>); published with the assistant on, it helps visitors use the app without changing it.</p>${await widgetsOf(home())}${DOOR_TAG}</body></html>`,
-            )
-          : c.json({ app: APP_NAME, ok: true }),
+          ? c.html(homePage(name(), await renderWidgets(home)))
+          : c.json({ app: name(), ok: true }),
       )
       .get('/health', (c) => c.json({ ok: true }))
-      .get('/settings', (c) => c.html(settingsPage(prefix)))
-      .get('/appearance.js', (c) =>
-        c.body(APPEARANCE_JS, 200, {
-          'content-type': 'text/javascript; charset=utf-8',
-          'cache-control': 'no-cache',
-        }),
-      )
+      .get('/about', (c) => c.html(aboutPage()))
   )
 }
 
-/** The app's own routes: an `App` mounted on the router at `options.prefix` (empty or absent: the root). */
+/** The app's own routes: an `App` mounted on the router at `options.prefix` (empty or absent: the root). The mount is removed when this plugin is disposed. */
 export const routes = {
   name: 'routes',
-  inject: ['router'],
-  apply(ctx: Context, options: { readonly prefix?: string; readonly agentRoutes?: boolean } = {}) {
+  inject: ['router', 'home'],
+  apply(ctx: Context, options: { readonly prefix?: string } = {}) {
     const prefix = options.prefix ?? ''
-    // A body here is a name, an id or a question; anything bigger is refused before it is read.
-    const json = async (c: {
-      req: { json(): Promise<unknown> }
-    }): Promise<Record<string, unknown>> => {
-      const body = await c.req.json().catch(() => undefined)
-      return typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {}
-    }
-    const limit = bodyLimit({ maxSize: 64 * 1024 })
-    // The app's own page and routes at the one prefix; the agent routes below mount at the same prefix.
-    // The home page's widgets while a `home` row runs: an app made before the agent template mounted `home` (its blend.yaml has no such row) keeps its pages.
-    let home: Home | undefined
-    ctx.inject(['home'], (inner) => {
-      inner.effect(() => {
-        home = inner.home
-        return () => {
-          home = undefined
-        }
-      }, 'routes: the home page widgets')
-    })
+    // The name the app has now (Settings > App renames it), else the one the scaffold was made with.
     ctx.router.route(
       prefix === '' ? '/' : prefix,
-      makeApp(prefix, () => home),
+      makeApp(ctx.home, () => ctx.get('appInstance')?.name ?? APP_NAME),
     )
-    // The routes that give a visitor the agent: mounted only while the agent, the extensions and the tasks run (see the header).
-    // `agentRoutes: false` (the production Assistant) keeps them unmounted although the agent runs.
-    if (options.agentRoutes === false) return
-    ctx.inject(['agent', 'extensions', 'tasks'], (inner) => {
-      const app = new Acryl().use(limit).get('/extensions', (c) =>
-        c.json({
-          installed: inner.extensions.list(),
-          notInstalled: inner.extensions.pending(),
-          waitingForApproval: inner.extensions.approvals(),
-        }),
-      )
-      // The owner's decision on an install that is waiting (the `approval` parameter in blend.yaml).
-      for (const [path, decide] of [
-        ['/extensions/approve', (name: string) => inner.extensions.approve(name)],
-        ['/extensions/deny', (name: string) => inner.extensions.deny(name)],
-      ] as const) {
-        app.post(path, async (c) => {
-          const { name } = await json(c)
-          if (typeof name !== 'string') return c.json({ error: 'name must be a string' }, 400)
-          return c.json(await decide(name))
-        })
-      }
-      app
-        .get('/tasks', (c) => c.json(inner.tasks.list().slice(0, 100)))
-        .post('/tasks/cancel', async (c) => {
-          const { id } = await json(c)
-          if (typeof id !== 'string' || !inner.tasks.get(id))
-            return c.json({ error: 'no such task' }, 404)
-          return c.json({ cancelled: inner.tasks.cancel(id) })
-        })
-        .post('/ask', async (c) => {
-          const { question } = await json(c)
-          if (typeof question !== 'string')
-            return c.json({ error: 'question must be a string' }, 400)
-          return c.json(await inner.agent.run(question))
-        })
-      inner.router.route(prefix === '' ? '/' : prefix, app)
-    })
   },
 }

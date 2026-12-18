@@ -33,6 +33,9 @@ const PlusIcon = () => (
 const PTY_NOTE = 'Claude, Codex and Pi run as they are, in a terminal. They drive the app from inside: they know the ACRYL app\'s architecture through its skills, extend it with Cordis plugins, and use the app\'s UI through @acryldev/control.'
 
 export interface RightPanelProps {
+  /** A watcher of a shared box (WebBoxes spec 039): the menu offers only what reads (Files, Git), not a new chat or terminal they may not start. */
+  readonly watching?: boolean
+
   readonly chats: ChatsPort
   readonly tabs: FrameTabs
   readonly tools: FrameTools
@@ -49,6 +52,8 @@ export interface RightPanelProps {
   /** Whether DSH's right sidebar is open, as it reports through the layout; it opens and closes its tab here. */
   readonly details: { subscribe(listener: () => void): () => void; getSnapshot(): boolean }
   readonly sidebar: SidebarPort
+  /** Plugin actions for a chat row (the `workspace.session.action` seam), rendered beside each History row. */
+  readonly renderSessionAction?: ((sessionId: string) => ReactNode) | undefined
 }
 
 /** DSH's right sidebar as the Panel tab drives it. */
@@ -103,7 +108,7 @@ function TabLabel({ tab, chatTitle, fileLabel, showKind }: { readonly tab: Frame
   }
 }
 
-export function RightPanel({ chats, tabs, tools, versions, gitSync, state, branchChats, switchRequests, renderConversation, renderDetails, details, sidebar }: RightPanelProps) {
+export function RightPanel({ chats, tabs, tools, versions, gitSync, state, branchChats, switchRequests, renderConversation, renderDetails, details, sidebar, renderSessionAction, watching = false }: RightPanelProps) {
   const subscribeChats = useCallback((listener: () => void) => chats.subscribe(listener), [chats])
   const rows = useSyncExternalStore(subscribeChats, () => chats.getSnapshot())
   const subscribeTabs = useCallback((listener: () => void) => tabs.subscribe(listener), [tabs])
@@ -275,19 +280,25 @@ export function RightPanel({ chats, tabs, tools, versions, gitSync, state, branc
         </div>
         {menu && (
           <div className="acrylBlendsMenu" role="menu">
-            <div className="acrylBlendsMenuHead">Agents</div>
-            <button type="button" role="menuitem" className="acrylBlendsMenuItem" onClick={() => { void newChat() }}>
-              Chat <small>a new chat, your model</small>
-            </button>
-            {PTY_AGENTS.map(entry => (
-              <button key={entry.agent} type="button" role="menuitem" className="acrylBlendsMenuItem" onClick={() => { void start(entry.agent) }}>
-                {entry.label} <small>PTY</small>
-              </button>
-            ))}
+            {!watching && (
+              <>
+                <div className="acrylBlendsMenuHead">Agents</div>
+                <button type="button" role="menuitem" className="acrylBlendsMenuItem" onClick={() => { void newChat() }}>
+                  Chat <small>a new chat, your model</small>
+                </button>
+                {PTY_AGENTS.map(entry => (
+                  <button key={entry.agent} type="button" role="menuitem" className="acrylBlendsMenuItem" onClick={() => { void start(entry.agent) }}>
+                    {entry.label} <small>PTY</small>
+                  </button>
+                ))}
+              </>
+            )}
             <div className="acrylBlendsMenuHead">Tools</div>
-            <button type="button" role="menuitem" className="acrylBlendsMenuItem" onClick={() => { void start('shell') }}>
-              Terminal <small>shell</small>
-            </button>
+            {!watching && (
+              <button type="button" role="menuitem" className="acrylBlendsMenuItem" onClick={() => { void start('shell') }}>
+                Terminal <small>shell</small>
+              </button>
+            )}
             <button type="button" role="menuitem" className="acrylBlendsMenuItem" onClick={() => { openTool(FILES_TAB) }}>
               Files <small>tree; a file opens as a tab</small>
             </button>
@@ -339,22 +350,26 @@ export function RightPanel({ chats, tabs, tools, versions, gitSync, state, branc
                   const elsewhere = group.branch !== undefined && group.branch !== branch
                   const isOpen = row.current || !openKnown || open.has(row.id)
                   return (
-                    <button
-                      key={row.id}
-                      type="button"
-                      className="acrylBlendsHistoryRow"
-                      aria-current={row.current || undefined}
-                      data-closed={!isOpen || undefined}
-                      title={elsewhere ? `On ${group.branch}: switch to that branch to open it.` : isOpen ? undefined : 'Open it as a tab'}
-                      onClick={() => {
-                        if (elsewhere && group.branch !== undefined) switchRequests.request({ branch: group.branch, chat: row.id })
-                        else chats.show(row.id)
-                        setHistory(false)
-                      }}
-                    >
-                      {row.title}
-                      <small>{[isOpen ? 'open' : 'closed', chatTime(row.updatedAt), isOpen || elsewhere ? '' : 'opens as a tab'].filter(part => part !== '').join(' · ')}</small>
-                    </button>
+                    <div key={row.id} className="acrylBlendsHistoryItem">
+                      <button
+                        type="button"
+                        className="acrylBlendsHistoryRow"
+                        aria-current={row.current || undefined}
+                        data-closed={!isOpen || undefined}
+                        title={elsewhere ? `On ${group.branch}: switch to that branch to open it.` : isOpen ? undefined : 'Open it as a tab'}
+                        onClick={() => {
+                          if (elsewhere && group.branch !== undefined) switchRequests.request({ branch: group.branch, chat: row.id })
+                          else chats.show(row.id)
+                          setHistory(false)
+                        }}
+                      >
+                        {row.title}
+                        <small>{[isOpen ? 'open' : 'closed', chatTime(row.updatedAt), isOpen || elsewhere ? '' : 'opens as a tab'].filter(part => part !== '').join(' · ')}</small>
+                      </button>
+                      {renderSessionAction !== undefined && (
+                        <span className="acrylBlendsHistoryAction">{renderSessionAction(row.id)}</span>
+                      )}
+                    </div>
                   )
                 })}
               </Fragment>

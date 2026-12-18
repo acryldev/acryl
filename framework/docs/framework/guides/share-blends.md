@@ -7,7 +7,9 @@ it in while keeping their own changes. Sharing a single plugin is a different, s
 Every command and every output below was run on 2026-11-21 with the published packages (`acryl` 0.3.0, `@acryldev/blends` 1.7.21), as two people, Ana and
 Ben, each with a home folder of their own, against the GitHub organization `inboxxobni`. Outputs are pasted as they came, with npm's install notices left
 out and the folder names shortened to `<folder>`. You need Node.js 22.19 or newer, npm, git and `gh` signed in (`gh auth login`) to share; making an app
-from a public Blend needs no login.
+from a public Blend needs no login. With Homebrew on macOS or Linux, `brew install acryl` installs the `acryl` command (`brew upgrade acryl` updates it;
+formula: [formulae.brew.sh/formula/acryl](https://formulae.brew.sh/formula/acryl)); then `acryl new ...` replaces `npx acryl@latest new ...` in the
+commands below.
 
 ## 1. Make an app
 

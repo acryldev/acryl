@@ -1,0 +1,234 @@
+/**
+ * Install, update and remove the catalog's agents as the current user, from the recipe the catalog holds (see `install-recipe.ts`).
+ *
+ * Nothing here takes a command from a caller: a request names an agent id, and every program and argument is built from that agent's
+ * recipe. One operation runs at a time. The host's global npm prefix is the agents folder; this host can install only when that folder is
+ * writable without administrator rights. Every process and download is cancelled through one signal when the Host disposes the service.
+ */
+
+import { createHash } from 'node:crypto'
+import { constants } from 'node:fs'
+import { access, chmod, lstat, mkdir, readlink, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import type { AgentInstallStatus, AgentInstallView, InstallErrorCode, InstallHost } from './install-contract.ts'
+import type { InstallRecipe } from './install-recipe.ts'
+import { KNOWN_AGENTS, type KnownAgent } from './known-agents.ts'
+
+export interface RunResult {
+  readonly code: number
+  readonly stdout: string
+  readonly stderr: string
+}
+
+/** What the service needs from the machine: processes, the network, the platform. A test hands in fakes. */
+export interface InstallPorts {
+  readonly platform: NodeJS.Platform
+  readonly arch: string
+  /** The npm registry base URL, without a trailing slash. */
+  readonly npmRegistry: string
+  /** Run a program with no shell semantics for the arguments. Resolves with the exit code; rejects when it cannot start or is aborted. */
+  run(file: string, args: readonly string[], signal: AbortSignal): Promise<RunResult>
+  getJson(url: string, signal: AbortSignal): Promise<unknown>
+  getBytes(url: string, signal: AbortSignal): Promise<Uint8Array>
+}
+
+/** A refusal with a stable `code` (the route's error answer) and a sentence for the person. */
+export class AgentInstallError extends Error {
+  constructor(readonly code: InstallErrorCode, message: string) {
+    super(message)
+    this.name = 'AgentInstallError'
+  }
+}
+
+const VERSION_TIMEOUT_MS = 10_000
+const VERSION = /\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]*)?/
+const isMissing = (cause: unknown): boolean => typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ENOENT'
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await lstat(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** True when this user can create files in `dir`, or in the nearest folder above it that exists. */
+async function writable(dir: string): Promise<boolean> {
+  for (let current = dir; ; current = dirname(current)) {
+    try {
+      await access(current, constants.W_OK)
+      return true
+    } catch (cause) {
+      if (!isMissing(cause) || dirname(current) === current) return false
+    }
+  }
+}
+
+const tail = (text: string): string => text.trim().split('\n').slice(-4).join(' ').slice(0, 400)
+
+export class AgentInstaller {
+  private readonly stop = new AbortController()
+  private current: Promise<unknown> | undefined
+  private busy: string | undefined
+
+  constructor(private readonly ports: InstallPorts, private readonly agents: readonly KnownAgent[] = KNOWN_AGENTS) {}
+
+  /** What this host can do, and for every agent with a recipe its installed and newest versions. */
+  async view(): Promise<AgentInstallView> {
+    const { host, prefix } = await this.host()
+    const agents = await Promise.all(this.agents.flatMap(agent => agent.install === undefined ? [] : [this.status(agent, agent.install, prefix)]))
+    return { host, agents }
+  }
+
+  /** Install the agent, or update it to the newest release. @throws AgentInstallError */
+  install(id: string): Promise<AgentInstallView> {
+    return this.exclusive(id, async (agent, recipe, prefix) => {
+      if (recipe.kind === 'npm') await this.installNpm(recipe.name)
+      else if (this.ports.platform === 'win32') throw new AgentInstallError('install_not_possible', 'This agent installs with pip or a download, which is not supported on Windows yet.')
+      else if (recipe.kind === 'pip') await this.installPip(agent, recipe.name, recipe.entry, prefix)
+      else await this.installBinary(agent, recipe, prefix)
+    })
+  }
+
+  /** Remove what an install put in the agents folder. @throws AgentInstallError */
+  remove(id: string): Promise<AgentInstallView> {
+    return this.exclusive(id, async (agent, recipe, prefix) => {
+      if (recipe.kind === 'npm') {
+        await this.must(await this.ports.run('npm', ['uninstall', '-g', recipe.name], this.stop.signal), `npm could not remove ${recipe.name}`)
+        await this.emptyCache()
+      } else if (recipe.kind === 'pip') {
+        const link = join(prefix, 'bin', agent.command)
+        // Only the link this service made (into its own venv) goes; a program someone put there by hand stays.
+        if (await readlink(link).then(target => target.startsWith(join(prefix, 'venvs')), () => false)) await rm(link, { force: true })
+        await rm(join(prefix, 'venvs', recipe.name), { recursive: true, force: true })
+      } else {
+        await rm(join(prefix, 'bin', agent.command), { force: true })
+      }
+    })
+  }
+
+  /** Cancel the running operation and wait for it to end. */
+  async dispose(): Promise<void> {
+    this.stop.abort()
+    await this.current?.catch(() => {})
+  }
+
+  private exclusive(id: string, work: (agent: KnownAgent, recipe: InstallRecipe, prefix: string) => Promise<void>): Promise<AgentInstallView> {
+    const agent = this.agents.find(candidate => candidate.id === id)
+    if (agent?.install === undefined) return Promise.reject(new AgentInstallError('unknown_agent', `No installable agent has the id "${id}".`))
+    if (this.stop.signal.aborted) return Promise.reject(new AgentInstallError('install_failed', 'The Host is shutting down.'))
+    if (this.busy !== undefined) return Promise.reject(new AgentInstallError('install_busy', `Another install is running (${this.busy}); wait for it to finish.`))
+    const recipe = agent.install
+    this.busy = agent.label
+    const run = (async () => {
+      const { host, prefix } = await this.host()
+      if (prefix === undefined) throw new AgentInstallError('install_not_possible', host.canInstall ? 'This host cannot install agents.' : host.reason)
+      await work(agent, recipe, prefix)
+      return await this.view()
+    })()
+    this.current = run
+    return run.finally(() => { this.busy = undefined })
+  }
+
+  /** The agents folder is npm's global prefix; it must be writable without root. */
+  private async host(): Promise<{ readonly host: InstallHost; readonly prefix?: string }> {
+    let prefix: string
+    try {
+      const result = await this.ports.run('npm', ['prefix', '-g'], this.stop.signal)
+      prefix = result.stdout.trim()
+      if (result.code !== 0 || prefix === '') return { host: { canInstall: false, reason: 'npm could not say where it installs programs.' } }
+    } catch (cause) {
+      if (this.stop.signal.aborted) throw cause
+      return { host: { canInstall: false, reason: 'npm was not found on this machine, so agents cannot be installed from here.' } }
+    }
+    for (const dir of [prefix, join(prefix, 'bin'), join(prefix, 'lib', 'node_modules')]) {
+      if (!await writable(dir)) return { host: { canInstall: false, reason: `Installing here needs administrator rights (${dir} is not writable by this user).` } }
+    }
+    return { host: { canInstall: true }, prefix }
+  }
+
+  private async status(agent: KnownAgent, recipe: InstallRecipe, prefix: string | undefined): Promise<AgentInstallStatus> {
+    const [version, latest, managed] = await Promise.all([
+      this.installedVersion(agent.command),
+      this.latest(recipe).catch(() => undefined),
+      prefix === undefined ? false : exists(join(prefix, this.ports.platform === 'win32' ? '' : 'bin', this.ports.platform === 'win32' ? `${agent.command}.cmd` : agent.command)),
+    ])
+    return { id: agent.id, recipe: recipe.kind, version, latest: latest?.version ?? null, sizeBytes: latest?.sizeBytes ?? null, managed }
+  }
+
+  private async installedVersion(command: string): Promise<string | null> {
+    try {
+      const result = await this.ports.run(command, ['--version'], AbortSignal.any([this.stop.signal, AbortSignal.timeout(VERSION_TIMEOUT_MS)]))
+      return result.code === 0 ? VERSION.exec(`${result.stdout}\n${result.stderr}`)?.[0] ?? null : null
+    } catch {
+      return null
+    }
+  }
+
+  private async latest(recipe: InstallRecipe): Promise<{ readonly version: string; readonly sizeBytes: number | null }> {
+    if (recipe.kind === 'binary') return { version: recipe.version, sizeBytes: null }
+    const signal = AbortSignal.any([this.stop.signal, AbortSignal.timeout(15_000)])
+    if (recipe.kind === 'pip') {
+      const body = await this.ports.getJson(`https://pypi.org/pypi/${encodeURIComponent(recipe.name)}/json`, signal) as { info?: { version?: unknown } }
+      if (typeof body.info?.version !== 'string') throw new Error('PyPI sent no version')
+      return { version: body.info.version, sizeBytes: null }
+    }
+    const body = await this.ports.getJson(`${this.ports.npmRegistry}/${encodeURIComponent(recipe.name)}/latest`, signal) as { version?: unknown; dist?: { unpackedSize?: unknown } }
+    if (typeof body.version !== 'string') throw new Error('the registry sent no version')
+    return { version: body.version, sizeBytes: typeof body.dist?.unpackedSize === 'number' ? body.dist.unpackedSize : null }
+  }
+
+  private async must(result: RunResult, what: string): Promise<void> {
+    if (result.code !== 0) throw new AgentInstallError('install_failed', `${what}: ${tail(result.stderr || result.stdout)}`)
+  }
+
+  /** npm keeps every download in its cache; an agent is hundreds of megabytes, so the cache is emptied after each change. */
+  private async emptyCache(): Promise<void> {
+    await this.ports.run('npm', ['cache', 'clean', '--force'], this.stop.signal).catch((cause: unknown) => { if (this.stop.signal.aborted) throw cause })
+  }
+
+  private async installNpm(name: string): Promise<void> {
+    try {
+      await this.must(await this.ports.run('npm', ['install', '-g', `${name}@latest`], this.stop.signal), `npm could not install ${name}`)
+    } finally {
+      await this.emptyCache()
+    }
+  }
+
+  private async installPip(agent: KnownAgent, name: string, entry: string, prefix: string): Promise<void> {
+    const venv = join(prefix, 'venvs', name)
+    const python = join(venv, 'bin', 'python')
+    const fresh = !await exists(python)
+    try {
+      if (fresh) {
+        await mkdir(join(prefix, 'venvs'), { recursive: true })
+        const made = await this.ports.run('python3', ['-m', 'venv', venv], this.stop.signal).catch((cause: unknown) => {
+          throw isMissing(cause) ? new AgentInstallError('install_failed', 'python3 was not found on this machine, so this agent cannot be installed.') : cause
+        })
+        await this.must(made, 'python3 could not create the environment')
+      }
+      await this.must(await this.ports.run(python, ['-m', 'pip', 'install', '--upgrade', '--no-cache-dir', name], this.stop.signal), `pip could not install ${name}`)
+      if (!await exists(join(venv, 'bin', entry))) throw new AgentInstallError('install_failed', `${name} installed but has no "${entry}" program.`)
+      await mkdir(join(prefix, 'bin'), { recursive: true })
+      const link = join(prefix, 'bin', agent.command)
+      await rm(link, { force: true })
+      await symlink(join(venv, 'bin', entry), link)
+    } catch (cause) {
+      if (fresh) await rm(venv, { recursive: true, force: true })
+      throw cause
+    }
+  }
+
+  private async installBinary(agent: KnownAgent, recipe: Extract<InstallRecipe, { kind: 'binary' }>, prefix: string): Promise<void> {
+    const file = recipe.files[`${this.ports.platform}-${this.ports.arch}`]
+    if (file === undefined) throw new AgentInstallError('install_not_possible', `${agent.label} has no download for ${this.ports.platform} ${this.ports.arch}.`)
+    const bytes = await this.ports.getBytes(file.url, this.stop.signal)
+    if (createHash('sha256').update(bytes).digest('hex') !== file.sha256) throw new AgentInstallError('install_failed', `The ${agent.label} download does not match its published checksum, so it was not installed.`)
+    const target = join(prefix, 'bin', agent.command)
+    await mkdir(dirname(target), { recursive: true })
+    await writeFile(`${target}.part`, bytes, { mode: 0o755 })
+    await chmod(`${target}.part`, 0o755)
+    await rename(`${target}.part`, target)
+  }
+}

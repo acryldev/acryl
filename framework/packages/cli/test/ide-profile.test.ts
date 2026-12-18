@@ -65,15 +65,30 @@ test("the frame's row is told the app's page, and the IDE's workbench is not mou
 
 test("the overlay mounts the frame rows and leaves DSH's own brand row out", () => {
   const overlay = ideProfilePlan(input).overlay
-  for (const entry of FRAME_PACKAGES)
+  for (const entry of FRAME_PACKAGES) {
+    const id = entry.row ?? entry.name
+    const shownId = id.startsWith('@') ? `'${id}'` : id
     assert.match(
       overlay,
-      new RegExp(
-        `- id: ${entry.row ?? entry.name}\\n\\s+name: '?${entry.name.replaceAll('/', '\\/')}'?`,
-        'u',
-      ),
+      new RegExp(`- id: ${shownId}\\n\\s+name: '?${entry.name.replaceAll('/', '\\/')}'?`, 'u'),
     )
+  }
   assert.match(overlay, /- id: ui-brand-official\n {2}disabled: true/u)
+})
+
+test('the frame mounts the UI library and Continue in the cloud on its own chats', () => {
+  const plan = ideProfilePlan(input)
+  const cloud = FRAME_PACKAGES.find((entry) => entry.name === '@acryldev/cloud-sessions')
+  assert.ok(cloud, 'the frame package list includes @acryldev/cloud-sessions')
+  assert.equal(cloud.row ?? cloud.name, '@acryldev/cloud-sessions')
+  assert.match(
+    plan.overlay,
+    /- id: '@acryldev\/cloud-sessions'\n {6}name: '@acryldev\/cloud-sessions'/u,
+  )
+  assert.match(plan.overlay, /- id: '@acryl\/ui'\n {6}name: '@acryldev\/ui'/u)
+  const manifest = JSON.parse(plan.packageJson)
+  assert.equal(manifest.dependencies['@acryldev/cloud-sessions'], SPECS['@acryldev/cloud-sessions'])
+  assert.equal(manifest.dependencies['@acryldev/ui'], SPECS['@acryl/ui'])
 })
 
 test("the frame leaves DSH's Office converter out: its row is off and npm installs the empty placeholder for its 153 MB engines", () => {
@@ -494,4 +509,19 @@ test('an owned frame package is mounted from its built copy in plugins/, and a r
       .join('\n'),
     /name: \.\/plugins\/blends-frame\/lib\/index\.js/u,
   )
+})
+
+test('an app renamed after it was made keeps the profile its launcher already runs on, so its chats stay where they are', () => {
+  const app = folder()
+  writeFileSync(join(app, 'package.json'), '{ "name": "acryl", "private": true }\n')
+  applyIdeProfile(app, { ...input, appName: 'acryl' })
+  assert.match(
+    readFileSync(join(app, 'scripts/ide-host.mjs'), 'utf8'),
+    /^const profileName = 'acrylblends-acryl'$/mu,
+  )
+  // The package is renamed (a hosted box took its own name); regenerating must not move it to acrylblends-invite-proof.
+  writeFileSync(join(app, 'package.json'), '{ "name": "invite-proof", "private": true }\n')
+  const again = planIdeProfileWrite(app, { ...input, appName: 'invite-proof' })
+  assert.equal(again.plan.profile, 'acrylblends-acryl')
+  assert.equal(again.files.find((file) => file.file === 'scripts/ide-host.mjs')?.state, 'same')
 })

@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/coding-capabilities",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "How ACRYL's coding capabilities compose on each product surface: the Loader rows, the packages a surface must make resolvable, and the shell-mode split. The Blueprint vocabulary stays in @acryldev/harness-runtime.",
   "license": "MIT",
   "repository": {
@@ -52,13 +52,14 @@
     "@acryldev/ui-tui": "workspace:*",
     "@acryldev/workspace": "workspace:*",
     "@acryldev/cordis-plugin-market": "workspace:*",
-    "@acryldev/brand-client": "workspace:*"
+    "@acryldev/brand-client": "workspace:*",
+    "@acryldev/cloud-sessions": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.20.0",
     "tsdown": "0.22.2",
     "typescript": "6.0.3",
-    "vitest": "4.1.11"
+    "vitest": "4.1.12"
   },
   "files": [
     "lib/**"

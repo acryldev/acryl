@@ -1,4 +1,4 @@
-import type { AgentId, WorkspacePtyView } from '../../pty/contract.ts'
+import type { AgentId, WorkspacePtyListEntry, WorkspacePtyView } from '../../pty/contract.ts'
 import type { TerminalSize, WorkspacePtyApi } from '../terminal/pty-api.ts'
 
 /**
@@ -34,6 +34,10 @@ export class WorkspacePtyClient implements WorkspacePtyApi {
 
   read(id: string): Promise<WorkspacePtyView> {
     return this.api.read(id)
+  }
+
+  list(): Promise<readonly WorkspacePtyListEntry[]> {
+    return this.api.list()
   }
 
   write(id: string, data: string): Promise<void> {

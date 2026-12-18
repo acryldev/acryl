@@ -72,17 +72,25 @@ allowBuilds:
 
 overrides:
   koffi: 3.1.5
+  # 2026-12-17 Dependabot: @deepseek-ai/dsh-mcp-client pins @modelcontextprotocol/client 2.0.0 exactly; ^2.3.0 carries the OAuth/redirect fixes (GHSA-6qxp-vccf-f47h, GHSA-6prh-2h8m-c8cw).
+  '@modelcontextprotocol/client': ^2.3.0
   # Nothing loads DeepSeek Harness's native internals add-on: ACRYL's profile resolution (runtime/harness-runtime/src/profile-resolution)
   # runs on Node's public module hooks, and the Cordis Loader falls back to plain import() without it. The add-on accepts only the Electron
   # builds named in its binary, so leaving it installed would tie Desktop to them again.
   node-addon-require-builtin: '-'
   # DSH 0.2.0-rc.2 pins pi-ai ^0.87.1, whose catalog stops at Claude Haiku 4.5, Sonnet 5 and Opus 5; 1.1.0 adds the 5.5 models (owner, 2026-10-11).
   '@earendil-works/pi-ai': 1.1.0
+  # 2026-12-17 Dependabot: @deepseek-ai/libreoffice-kit@0.1.5 pins fflate 0.8.2 exactly; ^0.8.3 fixes the ZIP64 infinite loop (GHSA-px8p-9vwx-vf98).
+  fflate: ^0.8.3
 
 # Published DSH client packages declare React types in generated public APIs but
 # omit the type package from their manifests. Their web surface is React 18;
 # the terminal agent (acryldev/acryl-terminal) separately owns its React 19 types.
 packageExtensions:
+  # 2026-12-17 Dependabot: @google/genai's optional peer @modelcontextprotocol/sdk auto-installed 1.30.0; install the fixed line.
+  '@google/genai@2.21.0':
+    dependencies:
+      '@modelcontextprotocol/sdk': ^1.32.0
   '@deepseek-ai/dsh-client-ui-primitives@${upstream.runtimePackageVersion}':
     dependencies:
       '@types/react': 18.3.31

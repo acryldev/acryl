@@ -6,7 +6,7 @@
 import { spawn } from 'node:child_process'
 import { ProcessTerminal, TuiMainScreen, matchesKey } from '@earendil-works/pi-tui'
 import { keyProblem, saveModelKey } from '@acryldev/launcher'
-import { createNodeLauncher, webboxesDeployUrl } from '@acryldev/launcher-desktop/node'
+import { createNodeLauncher, webboxesDeployBlendUrl, webboxesDeployUrl } from '@acryldev/launcher-desktop/node'
 import { isPaletteForced, paletteModeFromEnv, paletteTheme, schemeOfBackground } from '@acryldev/ui-tui/scheme'
 import { TICK_MS, colorEnabled } from './brand.js'
 import { createControlCenterView } from './view.js'
@@ -46,6 +46,7 @@ export function runLauncher({ env = process.env, terminal = new ProcessTerminal(
       service,
       model: { problem: (key, provider) => keyProblem(key, provider), save: (key, provider) => saveModelKey(home, key, provider) },
       deployUrl: webboxesDeployUrl,
+      deployBlendUrl: webboxesDeployBlendUrl,
       open,
       theme,
       color,

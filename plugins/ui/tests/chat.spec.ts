@@ -18,6 +18,7 @@ const startPage = (): SessionState => ({ blank: true, awaitingFirstTurn: true, p
 async function mount(session: SessionState, activeTargets: Set<string> = new Set()) {
   const ctx = new Context()
   const notices: Array<[string, string]> = []
+  const blocks: Array<[string, { reason: string } | undefined]> = []
   const scope = {}
   ctx.provide('sessions' as never, {
     scope: (id: unknown) => id === SID ? scope : undefined,
@@ -26,11 +27,12 @@ async function mount(session: SessionState, activeTargets: Set<string> = new Set
   ctx.provide('uiConversation' as never, { binding: () => ({ snapshot: { getSnapshot: () => ({ views: {}, activeTargets }) } }) } as never)
   ctx.provide('conversation' as never, {
     input: { for: (actx: unknown) => ({ notify: (level: string, text: string) => { if (actx === scope) notices.push([level, text]) } }) },
+    blocks: { set: (id: string, block: { reason: string } | undefined) => { blocks.push([id, block]) } },
   } as never)
   ctx.provide('theme' as never, { overrideTokens: () => () => {} } as never)
   const fiber = ctx.plugin(client)
   await fiber
-  return { ctx, notices, fiber }
+  return { ctx, notices, blocks, fiber }
 }
 
 describe('acrylChat: the chat as ACRYL client plugins see it', () => {
@@ -48,6 +50,24 @@ describe('acrylChat: the chat as ACRYL client plugins see it', () => {
     expect(ctx.acrylChat.phase('s-other' as ChatSessionId)).toBeUndefined()
     expect(ctx.acrylChat.notice('s-other' as ChatSessionId, 'info', 'elsewhere')).toBe(false)
     expect(notices).toEqual([['error', 'no such plugin']])
+  })
+
+  it('raises and clears a composer block through the conversation service, and is a no-op without one', async () => {
+    const { ctx, blocks } = await mount(startPage())
+    expect(ctx.acrylChat.block(SID, 'Running in the cloud on work-box. Bring it back to continue here.')).toBe(true)
+    expect(ctx.acrylChat.block(SID, undefined)).toBe(true)
+    expect(blocks).toEqual([
+      ['s-1', { reason: 'Running in the cloud on work-box. Bring it back to continue here.' }],
+      ['s-1', undefined],
+    ])
+    await ctx.fiber.dispose()
+    const bare = new Context()
+    bare.provide('sessions' as never, { scope: () => undefined } as never)
+    bare.provide('theme' as never, { overrideTokens: () => () => {} } as never)
+    const bareFiber = bare.plugin(client)
+    await bareFiber
+    expect(bare.acrylChat.block(SID, 'x')).toBe(false)
+    await bareFiber.dispose()
   })
 
   it('is withdrawn when the plugin unloads', async () => {

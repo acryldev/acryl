@@ -1,0 +1,3 @@
+- insert:
+    - id: acryl-cloud-sessions
+      name: '@acryldev/cloud-sessions'

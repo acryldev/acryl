@@ -32,7 +32,7 @@ export const LAUNCHER_HELP = `The ACRYL launcher is the first screen of ACRYL (W
 - Add a folder (top): puts an app you already have in the list ("acryl apps add <folder>").
 - Build installer (an app's panel): an installer of the app for this computer (DMG on macOS, .exe on Windows, .deb on Linux) that carries everything it needs, into ACRYL's installers folder; it runs as the screen's job (5-15 minutes).
 - Plugins of a running app (its card's panel): "Pull a plugin" takes github:owner/repo@version; "Share plugin" shows exactly what would be published and sends nothing until the person clicks "Yes, publish". An agent never publishes: it can only prepare the plan.
-- Running, Made by agents, Updates (not built yet), WebBoxes.ai (deploy is coming), Health (Node, npm and the model key), Settings (the look: ACRYL ADE or acryl.dev).
+- Running, Made by agents, Updates, WebBoxes.ai (Deploy to WebBoxes.ai on an app's panel opens WebBoxes.ai's New WebBox form with its GitHub repository filled in; an app without a GitHub remote says to Share it to GitHub first), Health (Node, npm and the model key), Settings (the look: ACRYL ADE or acryl.dev).
 - Assistant (left nav): this panel. ACRYL ADE (the agentic development environment) opens from its card on My apps.
 Tools: acryl_launcher_apps lists the apps; acryl_launcher_new_app, _start_app and _stop_app change them; acryl_launcher_build_installer builds an app's installer; acryl_launcher_blends searches the registry; acryl_launcher_plugin_catalog searches the Cordis plugin catalog (kind, domain, the source to pull); acryl_launcher_plugins and _pull_plugin work on a running app; acryl_launcher_publish_plan prepares a publish for the person to confirm.`
 

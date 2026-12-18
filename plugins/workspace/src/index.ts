@@ -8,6 +8,9 @@ import type { Acryl } from '@acryldev/blends'
 import { trustedFront } from '@acryldev/blends/loopback-only'
 import type {} from '@acryldev/blends/cordis/router'
 import type {} from '@acryldev/blends/cordis/router-http'
+import { nodeInstallPorts } from './agents/install-node-ports.ts'
+import { agentInstallRoutes } from './agents/install-route.ts'
+import { AgentInstaller } from './agents/install-service.ts'
 import { agentRoutes } from './agents/route.ts'
 import { AgentCatalog } from './agents/catalog.ts'
 import { agentSettingsFile, agentsFile, createFileCatalogStore } from './agents/file-store.ts'
@@ -25,7 +28,7 @@ import { WORKSPACE_API_PREFIX, privateApi } from './private-route.ts'
 import { PROJECTS_NAMESPACE, ProjectRegistry, ProjectsSchema } from './projects/registry.ts'
 import { createKeepAlive, projectRoutes } from './projects/route.ts'
 import { registerWorkspaceTools } from './projects/tools.ts'
-import { WORKSPACE_PTY_STREAM_PATH } from './pty/contract.ts'
+import { WORKSPACE_PTY_STREAM_PATH, WORKSPACE_PTY_WATCH_PATH } from './pty/contract.ts'
 import { spawnNodePty } from './pty/node-pty-spawn.ts'
 import { ptyRoutes } from './pty/route.ts'
 import { WorkspacePtyRegistry } from './pty/service.ts'
@@ -110,6 +113,8 @@ export function apply(ctx: Context, config: WorkspaceConfig = {}): void {
     settings = agentSettings
     void catalog.load().catch(reportHostError.bind(undefined, 'load custom agents'))
     void agentSettings.load().catch(reportHostError.bind(undefined, 'load agent settings'))
+    // Installs of catalog agents run npm, pip and downloads as the current user; disposal cancels them.
+    const agentInstaller = new AgentInstaller(nodeInstallPorts())
     const workspaceGit = new WorkspaceGit()
     const workspaceFiles = new WorkspaceFiles({
       // Only a git worktree root is a place the editor may touch; a failed check surfaces as a bad path.
@@ -168,6 +173,7 @@ export function apply(ctx: Context, config: WorkspaceConfig = {}): void {
       built.routes = [
         ptyRoutes(workspacePty, reportHostError),
         agentRoutes(catalog, agentSettings, reportHostError),
+        agentInstallRoutes(agentInstaller, reportHostError),
         agentStatusRoutes(statusToken, agentStatus, reportHostError),
         capabilityRoutes(() => ({
           chat: services.get('agents') !== undefined,
@@ -183,18 +189,19 @@ export function apply(ctx: Context, config: WorkspaceConfig = {}): void {
     } catch (cause) {
       for (const release of releases.reverse()) release()
       void workspaceGit.dispose()
+      void agentInstaller.dispose()
       throw cause
     }
     return async () => {
       for (const release of releases.reverse()) release()
-      await Promise.all([workspacePty.disposeAll(), workspaceGit.dispose()])
+      await Promise.all([workspacePty.disposeAll(), workspaceGit.dispose(), agentInstaller.dispose()])
     }
   }, '@acryldev/workspace: PTY table, git, files, projects and agents')
   if (built.routes === undefined || built.pty === undefined) throw new Error('@acryldev/workspace: the routes were not built')
   const upgrade = ctx.routerHttp.upgrades()
   // Removing the mount ends the requests still in flight, the project event streams among them.
   ctx.router.route('/', privateApi(...built.routes, ptyStreamRoutes(built.pty, upgrade, reportHostError)))
-  ctx.routerHttp.mount(WORKSPACE_API_PREFIX, { upgrade: [WORKSPACE_PTY_STREAM_PATH] })
+  ctx.routerHttp.mount(WORKSPACE_API_PREFIX, { upgrade: [WORKSPACE_PTY_STREAM_PATH, WORKSPACE_PTY_WATCH_PATH] })
 }
 
 /** The agent's workspace tools, exported so the runtime can check their schemas against DSH's own compiler. */

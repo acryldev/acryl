@@ -22,6 +22,7 @@ export type AcrylCodingCapabilityId =
   | 'authorization'
   | 'acryl-settings'
   | 'workspace'
+  | 'cloud-sessions'
   | 'plugin-admin'
   | 'sign-in'
   | 'launcher-screen'
@@ -167,6 +168,15 @@ export const CODING_CAPABILITY_COMPOSITIONS: readonly CodingCapabilityCompositio
     requiresPackages: ['@acryldev/app-shell', '@acryldev/workspace'],
     loaderPatches: [
       { insert: [{ id: 'acryl-app-shell', name: '@acryldev/app-shell' }, { id: 'acryl-workspace', name: '@acryldev/workspace' }] },
+    ],
+  },
+  {
+    // Continue in the cloud (T102): the chat header button, the action on a cold chat's row in the workspace tree, and the Host state/preflight routes.
+    id: 'cloud-sessions',
+    surfaces: ['desktop', 'web'],
+    requiresPackages: ['@acryldev/cloud-sessions'],
+    loaderPatches: [
+      { insert: [{ id: 'acryl-cloud-sessions', name: '@acryldev/cloud-sessions' }] },
     ],
   },
   {

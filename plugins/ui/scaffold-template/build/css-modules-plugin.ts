@@ -6,7 +6,7 @@
  * only the virtual-module plumbing is condensed. Replace this file with an import if DSH ever exports the plugin.
  */
 import { readFile } from 'node:fs/promises'
-import { basename, resolve, dirname } from 'node:path'
+import { basename, dirname, relative, resolve, sep } from 'node:path'
 import { transform } from 'lightningcss'
 
 const PREFIX = '\0dsh-css:'
@@ -29,6 +29,13 @@ function styleInjectionModule(id: string, fileId: string, css: string, classMap:
 }
 
 /**
+ * A module's virtual id names it by its path relative to the package being built (the build's working folder), never an absolute one: Lightning CSS
+ * hashes class names from that name and rolldown writes it into region comments, so the same source builds to the same bytes in any checkout
+ * (tasks.md T104: absolute paths made every release depend on the folder it was built in).
+ */
+const packagePath = (absolute: string): string => relative(process.cwd(), absolute).split(sep).join('/')
+
+/**
  * The rolldown plugin.
  * @param id - plugin id (package name), stamped onto the style tags.
  * @returns the plugin object for tsdown's `plugins` option.
@@ -38,13 +45,13 @@ export function cssModulesInline(id: string) {
     name: 'dsh-css-modules-inline',
     resolveId(source: string, importer: string | undefined): string | null {
       if (!source.endsWith('.module.css')) return null
-      const absolute = importer === undefined ? source : resolve(dirname(importer.replace(/^\0dsh-css:/u, '')), source)
-      return PREFIX + absolute + SUFFIX
+      const from = importer?.startsWith(PREFIX) === true ? resolve(importer.slice(PREFIX.length, -SUFFIX.length)) : importer
+      return PREFIX + packagePath(from === undefined ? resolve(source) : resolve(dirname(from), source)) + SUFFIX
     },
     async load(virtualId: string): Promise<string | null> {
       if (!virtualId.startsWith(PREFIX)) return null
       const fileId = virtualId.slice(PREFIX.length, -SUFFIX.length)
-      const { code, exports: cssExports } = transform({ filename: fileId, code: await readFile(fileId), cssModules: { pattern: '[hash]_[local]' }, minify: true })
+      const { code, exports: cssExports } = transform({ filename: fileId, code: await readFile(resolve(fileId)), cssModules: { pattern: '[hash]_[local]' }, minify: true })
       const classMap: Record<string, string> = {}
       for (const [local, exp] of Object.entries(cssExports ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) classMap[local] = exp.name
       return styleInjectionModule(id, fileId, code.toString(), classMap)

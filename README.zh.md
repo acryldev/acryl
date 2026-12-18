@@ -41,6 +41,15 @@ curl -fsSL https://acryl.dev/install.sh | bash
 irm https://acryl.dev/install.ps1 | iex
 ```
 
+**Homebrew（macOS 和 Linux）**
+```sh
+brew install acryl
+acryl
+```
+[Homebrew 公式页面](https://formulae.brew.sh/formula/acryl)。`brew upgrade acryl` 用来更新。
+
+Packages: https://www.npmjs.com/org/acryldev (npm)
+
 **开发者：** `npx acryl@latest`
 
 ## ACRYL 是什么
@@ -51,6 +60,8 @@ irm https://acryl.dev/install.ps1 | iex
 ## 一条命令开始
 
 需要 Node.js 22.19 或更新版本、npm 和 git。不用先安装任何东西：运行时 `npx` 会自动获取 ACRYL。
+
+在 macOS 或 Linux 上装有 [Homebrew](https://brew.sh) 时，`brew install acryl` 会安装 `acryl` 命令（`brew upgrade acryl` 用来更新）；之后同样的命令可以不带 `npx` 使用：`acryl`、`acryl --gui`、`acryl --web`、`acryl new my-app`。公式页面：[formulae.brew.sh/formula/acryl](https://formulae.brew.sh/formula/acryl)。
 
 | 命令 | 打开什么 |
 | --- | --- |
@@ -105,6 +116,90 @@ Blend 仓库里：[ACRYL Control Center](https://github.com/acrylblends/63-acryl
 
 ACRYL 构建在 [Cordis](https://github.com/cordiverse/cordis)（可组合插件的元框架）之上，聊天智能体使用固定版本的
 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)。ACRYL 与 DeepSeek 没有隶属关系，也未获其授权或认可。
+
+## 软件包
+
+本仓库中的每个可复用包都以 `@acryldev` 作用域发布到 [npmjs.com](https://www.npmjs.com/)。每个包都链接到其 npm 页面：
+
+| 包 | 作用 |
+| --- | --- |
+| [`@acryldev/absent`](https://www.npmjs.com/package/@acryldev/absent) | 空占位包，用于替代 ACRYLBLENDS 应用不安装的包（DSH 引入的 LibreOffice 引擎）。 |
+| [`@acryldev/agent`](https://www.npmjs.com/package/@acryldev/agent) | 离线智能体：确定性模型、工具、记忆，以及每次运行持有一份步骤预算的子 fiber。 |
+| [`@acryldev/agent-control`](https://www.npmjs.com/package/@acryldev/agent-control) | Agent Control（规格 041）：面向 ACRYL 自身窗口的受控快照与操作接口，一个用于 Web 和桌面端的 Cordis 插件。 |
+| [`@acryldev/agent-panel`](https://www.npmjs.com/package/@acryldev/agent-panel) | 应用内聊天面板：用户输入需求，应用自己的智能体（或 Claude Code、Codex、pi）通过 door 构建，并在安装插件后刷新页面。 |
+| [`@acryldev/app-context`](https://www.npmjs.com/package/@acryldev/app-context) | 应用构建器的文档包：给 ACRYL IDE 智能体的路由索引、已验证的示例插件，以及在编写插件前指向它们的提示词段落。 |
+| [`@acryldev/app-persistence`](https://www.npmjs.com/package/@acryldev/app-persistence) | 把 ACRYL 应用保存到自己的 git 仓库：密钥检查、私有/公开保护、提交与推送，以及通过用户自己的 gh 登录连接远程仓库。 |
+| [`@acryldev/app-save`](https://www.npmjs.com/package/@acryldev/app-save) | 在应用内部把 ACRYL 应用保存到自己的 git 仓库（/app save、/app connect）：密钥检查和私有转公开保护，使用用户自己的 git 与 gh。 |
+| [`@acryldev/app-settings`](https://www.npmjs.com/package/@acryldev/app-settings) | 应用主目录中单个 YAML 文件里的按命名空间校验的设置：默认值、基础层、存储层、监听与更新。 |
+| [`@acryldev/app-shell`](https://www.npmjs.com/package/@acryldev/app-shell) | 通用的三栏桌面/Web 应用框架（品牌侧栏、主区域、可调整的详情栏、主题、平台标题栏间距），供任何 ACRYL Blend 的领域插件作为主界面。 |
+| [`@acryldev/blends`](https://www.npmjs.com/package/@acryldev/blends) | Acryl Web 框架（import { Acryl } from "acrylblends"）以及用于搭建 Cordis 应用的 acrylblends 命令。 |
+| [`@acryldev/blends-core`](https://www.npmjs.com/package/@acryldev/blends-core) | ACRYL Blends 格式（blends.acryl.dev/v1alpha1）：解析、校验、解析引用、编译、锁定和检查 Blueprint 与 Blend 清单。 |
+| [`@acryldev/blends-frame`](https://www.npmjs.com/package/@acryldev/blends-frame) | ACRYL Blends frame：围绕正在构建的应用的工作台，含顶栏、左侧分支与版本、中间画布、右侧智能体，一个带 Host 与客户端部分的 Cordis 插件。 |
+| [`@acryldev/brand`](https://www.npmjs.com/package/@acryldev/brand) | Web 与桌面客户端的可配置品牌：产品名、标记、强调色、字体和页面标题，由插件行的配置设置。 |
+| [`@acryldev/brand-client`](https://www.npmjs.com/package/@acryldev/brand-client) | DSH Web 客户端侧栏与会话头部的 ACRYL 品牌槽位实现，是 @deepseek-ai/dsh-client-ui-brand-official 的可替换对应物。 |
+| [`@acryldev/builder`](https://www.npmjs.com/package/@acryldev/builder) | 智能体构建自身应用的工具：写入、安装、读取、列出和移除扩展，返回真实结果。 |
+| [`@acryldev/cloud-sessions`](https://www.npmjs.com/package/@acryldev/cloud-sessions) | 在云端继续：在 ACRYL 与 WebBoxes box 之间迁移 DSH 对话，入口在聊天头部和聊天列表行。 |
+| [`@acryldev/coding-capabilities`](https://www.npmjs.com/package/@acryldev/coding-capabilities) | ACRYL 编码能力在各产品界面上的组合方式：Loader 行、界面必须可解析的包以及 shell 模式划分。 |
+| [`@acryldev/command-reply`](https://www.npmjs.com/package/@acryldev/command-reply) | 在 Web 与桌面开始页显示宿主命令回复，适用于会话尚未绘制的场景（规格 049 T002）。 |
+| [`@acryldev/control`](https://www.npmjs.com/package/@acryldev/control) | 面向 ACRYL 的宿主无关 Cordis 控制平面。 |
+| [`@acryldev/cordis-plugin-market`](https://www.npmjs.com/package/@acryldev/cordis-plugin-market) | 社区插件发现与受管包操作，适用于 Cordis 产品（ACRYL 与原生 DeepSeek Harness）。 |
+| [`@acryldev/create-blends`](https://www.npmjs.com/package/@acryldev/create-blends) | 创建一个 Acryl 应用：npm create @acryldev/blends@latest。 |
+| [`@acryldev/db`](https://www.npmjs.com/package/@acryldev/db) | ACRYL db 端口：插件通过 inject: ['db'] 看到的关系数据库，无论由哪个提供者提供，支持编号 SQL 迁移和一致性测试套件。 |
+| [`@acryldev/db-pglite`](https://www.npmjs.com/package/@acryldev/db-pglite) | ACRYL db 端口的嵌入式 Postgres 提供者，一个 Cordis 插件：PGlite（WebAssembly 中的 Postgres），数据目录在应用主目录，无需服务器。 |
+| [`@acryldev/db-postgres`](https://www.npmjs.com/package/@acryldev/db-postgres) | ACRYL db 端口的 Postgres 提供者，一个 Cordis 插件：连接 Postgres 或 Supabase 服务器（DATABASE_URL），应用编号迁移并提供 db。 |
+| [`@acryldev/db-sqlite`](https://www.npmjs.com/package/@acryldev/db-sqlite) | ACRYL db 端口的 SQLite 提供者，一个 Cordis 插件：打开一个 node:sqlite 文件，应用编号迁移并提供 db。 |
+| [`@acryldev/desktop-shell`](https://www.npmjs.com/package/@acryldev/desktop-shell) | 把应用作为桌面应用运行：应用自有服务器上的 Electron 窗口，npm run desktop；应用代码不直接导入 electron。 |
+| [`@acryldev/desktop-web`](https://www.npmjs.com/package/@acryldev/desktop-web) | 把普通 Acryl 应用（export default app）作为桌面应用运行：应用自有服务器上的 Electron 窗口，应用代码不直接导入 electron。 |
+| [`@acryldev/diagnostics`](https://www.npmjs.com/package/@acryldev/diagnostics) | 日志文件、密钥脱敏、Cordis 文件导出器以及各 ACRYL 界面共用的支持归档。 |
+| [`@acryldev/door`](https://www.npmjs.com/package/@acryldev/door) | ACRYL 框架应用的 door，一个 Cordis 插件：在应用目录工作的智能体查看并操作运行页面（快照、引用、点击、输入等）并实时安装插件，仅限本机回环。 |
+| [`@acryldev/driver-acp`](https://www.npmjs.com/package/@acryldev/driver-acp) | 在智能体面板中使用任何支持 Agent Client Protocol（ACP）的智能体作为聊天：DeepSeek Harness（dsh --profile acp）是首个预设。 |
+| [`@acryldev/driver-pty`](https://www.npmjs.com/package/@acryldev/driver-pty) | 在运行中的应用的智能体面板里提供真实终端运行编码智能体（claude、codex、pi 或任意程序），智能体在自己的交互模式中通过 door 构建。 |
+| [`@acryldev/drivers`](https://www.npmjs.com/package/@acryldev/drivers) | 智能体面板与驱动插件所依据的驱动契约：聊天与终端驱动、事件和注册表，不依赖 Cordis。 |
+| [`@acryldev/durable`](https://www.npmjs.com/package/@acryldev/durable) | 持久化智能体会话：基于 SQLite 的崩溃安全对话、任务与文档运行时，含面向 OpenAI 兼容端点的模型层。 |
+| [`@acryldev/extensions`](https://www.npmjs.com/package/@acryldev/extensions) | 在应用运行时安装、更新、移除和重载插件；失败的更新会恢复上一版本，并记录每次变更。 |
+| [`@acryldev/feedback`](https://www.npmjs.com/package/@acryldev/feedback) | 来自应用用户的反馈：每页都有 Feedback 按钮，用户可指出具体元素或选择不指定并发送反馈，frame 在构建者左侧面板显示。 |
+| [`@acryldev/harness-runtime`](https://www.npmjs.com/package/@acryldev/harness-runtime) | 围绕 DeepSeek Harness 引擎的 ACRYL 运行时：解析并组合各界面配置、应用实例与目录、插件生命周期与诊断、固定 pnpm 以及会话桥接。 |
+| [`@acryldev/home`](https://www.npmjs.com/package/@acryldev/home) | 应用主页作为插件放置小组件的地方：插件在 ctx.effect 中注册组件，页面渲染它，插件卸载时组件一起离开。 |
+| [`@acryldev/inspect`](https://www.npmjs.com/package/@acryldev/inspect) | ACRYL 检查器，一个 Cordis 服务：查看每个运行中插件的要求、提供与注册内容，以及随它卸载的内容。 |
+| [`@acryldev/instance`](https://www.npmjs.com/package/@acryldev/instance) | 应用保存数据的位置（主目录、端口、运行锁），由环境或项目目录一次性选定。 |
+| [`@acryldev/kv`](https://www.npmjs.com/package/@acryldev/kv) | ACRYL kv 端口：适用于不需要 SQL 的小型应用的命名 JSON 文档，无论由哪个提供者提供，支持原子更新和一致性测试套件。 |
+| [`@acryldev/kv-db`](https://www.npmjs.com/package/@acryldev/kv-db) | 基于 ACRYL db 端口的 kv 提供者，一个 Cordis 插件：在应用的 SQL 数据库中建立 kv 表，应用增长到 SQL 时数据继续保留。 |
+| [`@acryldev/kv-json`](https://www.npmjs.com/package/@acryldev/kv-json) | ACRYL kv 端口的 JSON 文件提供者，一个 Cordis 插件：每次写入原子重写一个文件（临时文件后重命名）。 |
+| [`@acryldev/launcher`](https://www.npmjs.com/package/@acryldev/launcher) | ACRYL 启动器的流程（创建应用、安装 Blend、拉取或分享插件、更新、检查本机、打开 ACRYL ADE）及各界面的会话（规格 050）。 |
+| [`@acryldev/launcher-desktop`](https://www.npmjs.com/package/@acryldev/launcher-desktop) | 桌面应用的 ACRYL 页面（规格 050）：本机所有 ACRYL 应用、各自界面（Web、Desktop、CLI/TUI）以及新建应用、添加文件夹、启动与停止。 |
+| [`@acryldev/loopback-http`](https://www.npmjs.com/package/@acryldev/loopback-http) | 所有私有 ACRYL Host 路由（工作区、Agent Control、插件管理、桌面端）背后的唯一严格同源回环检查与 JSON 辅助函数。 |
+| [`@acryldev/manifest`](https://www.npmjs.com/package/@acryldev/manifest) | 应用即数据：blend.yaml 列出有序插件行及配置、参数和开关；负责校验、组合与锁定。 |
+| [`@acryldev/mount-anchors`](https://www.npmjs.com/package/@acryldev/mount-anchors) | 可视化挂载锚点检查器（规格 039）：指向 ACRYL 运行界面并点击元素，解析出真实的 Cordis 槽位与源文件。 |
+| [`@acryldev/node-server`](https://www.npmjs.com/package/@acryldev/node-server) | 框架的独立 HTTP 适配器，一个 Cordis 服务：在 ACRYL Host 未运行时通过 node:http 监听器提供完整 router。 |
+| [`@acryldev/openai`](https://www.npmjs.com/package/@acryldev/openai) | 给智能体使用的真实模型：通过 fetch 调用任意 OpenAI 兼容聊天 API（OpenAI、DeepSeek、Ollama、LM Studio），支持工具调用，无 SDK。 |
+| [`@acryldev/page`](https://www.npmjs.com/package/@acryldev/page) | 框架托管应用的页面：ACRYL frame 的最小文档、逐请求应用的索引注入，以及由 web-server 提供的客户端资源。 |
+| [`@acryldev/plugin-admin`](https://www.npmjs.com/package/@acryldev/plugin-admin) | ACRYL 插件管理，一个适用于各界的 Cordis 插件：设置 > 插件生命周期的 Lifecycle 与 Architecture 选项卡（客户端）及私有同源路由（Host）。 |
+| [`@acryldev/plugin-context`](https://www.npmjs.com/package/@acryldev/plugin-context) | 扩展上下文包：路由文档、已验证示例和编写技能，让 ACRYL 智能体能够编写自己的插件（规格 037）。 |
+| [`@acryldev/plugin-hub`](https://www.npmjs.com/package/@acryldev/plugin-hub) | 在应用中保存、分享和拉取插件：pluginHub 服务（本地存储、按 sha512 和服务校验拉取、经 DSH 插件管理器安装）及 /plugin 聊天命令。 |
+| [`@acryldev/plugin-hub-core`](https://www.npmjs.com/package/@acryldev/plugin-hub-core) | 保存、分享和拉取 Cordis 插件：点分插件名、源参数、带 sha512 的确定性打包、本地插件存储和拉取管线，不依赖 Cordis、DSH 或界面。 |
+| [`@acryldev/plugin-share`](https://www.npmjs.com/package/@acryldev/plugin-share) | 在人与人之间分享插件：把已发布的插件拉进运行中的应用（按摘要校验），或以经确认的计划发布插件。 |
+| [`@acryldev/router`](https://www.npmjs.com/package/@acryldev/router) | ACRYL 路由，一个 Cordis 服务：基于 Web 标准 Request 与 Response 的插件路由和中间件，并提供进程内 fetch 供各界面调用。 |
+| [`@acryldev/router-http`](https://www.npmjs.com/package/@acryldev/router-http) | ACRYL router 的 Web 适配器：将路径前缀挂载到 DSH webServer，并通过 router 以 Web 标准 Request 与 Response 提供服务。 |
+| [`@acryldev/sandbox`](https://www.npmjs.com/package/@acryldev/sandbox) | 在 Node 权限模型下的子进程中运行不受信任的代码（智能体编写的工具）：只能读取自身目录，不能创建子进程、无环境变量，并受时间与内存限制。 |
+| [`@acryldev/save`](https://www.npmjs.com/package/@acryldev/save) | 把应用保存到自己的 git 仓库并分享：在 GitHub 上创建并推送独立仓库，只在人员确认计划后执行，并拒绝含密钥的文件和私有应用推送至公开远程。 |
+| [`@acryldev/session-move`](https://www.npmjs.com/package/@acryldev/session-move) | 把 ACRYL 智能体会话迁移到 WebBoxes box 并迁回（acryl cloud）：将 DSH 会话日志转换为持久化会话文件，并把 box 的新条目带回 DSH 日志事件。 |
+| [`@acryldev/settings`](https://www.npmjs.com/package/@acryldev/settings) | ACRYL 自有界面偏好：小型设置服务（注册、读取、更新、替换、监听），存于 ACRYL 主目录中的一个 YAML 文件，独立于 DeepSeek Harness 设置设计。 |
+| [`@acryldev/shortcuts`](https://www.npmjs.com/package/@acryldev/shortcuts) | 基于 DSH 自身快捷键服务的 ACRYL 键盘命令，以及列出并重新绑定所有快捷键的 设置 > 快捷键。 |
+| [`@acryldev/showcase`](https://www.npmjs.com/package/@acryldev/showcase) | 集体应用的展示页：/showcase 页面为应用内每个插件显示卡片（名称、作者、版本、来源、状态及链接），并在插件拉取或移除时实时更新。 |
+| [`@acryldev/sign-in`](https://www.npmjs.com/package/@acryldev/sign-in) | ACRYL 登录：在 Web 与桌面端的 设置 > 模型 中通过账号登录模型提供者（Claude、ChatGPT/OpenAI Codex 及目录中的其他流程；DeepSeek 通过其账号对话框），终端通过本机回环回调登录。 |
+| [`@acryldev/state`](https://www.npmjs.com/package/@acryldev/state) | ACRYL state 服务，一个 Cordis 服务：由插件拥有的可观察单元与派生值，可在进程内读取，经 router 以服务器发送事件流式传输，并通过一个 hook 绑定 React。 |
+| [`@acryldev/support`](https://www.npmjs.com/package/@acryldev/support) | ACRYL 支持工具，一个 Cordis 插件：Web 界面写入日志文件，设置 > 支持 下载诊断归档（系统信息加脱敏日志）。 |
+| [`@acryldev/system-prompt`](https://www.npmjs.com/package/@acryldev/system-prompt) | ACRYL 在 harness 系统提示词段落之上的自有塑造：ACRYL 身份、pi.dev 风格标签段落、无空段落以及上游贡献漂移记录。 |
+| [`@acryldev/tasks`](https://www.npmjs.com/package/@acryldev/tasks) | 持久化任务记录：id、所有者、输入、状态、结果、追踪；追加写入应用主目录中的日志，重启后可读取。 |
+| [`@acryldev/ui`](https://www.npmjs.com/package/@acryldev/ui) | ACRYL 的 Web 与桌面客户端 UI 库：基于应用自有原语的主题化组件（Stack、Card、Field、SwitchField、SettingsRow、SelectField、Segmented、Tabs、Dialog、EmptyState）、语义颜色角色和槽位辅助函数。 |
+| [`@acryldev/ui-tui`](https://www.npmjs.com/package/@acryldev/ui-tui) | ACRYL 的终端（CLI）UI 库：与 @acryldev/ui 同名同契约的 pi-tui 组件，使用共享语义角色主题。 |
+| [`@acryldev/versions`](https://www.npmjs.com/package/@acryldev/versions) | ACRYL 版本，一个含 Host 与客户端部分的 Cordis 插件：版本即提交，save 创建版本，restore 以新提交恢复，share 是显式推送，均位于私有同源路由之后。 |
+| [`@acryldev/web`](https://www.npmjs.com/package/@acryldev/web) | acrylWeb 服务：承载页面的位置（目前为 DSH 的 webServer），让 ACRYL 插件无需注入 harness 服务即可检查回环地址。 |
+| [`@acryldev/web-server`](https://www.npmjs.com/package/@acryldev/web-server) | 框架托管应用的 webServer 端口：DSH 驱动行注册的 node 请求与升级接口，由 @acryldev/node-server 的原始路由支撑。 |
+| [`@acryldev/webboxes-kit`](https://www.npmjs.com/package/@acryldev/webboxes-kit) | 面向 Blends 的 WebBoxes.ai 平台工具包：boxes.call、events.publish、events.on 和 agents.ask，含平台提供者（webboxes.ai box）和本地提供者。 |
+| [`@acryldev/workspace`](https://www.npmjs.com/package/@acryldev/workspace) | ACRYL 第一方工作区外壳（规格 040）：支持 worktree 的侧栏、基于平铺的主画布（聊天、终端、文件、浏览器、差异、看板、文档）以及感知 git 的详情面板。 |
+
+无作用域的 [`acryl`](https://www.npmjs.com/package/acryl) 命令也发布在 npmjs.com 上。
 
 ## 从源码运行
 

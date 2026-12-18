@@ -5,6 +5,7 @@
 //   acryl blends <command> ...    the acrylblends command (add, upgrade, open, preflight, ...)
 //   acryl update                  acrylblends upgrade, in the app
 //   acryl cloud <command> ...     move an agent session to a WebBoxes box and back (@acryldev/session-move: list, send, message, watch, resume, back)
+//   acryl attach --box <id> ...   run your own coding agent and show a box's team it is attached (the same package's attach)
 //
 // The functions here only decide what to run; bin.js runs it. Nothing here touches the network or the disk except `existsSync` of the door file.
 import { existsSync } from 'node:fs'
@@ -12,7 +13,7 @@ import { basename, dirname, join, resolve, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /** The commands this module answers. `acryl` with anything else keeps its old meaning. */
-export const FORWARDED = ['new', 'make', 'create', 'plugin', 'plugins', 'blends', 'update', 'cloud']
+export const FORWARDED = ['new', 'make', 'create', 'plugin', 'plugins', 'blends', 'update', 'cloud', 'attach']
 
 /** The package `acryl new` runs. `ACRYL_CREATE` pins another (a version, a tarball) without a new flag. */
 export const CREATE_SPEC = '@acryldev/create-blends@latest'
@@ -139,6 +140,7 @@ export function forwardCommand(argv, context) {
   }
   if (command === 'blends') return npmExec(context, BLENDS_SPEC, rest)
   if (command === 'cloud') return npmExec(context, env.ACRYL_CLOUD?.trim() || CLOUD_SPEC, rest)
+  if (command === 'attach') return npmExec(context, env.ACRYL_CLOUD?.trim() || CLOUD_SPEC, ['attach', ...rest])
   if (command === 'update') return npmExec(context, BLENDS_SPEC, ['upgrade', ...rest])
   // plugin | plugins: the door of the app this directory is in.
   const root = appRoot(cwd, context.exists)

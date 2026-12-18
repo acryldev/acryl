@@ -18,9 +18,6 @@ const bold = text => `\x1b[1m${text}\x1b[22m`
 const SURFACE_LABEL = { web: 'Web', desktop: 'Desktop', tui: 'CLI (TUI)' }
 const STATE_MARK = { running: '●', starting: '◌', stopped: '○', missing: '✕' }
 const TAGLINE = 'Everything is a plugin. Build agentic apps.'
-/** WebBoxes.ai's page that makes a WebBox from a store Blend (the Control Center window's "Deploy to WebBoxes"). */
-export const WEBBOXES_BLEND = 'https://webboxes.ai/dashboard/webboxes'
-export const webboxesBlendUrl = id => `${WEBBOXES_BLEND}?blend=${encodeURIComponent(id)}`
 /** The full mark is drawn when the terminal has room for it and the list under it; otherwise the one-line wordmark. */
 const FULL_HEADER = { width: 60, rows: 36 }
 
@@ -57,12 +54,13 @@ export function appRow(app, tick = 0) {
  * @param {object} options.service    LauncherService (or a test double with the same methods)
  * @param {{ problem(key, provider): string | undefined, save(key, provider): void }} options.model  the machine's model key (@acryldev/launcher)
  * @param {(github: string, name: string) => string} options.deployUrl  WebBoxes.ai's form for an app on GitHub (@acryldev/launcher-desktop)
+ * @param {(blend: { id: string, source?: string }) => string} options.deployBlendUrl  WebBoxes.ai's form for a store Blend (@acryldev/launcher-desktop)
  * @param {(target: string) => void} options.open  open a URL in the browser or a folder in the file manager
  * @param {{ mode: string, color(role: string): (text: string) => string }} options.theme
  * @param {boolean} options.color  false under NO_COLOR: no color at all, the gradients included
  * @param {() => number} options.rows  the terminal's height
  */
-export function createControlCenterView({ service, model, deployUrl, open = () => {}, theme, color = true, rows = () => 40, requestRender = () => {}, finish, schedule = setTimeout, version }) {
+export function createControlCenterView({ service, model, deployUrl, deployBlendUrl, open = () => {}, theme, color = true, rows = () => 40, requestRender = () => {}, finish, schedule = setTimeout, version }) {
   const c = role => (color ? theme.color(role) : text => text)
   const listTheme = {
     selectedPrefix: text => c('primary')(text),
@@ -269,7 +267,7 @@ export function createControlCenterView({ service, model, deployUrl, open = () =
     menu(`blend:${blend.id}`, blend.name, () => [
       { value: 'web', label: 'Make it: Web', description: 'your own copy, in your browser', run: () => make('web') },
       { value: 'desktop', label: 'Make it: Desktop', description: 'your own copy, in its own window', run: () => make('desktop') },
-      { value: 'deploy', label: 'Deploy to WebBoxes.ai', description: 'a hosted copy for you and your team', run: () => { const url = webboxesBlendUrl(blend.id); open(url); note('Deploy to WebBoxes.ai', ['WebBoxes.ai opens in your browser with this Blend chosen.', '', c('primary')(url)], here) } },
+      { value: 'deploy', label: 'Deploy to WebBoxes.ai', description: 'a hosted copy for you and your team', run: () => { const url = deployBlendUrl(blend); open(url); note('Deploy to WebBoxes.ai', ['WebBoxes.ai opens in your browser with this Blend chosen.', '', c('primary')(url)], here) } },
       { value: 'back', label: 'Back', run: back },
     ], {
       back,

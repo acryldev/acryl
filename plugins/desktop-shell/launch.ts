@@ -11,7 +11,13 @@ import { selectInstance } from '@acryldev/instance'
 import { acrylRoot, appIdOf, personHome } from '@acryldev/instance/home'
 import { APP_ROOT_ENV } from './app-root.ts'
 import { brandedElectron, iconFile } from './brand.ts'
-import { DESKTOP_DOWNLOAD_FAILED, prepareDesktopWindow } from './prepare.ts'
+import {
+  DESKTOP_BUSY,
+  DESKTOP_DOWNLOAD_FAILED,
+  DESKTOP_NO_VERSION,
+  type PrepareResult,
+  prepareDesktopWindow,
+} from './prepare.ts'
 
 /** The sysctl that makes the sandbox fail for an Electron without an AppArmor profile; its value, or `undefined` where it does not exist (every system but a recent Ubuntu). */
 export const RESTRICT_USERNS = '/proc/sys/kernel/apparmor_restrict_unprivileged_userns'
@@ -97,13 +103,31 @@ export function brandingOf(
   }
 }
 
+/** What the desktop launch prints for a prepare result, or undefined when Electron is ready to start. Only a failed download or unpack says download failed. */
+export function prepareFailure(result: PrepareResult): string | undefined {
+  switch (result) {
+    case 'ready':
+      return undefined
+    case 'download_failed':
+      return DESKTOP_DOWNLOAD_FAILED
+    case 'no_version':
+      return DESKTOP_NO_VERSION
+    case 'busy':
+      return DESKTOP_BUSY
+  }
+}
+
 /**
  * Start the app in `projectRoot` as a desktop app: `npm run desktop` (bin.ts) with the app's folder, `extra` its arguments. Electron's main learns the
  * app from ACRYLBLENDS_APP_ROOT (app-root.ts), since the shell is installed in node_modules, outside the app's tree.
  */
 export function launchDesktop(projectRoot: string, extra: readonly string[]): ChildProcess {
   // The one 13 s unpack of Electron happens here, on the first window, not in every app's install.
-  prepareDesktopWindow(projectRoot)
+  const failure = prepareFailure(prepareDesktopWindow(projectRoot))
+  if (failure !== undefined) {
+    console.error(failure)
+    process.exit(1)
+  }
   let electron: string
   try {
     electron = createRequire(import.meta.url)('electron') as string

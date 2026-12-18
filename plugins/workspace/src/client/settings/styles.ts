@@ -28,8 +28,8 @@ const CSS = `
 .dshAgentsList { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; }
 .dshAgentsRow { padding: 8px 12px; }
 .dshAgentsRow + .dshAgentsRow { border-top: 1px solid var(--dsw-alias-border-l1); }
-.dshAgentsRow[data-disabled] .dshAgentsRowControls { display: flex; align-items: center; gap: 10px; flex: none; margin-left: auto; }
-.dshAgentsRowName { opacity: 0.55; }
+.dshAgentsRowControls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 10px; margin-left: auto; }
+.dshAgentsRow[data-disabled] .dshAgentsRowName { opacity: 0.55; }
 .dshAgentsList[data-available] .dshAgentsRowName { opacity: 0.75; }
 .dshAgentsRowMain { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; }
 .dshAgentsRowName { display: flex; flex-direction: column; flex: 1 1 220px; min-width: 0; }
@@ -60,6 +60,9 @@ const CSS = `
 .dshAgentsPreview [data-muted] { color: var(--dsw-alias-label-secondary, inherit); }
 .dshAgentsFormActions { display: flex; justify-content: flex-end; }
 .dshAgentsError { color: #f87171; font-size: 12px; }
+.dshAgentsInstallError { flex: 1 1 100%; text-align: right; }
+.dshAgentsVersion { flex: none; color: var(--dsw-alias-label-secondary, inherit); font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
+.dshAgentsVersion[data-outdated] { color: #f59e0b; }
 `
 
 /** @returns disposer, for one owning `ctx.effect`. */

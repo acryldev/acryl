@@ -1,0 +1,105 @@
+name: npm publish
+
+# The framework's npm release through npm trusted publishing (owner 2026-12-14): no npm token exists anywhere in this repository or its secrets.
+# framework/scripts/release-local.sh --go pushes the tag blends-v<version> on a landed main commit; this workflow runs that script's checks again on
+# the tagged commit (--pack-out: build, pack, compare with npm, dependency order) and, after the owner approves the npm-release environment,
+# publishes exactly those tarballs with provenance. npm trusts this file, this repository and that environment for every acryl and @acryldev
+# package (npm trust github <pkg> --file npm-publish.yml --repo acryldev/acryl --env npm-release).
+# Run by hand (workflow_dispatch) it packs and checks only, so the whole path can be tried at any time without publishing.
+# A brand-new package cannot be published here the first time (npm trusts a workflow only for a package that exists): release-local.sh --go --token.
+# One package outside the framework's release: push the tag pkg/<its folder>/v<version> on a landed main commit; its @acryldev dependencies must already
+# be on npm at the versions it names. @acryldev/session-move is pkg/plugins/session-move/v0.2.0. acryl is pkg/distribution/acryl-npm-launcher/v<version>
+# (scripts/release-acryl.mjs --go pushes it) and is packed with scripts/pack-npm-selector.mjs, which publishes the stripped selector manifest.
+on:
+  push:
+    tags: ['blends-v*', 'pkg/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "npm-publish-${{ github.ref }}"
+  cancel-in-progress: false
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - name: The tag names the CLI's version
+        if: github.event_name == 'push' && startsWith(github.ref_name, 'blends-v')
+        run: |
+          want="blends-v$(node -p "require('./framework/packages/cli/package.json').version")"
+          [ "$GITHUB_REF_NAME" = "$want" ] || { echo "tag $GITHUB_REF_NAME, but the CLI at this commit is $want"; exit 1; }
+      - run: pnpm install --frozen-lockfile
+      - name: Pack and check everything this release publishes (the same script and checks as a local release)
+        if: ${{ !startsWith(github.ref_name, 'pkg/') }}
+        run: bash framework/scripts/release-local.sh --pack-out "$RUNNER_TEMP/release"
+      - name: Pack the one package the pkg/<folder>/v<version> tag names
+        if: startsWith(github.ref_name, 'pkg/')
+        run: |
+          dir="${GITHUB_REF_NAME#pkg/}"; version="${dir##*/v}"; dir="${dir%/v*}"
+          name=$(node -p "require('./$dir/package.json').name"); have=$(node -p "require('./$dir/package.json').version")
+          [ "$have" = "$version" ] || { echo "tag says $version, but $dir/package.json is $have"; exit 1; }
+          pnpm --filter "$name..." --if-present run build
+          (cd "$dir" && pnpm run --if-present typecheck && pnpm run --if-present test)
+          mkdir -p "$RUNNER_TEMP/release"
+          if [ "$name" = acryl ]; then
+            # The selector ships the stripped manifest pack-npm-selector.mjs writes (no scripts or devDependencies), not the build-time package.json.
+            node scripts/pack-npm-selector.mjs "$RUNNER_TEMP/release"
+          else
+            (cd "$dir" && pnpm pack --pack-destination "$RUNNER_TEMP/release")
+          fi
+          tgz=$(cd "$RUNNER_TEMP/release" && ls *.tgz)
+          # Every @acryldev dependency it names must already be on npm, or nobody can install it.
+          deps=$(tar -xzOf "$RUNNER_TEMP/release/$tgz" package/package.json | node -e 'const d=JSON.parse(require("fs").readFileSync(0)).dependencies??{};for(const[k,v]of Object.entries(d))if(k.startsWith("@acryldev/"))console.log(k+"@"+v)')
+          for dep in $deps; do
+            [ -n "$(npm view "$dep" version 2>/dev/null)" ] || { echo "not on npm: $dep"; exit 1; }
+          done
+          echo "$tgz" > "$RUNNER_TEMP/release/order.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+
+  publish:
+    # Only a pushed tag reaches this job, and only after the owner approves the npm-release environment.
+    if: github.event_name == 'push'
+    needs: pack
+    runs-on: ubuntu-latest
+    environment: npm-release
+    permissions:
+      contents: read
+      id-token: write # the OIDC token npm exchanges for a one-time publish credential
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release
+          path: release
+      - name: Publish in dependency order, with provenance (a version already on npm is skipped, so a rerun finishes a half-done release)
+        run: |
+          npm --version
+          while read -r file; do
+            id=$(tar -xzOf "release/$file" package/package.json | node -p 'const p=JSON.parse(require("fs").readFileSync(0));p.name+"@"+p.version')
+            if npm view "$id" version >/dev/null 2>&1; then echo "already on npm: $id"; continue; fi
+            npm publish "./release/$file" --access public --provenance --loglevel verbose
+            echo "published $id"
+          done < release/order.txt

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
-import { sendSessionToBox, sendWorkspaceToBox, type SendTarget } from '../src/send.ts'
+import { sendSessionToBox, sendWorkspaceToBox, threadProblem, type SendTarget } from '../src/send.ts'
 import type { Prepared } from '../src/prepare.ts'
 
 const cleanup: string[] = []
@@ -81,6 +81,17 @@ describe('sending a prepared session to a box', () => {
   ])('the box refusing with %i is passed on in its own words', async (status, message) => {
     const { target } = recorder(() => Response.json({ error: status, message }, { status }))
     expect(await sendSessionToBox(prepared(), target, {})).toEqual({ ok: false, reason: 'box-refused', status, message })
+  })
+})
+
+describe('thread names', () => {
+  test('a session id that can be a thread is accepted; one that cannot says why in the CLI words', () => {
+    const problem = 'This session id cannot be a box thread name (letters, digits, - and _, at most 80), so it cannot be moved.'
+    expect(threadProblem('session-1')).toBeUndefined()
+    expect(threadProblem('a'.repeat(80))).toBeUndefined()
+    expect(threadProblem('a'.repeat(81))).toBe(problem)
+    expect(threadProblem('no spaces/allowed')).toBe(problem)
+    expect(threadProblem('')).toBe(problem)
   })
 })
 

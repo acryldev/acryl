@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/node-server",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "The framework's standalone HTTP adapter, one Cordis service: serves the whole router from a node:http listener where the ACRYL Host is not running",
   "license": "MIT",
   "repository": {
@@ -23,6 +23,10 @@
     "./register": {
       "types": "./lib/types/register.d.ts",
       "default": "./lib/register.js"
+    },
+    "./person": {
+      "types": "./lib/types/person.d.ts",
+      "default": "./lib/person.js"
     },
     "./client-modules": {
       "types": "./lib/types/client-modules.d.ts",
@@ -62,8 +66,8 @@
     "@whatwg-node/fetch": "0.9.23",
     "tsdown": "0.22.2",
     "typescript": "6.0.3",
-    "vitest": "4.1.11",
-    "ws": "8.21.3"
+    "vitest": "4.1.12",
+    "ws": "8.23.0"
   },
   "acryl": {
     "schemaVersion": 1,

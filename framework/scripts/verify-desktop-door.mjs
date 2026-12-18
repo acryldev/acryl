@@ -20,6 +20,8 @@ import { FIRST_PAGE_MARKER } from '../packages/cli/templates/blank/src/first-pag
 import { devtools } from './lib/door-probe.mjs'
 import { assertFrame, evaluator } from './lib/frame-probe.mjs'
 import { frameSpecsEnv } from './lib/ide-specs.mjs'
+import { pinUnpublishedPackages } from './lib/local-packages.mjs'
+import { npmSpawn } from './lib/platform.mjs'
 import { freePort } from './lib/port.mjs'
 import { startGroup, stopGroup } from './lib/proc.mjs'
 
@@ -96,13 +98,17 @@ export function apply(ctx: { router: { route(path: string, app: unknown): void }
   const app = new Acryl()
   // A cell that POST /tick counts up, followed by the board pages below.
   const ticks = ctx.state.cell('ticker.count', 0)
+  // A third key for the board to follow beside ticker.count and the extensions plugin's own cell.
+  ctx.state.cell('ticker.peer', 0)
   app.post('/tick', (c) => { ticks.update((n) => n + 1); return c.json({ ok: true }) })
   app.get('/one', (c) => c.html('<!doctype html><html><head><title>One</title></head><body><main><h1>Page one</h1></main></body></html>'))
   app.get('/two', (c) => c.html('<!doctype html><html><head><title>Two</title></head><body><main><h1>Page two</h1><button type="button" id="b">Press me</button></main><script>document.getElementById("b").onclick=()=>{document.querySelector("h1").textContent="Pressed"}</script></body></html>'))
+  // The desktop shell offers a Settings menu item only to an app that serves /settings: this page lets the gate drive that item, its window and a saved setting.
+  app.get('/settings', (c) => c.html('<!doctype html><html><head><title>Settings</title></head><body><main><h1>Settings</h1><p><label for="theme">Appearance</label> <select id="theme" name="theme"><option value="system">Match the system</option><option value="light">Light</option><option value="dark">Dark</option></select></p><p id="saved" role="status"></p></main><script>(function(){var select=document.getElementById("theme"),saved=document.getElementById("saved");try{select.value=localStorage.getItem("theme")||"system"}catch(e){}select.addEventListener("change",function(){var value=select.value;try{if(value==="system"){localStorage.removeItem("theme")}else{localStorage.setItem("theme",value)}saved.textContent="Saved: "+select.options[select.selectedIndex].text}catch(e){saved.textContent="This browser would not keep the setting."}})})()</script></body></html>'))
   // A page like a board that streams its own state: three event streams of its own, opened once the page has loaded and held for as long as it is open.
   app.get('/hog', (c) => c.html('<!doctype html><html><head><title>Hog</title></head><body><main><h1>Hog page</h1><button type="button" id="b">Press</button></main><script>addEventListener("load",()=>{window.hogs=[1,2,3].map(()=>new EventSource("/api/state/extensions/events"))});document.getElementById("b").onclick=()=>{document.querySelector("h1").textContent="Hog pressed"}</script></body></html>'))
   // A board that follows three state keys with watch (1.1.0): one WebSocket for the page, however many keys, so eight windows of it are not twenty-four event streams.
-  app.get('/board', (c) => c.html('<!doctype html><html><head><title>Board</title></head><body><main><h1>Board</h1><p id="n">count waiting</p></main><script type="module">import { watch } from "/api/state/client.js"; watch("ticker.count", (n) => { document.getElementById("n").textContent = "count " + n }); watch("extensions", () => {}); watch("tasks", () => {})</script></body></html>'))
+  app.get('/board', (c) => c.html('<!doctype html><html><head><title>Board</title></head><body><main><h1>Board</h1><p id="n">count waiting</p></main><script type="module">import { watch } from "/api/state/client.js"; watch("ticker.count", (n) => { document.getElementById("n").textContent = "count " + n }); watch("extensions", () => {}); watch("ticker.peer", () => {})</script></body></html>'))
   ctx.router.route('/', app)
 }
 `
@@ -118,17 +124,56 @@ try {
       ['--yes', `acrylblends@${npmArg}`, 'init', app, '--template', 'agent', '--desktop', '-y'],
       scratch,
     )
+  // The agent template follows the blank one and has no state row: the pages plugin below is the gate's own fixture and uses cells, streams and watch, so the
+  // gate adds the state library plugin to its scratch app (row and registry entry), keeping the template itself free of a service its app does not use.
+  const addState = spawnSync(process.execPath, [cli, 'add', 'state'], {
+    cwd: app,
+    encoding: 'utf8',
+    env,
+  })
+  if (addState.status !== 0)
+    fail(
+      `add state failed (exit ${String(addState.status)}):\n${addState.stdout}${addState.stderr}`,
+    )
+  const blendFile = join(app, 'blend.yaml')
+  const blend = readFileSync(blendFile, 'utf8')
+  const withStateRow = blend.replace(
+    '    - id: sandbox\n',
+    '    - id: state\n      name: acryl-state\n    - id: sandbox\n',
+  )
+  if (withStateRow === blend) fail('could not mount the state row in blend.yaml')
+  writeFileSync(blendFile, withStateRow)
+  const appTsFile = join(app, 'src', 'app.ts')
+  const appTs = readFileSync(appTsFile, 'utf8')
+  const imported = appTs.replace(
+    "import * as nodeServer from '../plugins/node-server/src/index.ts'\n",
+    "import * as nodeServer from '../plugins/node-server/src/index.ts'\nimport * as state from '../plugins/state/src/index.ts'\n",
+  )
+  const registered = imported.replace(
+    "  'acryl-node-server': nodeServer,\n",
+    "  'acryl-node-server': nodeServer,\n  'acryl-state': state,\n",
+  )
+  if (
+    !imported.includes("import * as state from '../plugins/state/src/index.ts'") ||
+    !registered.includes("'acryl-state': state,")
+  )
+    fail('could not register the state plugin in src/app.ts')
+  writeFileSync(appTsFile, registered)
+  pinUnpublishedPackages(app, resolve(root, '..'), scratch, log)
   run('npm', ['install', '--no-audit', '--no-fund'], app)
   // The app installs no Electron (the shell's optional peer): the first desktop launch installs it on demand into the Program.
   if (!existsSync(join(app, 'node_modules', 'electron'))) {
-    const installed = spawnSync('npm', ['run', 'desktop', '--', '--version'], {
+    // On Windows npm is `npm.cmd`, which Node spawns only through the shell (the repo's npmSpawn says so once); a failed
+    // spawn has no stderr at all, so the reason comes from the error when the output is empty.
+    const npm = npmSpawn()
+    const installed = spawnSync(npm.command, ['run', 'desktop', '--', '--version'], {
       cwd: app,
       encoding: 'utf8',
+      ...npm.options,
     })
     if (installed.status !== 0) {
-      log(
-        `skipped: the desktop launch could not install Electron:\n${installed.stderr.slice(-300)}`,
-      )
+      const why = installed.stderr ?? installed.error?.message ?? ''
+      log(`skipped: the desktop launch could not install Electron:\n${String(why).slice(-300)}`)
       process.exit(0)
     }
   }
@@ -259,7 +304,7 @@ try {
   if (pressedMenu.code !== 0) fail(`menu click failed:\n${pressedMenu.out}${pressedMenu.err}`)
   log('window resize and menu click work')
 
-  // Settings: the template serves /settings and the desktop menu has a Settings item that opens it (block 4 of the workshop: press a menu item, change a setting).
+  // Settings: the gate's pages plugin serves /settings, so the desktop menu has a Settings item that opens it (block 4 of the workshop: press a menu item, change a setting).
   const settingsPath = menu.out
     .split('\n')
     .map((line) => line.split('  ')[0])
@@ -528,16 +573,21 @@ try {
     if (init.status !== 0) fail(`init of the frame app failed:\n${init.stdout}${init.stderr}`)
     if (!existsSync(join(frameApp, 'scripts', 'ide-host.mjs')))
       fail('the frame app has no scripts/ide-host.mjs')
+    pinUnpublishedPackages(frameApp, resolve(root, '..'), scratch, log)
     run('npm', ['install', '--no-audit', '--no-fund'], frameApp)
     if (!existsSync(join(frameApp, 'node_modules', 'electron'))) {
-      const installed = spawnSync('npm', ['run', 'desktop', '--', '--version'], {
+      const npm = npmSpawn()
+      const installed = spawnSync(npm.command, ['run', 'desktop', '--', '--version'], {
         cwd: frameApp,
         encoding: 'utf8',
+        ...npm.options,
       })
-      if (installed.status !== 0)
+      if (installed.status !== 0) {
+        const why = installed.stderr ?? installed.error?.message ?? ''
         fail(
-          `the desktop launch could not install Electron in the frame app:\n${installed.stderr.slice(-300)}`,
+          `the desktop launch could not install Electron in the frame app:\n${String(why).slice(-300)}`,
         )
+      }
     }
     const frameAcryl = acrylAt(frameApp)
     // The blank template's page at /app answers its JSON; that text in the tile is the app's own page inside the frame.

@@ -24,6 +24,9 @@ test('acryl cloud runs @acryldev/session-move@latest with the words after it, no
   assert.deepEqual(forwardCommand(['cloud'], base).args, ['exec', '--yes', CLOUD_SPEC, '--'])
   assert.deepEqual(forwardCommand(['cloud', 'list'], { ...base, env: { ACRYL_CLOUD: ' file:/x/s.tgz ' } }).args, ['exec', '--yes', 'file:/x/s.tgz', '--', 'list'])
   assert.ok(HELP.includes('acryl cloud <command>'))
+  // `acryl attach ...` is the same CLI's attach command.
+  assert.deepEqual(forwardCommand(['attach', '--box', 'b1', '--agent', 'codex'], base).args, ['exec', '--yes', CLOUD_SPEC, '--', 'attach', '--box', 'b1', '--agent', 'codex'])
+  assert.ok(HELP.includes('acryl attach'))
 })
 
 test('acryl cloud --help reaches the CLI (the real selector, npm exec, a package with the real name and bin)', { timeout: 120_000 }, () => {

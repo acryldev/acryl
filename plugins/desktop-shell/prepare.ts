@@ -1,10 +1,12 @@
 /**
  * Electron's first desktop launch on this computer. An app on a shared Program unpacks Electron once, into the Program, so every app cloned or linked from it
- * gets the same dist (no per-app 200 MB, no per-app unpack); the launching app's own copy is then synced by clone/link. Only an app with no Program unpacks
- * into itself. `acryl new` never does any of this: a web-only app never pays it.
+ * gets the same dist (no per-app 200 MB, no per-app unpack); the launching app's own copy is then synced by clone/link. When the app has no usable Program
+ * (none at all, or the Program changed), it unpacks its own electron package or installs one into the app when it names a version. `acryl new` never does any
+ * of this: a web-only app never pays it.
  *
  * The Program's state (`program.json`: file sizes, mtimes, lockfile hash and, when present, content hashes) is the launcher's format
- * (plugins/launcher/app-install.js); this writer keeps in step with it, and the next install's check must stay `used` (tested).
+ * (plugins/launcher/app-install.js); this writer keeps in step with it, and the next install's check must stay `used` (tested). A Program from an older
+ * launcher with only the `sha256.json` content baseline is verified against it once and migrated to the current state.
  */
 import { execFileSync } from 'node:child_process'
 import {
@@ -28,7 +30,9 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { acrylRoot, personHome } from '@acryldev/instance/home'
 import {
+  changedContent,
   hashFile,
+  hashTree,
   type ProgramState,
   programOf,
   programPath,
@@ -53,6 +57,17 @@ export const PREPARING_DESKTOP = 'Preparing the desktop window (first time)...'
 /** What a person sees when the first desktop launch cannot download Electron; the launch prints it instead of the require's stack. */
 export const DESKTOP_DOWNLOAD_FAILED =
   "desktop: the first desktop launch needs to download Electron, and the download failed. Check this computer's internet connection, then run npm run desktop again."
+
+/** What a person sees when the app names no Electron version to install. */
+export const DESKTOP_NO_VERSION =
+  'desktop: this app does not name the Electron it needs, so the desktop window cannot be prepared.'
+
+/** What a person sees when another launch on this computer holds the prepare lock. */
+export const DESKTOP_BUSY =
+  'desktop: another window on this computer is still preparing Electron; try again in a moment.'
+
+/** Why a desktop launch could or could not become ready; only a failed install or unpack is a download failure. */
+export type PrepareResult = 'ready' | 'download_failed' | 'no_version' | 'busy'
 
 /** Seams for the tests; the launch uses the defaults. */
 export interface PrepareOptions {
@@ -82,11 +97,14 @@ export function programOfApp(
 }
 
 /**
- * Unpack Electron for the app in `projectRoot` if this is its first desktop launch: once per Program when the app came from one, into the app itself when it
- * did not. The line before the unpack tells the person why the window takes longer.
- * @returns whether Electron is unpacked now (false when the download failed; the launch prints the clear message, not a stack).
+ * Unpack or install Electron for the app in `projectRoot` if this is its first desktop launch: once per Program when the app came from one, into the app itself
+ * when it did not (or when the Program changed). The line before the unpack tells the person why the window takes longer.
+ * @returns `ready` when Electron can start; otherwise why not, so the launch prints the true message for that case.
  */
-export function prepareDesktopWindow(projectRoot: string, options: PrepareOptions = {}): boolean {
+export function prepareDesktopWindow(
+  projectRoot: string,
+  options: PrepareOptions = {},
+): PrepareResult {
   const env = options.env ?? process.env
   const platform = options.platform ?? process.platform
   const program = programOfApp(projectRoot, env, platform)
@@ -108,17 +126,28 @@ function prepareFromProgram(
   projectRoot: string,
   platform: NodeJS.Platform,
   options: PrepareOptions,
-): boolean {
+): PrepareResult {
   const appElectron = join(projectRoot, 'node_modules', 'electron')
   // Verify the Program against its stored state before it is touched: anything changed since the install (the case the launcher's check exists for) must not
   // be blessed by this launch; the app falls back to its own electron, and the next install rebuilds or retires the Program.
   const stored = readProgramState(program)
   const now = snapshotProgram(join(program, 'node_modules'))
+  let state: ProgramState | undefined
   if (
-    stored?.version !== 2 ||
-    stored.lockfile !== now.lockfile ||
-    !sameStats(stored.files, now.files)
+    stored?.version === 2 &&
+    stored.lockfile === now.lockfile &&
+    sameStats(stored.files, now.files)
   ) {
+    state = stored
+  } else if (stored?.version === 1) {
+    // A Program from an older launcher carries only a content baseline (`sha256.json`), no file stats: verify it once, as the launcher's migration does, and
+    // write the verified version 2 state so an ordinary launch is not mistaken for a changed Program.
+    if (changedContent(stored.sha256, hashTree(join(program, 'node_modules'))).length === 0) {
+      state = { version: 2, ...now, sha256: stored.sha256 }
+      writeProgramState(program, state)
+    }
+  }
+  if (state === undefined) {
     console.error(
       "desktop: the shared copy this app came from changed on this computer, so this window uses the app's own copy; the next install rebuilds the shared one.",
     )
@@ -127,25 +156,15 @@ function prepareFromProgram(
   if (unpacked(programElectron)) {
     syncApp(programElectron, appElectron, platform)
     syncMissingPackages(program, projectRoot, platform)
-    return false
+    return 'ready'
   }
   console.log(PREPARING_DESKTOP)
   const release = acquireLock(program, options)
-  if (release === undefined) {
-    console.error(
-      'desktop: another window on this computer is still preparing Electron; try again in a moment.',
-    )
-    return false
-  }
+  if (release === undefined) return 'busy'
   const version = electronVersion(projectRoot)
   try {
     const hasElectron = existsSync(join(programElectron, 'package.json'))
-    if (!hasElectron && version === undefined) {
-      console.error(
-        'desktop: this app does not name the Electron it needs, so the desktop window cannot be prepared.',
-      )
-      return false
-    }
+    if (!hasElectron && version === undefined) return 'no_version'
     // A staging left by an install that died is stale once we hold the lock; the finished pieces are renamed in, never left in place half-written.
     for (const name of readdirSync(program))
       if (name.startsWith('.preparing-') && name !== `.preparing-${process.pid}`)
@@ -178,16 +197,22 @@ function prepareFromProgram(
     } else {
       // The web-only install never brought Electron (it is an optional peer): install it into the Program now, under the lock, into the staging, and merge
       // the finished package and its dependencies in only once the whole tree, dist included, is there.
-      if (options.installElectron !== undefined) options.installElectron(staging, version as string)
-      else installElectron(staging, version as string)
+      try {
+        if (options.installElectron !== undefined)
+          options.installElectron(staging, version as string)
+        else installElectron(staging, version as string)
+      } catch {
+        rmSync(staging, { recursive: true, force: true })
+        return 'download_failed'
+      }
       if (!existsSync(join(staging, 'node_modules', 'electron', 'dist'))) {
         rmSync(staging, { recursive: true, force: true })
-        return false
+        return 'download_failed'
       }
       moved = mergeStaged(staging, program)
     }
     rmSync(staging, { recursive: true, force: true })
-    if (!unpacked(programElectron)) return false
+    if (!unpacked(programElectron)) return 'download_failed'
     sealNew(
       programElectron,
       platform,
@@ -195,10 +220,10 @@ function prepareFromProgram(
         .filter((rel) => rel !== '.package-lock.json')
         .map((rel) => join(program, 'node_modules', rel)),
     )
-    updateProgramState(program, stored)
+    updateProgramState(program, state)
     syncApp(programElectron, appElectron, platform)
     syncMissingPackages(program, projectRoot, platform)
-    return true
+    return 'ready'
   } finally {
     release()
   }
@@ -338,22 +363,65 @@ function syncMissingPackages(
   }
 }
 
-/** An app with no Program unpacks its own electron (the fallback; also a packed app with no electron package: nothing). */
-function prepareOwn(projectRoot: string, options: PrepareOptions): boolean {
+/**
+ * An app with no usable Program: unpack its own electron when it has the package, or install Electron into the app itself when it does not (an app from a
+ * Program has no Electron of its own; Electron is an on-demand optional peer). A named version is installed under the app's lock into staging, and its
+ * finished packages are moved into the app only after the whole tree is unpacked, so a failure never leaves a half-dist.
+ */
+function prepareOwn(projectRoot: string, options: PrepareOptions): PrepareResult {
   const folder = join(projectRoot, 'node_modules', 'electron')
-  if (!existsSync(join(folder, 'package.json'))) return false
-  if (unpacked(folder)) return false
+  if (!existsSync(join(folder, 'package.json'))) {
+    const version = electronVersion(projectRoot)
+    if (version === undefined) return 'no_version'
+    return installOwnElectron(projectRoot, folder, version, options)
+  }
+  if (unpacked(folder)) return 'ready'
   console.log(PREPARING_DESKTOP)
   try {
     if (options.requireFrom !== undefined) options.requireFrom(projectRoot)
     else createRequire(join(projectRoot, 'package.json'))('electron')
   } catch {
-    // The launch's own require reports the failure with the clear message.
+    // The launch's own require reports the failure with the clear message; a failed unpack is a download failure below.
   }
-  if (!existsSync(join(folder, 'dist'))) return false
+  if (!existsSync(join(folder, 'dist'))) return 'download_failed'
   if (!existsSync(join(folder, 'path.txt')))
     writeFileSync(join(folder, 'path.txt'), ELECTRON_BINARY[process.platform] ?? 'electron')
-  return true
+  return 'ready'
+}
+
+/** Install Electron into an app that has none of its own, under the app lock, staging beside the app and moving the finished packages in. */
+function installOwnElectron(
+  projectRoot: string,
+  folder: string,
+  version: string,
+  options: PrepareOptions,
+): PrepareResult {
+  console.log(PREPARING_DESKTOP)
+  const release = acquireLock(projectRoot, options)
+  if (release === undefined) return 'busy'
+  try {
+    for (const name of readdirSync(projectRoot))
+      if (name.startsWith('.desktop-preparing-'))
+        rmSync(join(projectRoot, name), { recursive: true, force: true })
+    const staging = join(projectRoot, `.desktop-preparing-${process.pid}`)
+    mkdirSync(join(staging, 'node_modules'), { recursive: true })
+    try {
+      if (options.installElectron !== undefined) options.installElectron(staging, version)
+      else installElectron(staging, version)
+      if (!unpacked(join(staging, 'node_modules', 'electron'))) {
+        rmSync(staging, { recursive: true, force: true })
+        return 'download_failed'
+      }
+      mergeStaged(staging, projectRoot)
+    } catch {
+      rmSync(staging, { recursive: true, force: true })
+      return 'download_failed'
+    }
+    rmSync(staging, { recursive: true, force: true })
+    return unpacked(folder) ? 'ready' : 'download_failed'
+  } finally {
+    release()
+  }
 }
 
 /** Give the launching app the Program's prepared electron by clone (macOS, no disk) or hard link (elsewhere, one file), never an unpack of its own. */

@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/launcher-desktop",
-  "version": "0.2.7",
+  "version": "0.2.11",
   "description": "The ACRYL screen of the desktop app (spec 050): every app made with ACRYL on this machine, the surface of each (Web, Desktop, CLI/TUI), and New app, Add a folder, Start and Stop. The Host half serves the list and runs the commands; the Client half draws the Control Center design as the first screen",
   "license": "MIT",
   "repository": {
@@ -81,7 +81,7 @@
     "react-dom": "18.3.1",
     "tsdown": "0.22.2",
     "typescript": "6.0.3",
-    "vitest": "4.1.11"
+    "vitest": "4.1.12"
   },
   "acryl": {
     "schemaVersion": 1,

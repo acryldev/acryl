@@ -76,6 +76,24 @@ generated Blend app the same names are the vendored plugin source in `plugins/ro
 - [Release notes @acryldev/create-blends 1.7.32](release-notes/create-blends-1.7.32.md) - released with blends 1.7.32
 - [Release notes @acryldev/blends 1.7.33](release-notes/blends-1.7.33.md) - the Dock and Cmd+Tab name a desktop app as its window does (desktop-shell 0.1.14)
 - [Release notes @acryldev/create-blends 1.7.33](release-notes/create-blends-1.7.33.md) - released with blends 1.7.33
+- [Release notes @acryldev/blends 1.7.52](release-notes/blends-1.7.52.md) - an upgrade keeps an app's DSH profile when its package was renamed
+- [Release notes @acryldev/create-blends 1.7.52](release-notes/create-blends-1.7.52.md) - released with blends 1.7.52
+- [Release notes @acryldev/blends 1.7.53](release-notes/blends-1.7.53.md) - no false Electron "download failed" (desktop-shell 0.2.3); the ACRYL screen works on its own server (launcher-desktop 0.2.8)
+- [Release notes @acryldev/create-blends 1.7.53](release-notes/create-blends-1.7.53.md) - released with blends 1.7.53
+- [Release notes @acryldev/blends 1.7.54](release-notes/blends-1.7.54.md) - Continue in the cloud in the frame (cloud-sessions 0.1.0, blends-frame 0.6.0, ui 0.6.0, workspace 0.4.0)
+- [Release notes @acryldev/create-blends 1.7.54](release-notes/create-blends-1.7.54.md) - released with blends 1.7.54
+- [Release notes @acryldev/blends 1.7.51](release-notes/blends-1.7.51.md) - a refused page channel stops retrying; a hosted frame says where it runs; skill-mcp-manager 1.3.3
+- [Release notes @acryldev/create-blends 1.7.51](release-notes/create-blends-1.7.51.md) - released with blends 1.7.51
+- [Release notes @acryldev/blends 1.7.50](release-notes/blends-1.7.50.md) - the editor bar shows an attached agent's shared session, read-only (blends-frame 0.5.0)
+- [Release notes @acryldev/create-blends 1.7.50](release-notes/create-blends-1.7.50.md) - released with blends 1.7.50
+- [Release notes @acryldev/blends 1.7.49](release-notes/blends-1.7.49.md) - an attached agent may show its session read-only in a shared box (blends-frame 0.4.0)
+- [Release notes @acryldev/create-blends 1.7.49](release-notes/create-blends-1.7.49.md) - released with blends 1.7.49
+- [Release notes @acryldev/blends 1.7.48](release-notes/blends-1.7.48.md) - builds are the same in any folder (T104); first release through npm trusted publishing (ui 0.5.0 and six packages that carry it)
+- [Release notes @acryldev/create-blends 1.7.48](release-notes/create-blends-1.7.48.md) - released with blends 1.7.48
+- [Release notes @acryldev/blends 1.7.47](release-notes/blends-1.7.47.md) - an attached coding agent shows beside its person in a shared box (blends-frame 0.2.25)
+- [Release notes @acryldev/create-blends 1.7.47](release-notes/create-blends-1.7.47.md) - released with blends 1.7.47
+- [Release notes @acryldev/blends 1.7.46](release-notes/blends-1.7.46.md) - a shared box: who is here, the watch level, shared terminals, "Asked by" (node-server 0.2.1, workspace 0.2.8, blends-frame 0.2.24)
+- [Release notes @acryldev/create-blends 1.7.46](release-notes/create-blends-1.7.46.md) - released with blends 1.7.46
 - [Release notes @acryldev/blends 1.7.45](release-notes/blends-1.7.45.md) - a packed desktop app starts in a symlinked home (instance, desktop-shell 0.2.1)
 - [Release notes @acryldev/create-blends 1.7.45](release-notes/create-blends-1.7.45.md) - released with blends 1.7.45
 - [Release notes @acryldev/blends 1.7.44](release-notes/blends-1.7.44.md) - a new app is faster to make (Electron on demand, desktop-shell 0.2.0, instance 0.2.0)

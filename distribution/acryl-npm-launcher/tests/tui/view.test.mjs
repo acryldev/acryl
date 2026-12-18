@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { visibleWidth } from '@earendil-works/pi-tui'
 import { paletteTheme } from '@acryldev/ui-tui/scheme'
-import { appRow, categoryLabel, createControlCenterView, storeShelves, webboxesBlendUrl } from '../../tui/view.js'
+import { appRow, categoryLabel, createControlCenterView, storeShelves } from '../../tui/view.js'
 
 const KEY = { enter: '\r', down: '\x1b[B', up: '\x1b[A', esc: '\x1b', ctrlC: '\x03', backspace: '\x7f' }
 // biome-ignore lint/suspicious/noControlCharactersInRegex: terminal escape sequences
@@ -56,6 +56,7 @@ function open({ state, rows = 40, color = false, mode = 'dark', version } = {}) 
     service,
     model: { problem: key => (key.startsWith('sk-') ? undefined : 'a DeepSeek key starts with sk-'), save: (key, provider) => saved.push([key, provider]) },
     deployUrl: (github, name) => `https://webboxes.ai/dashboard/webboxes?github=${github}&name=${name}`,
+    deployBlendUrl: blend => `https://webboxes.ai/dashboard/webboxes?blend=${blend.id}&name=${blend.id.split('.').pop()}`,
     open: target => opened.push(target),
     theme: paletteTheme(mode),
     color,
@@ -128,6 +129,16 @@ test('share an app to GitHub: public, the plan, yes; then Deploy opens WebBoxes.
   await press(KEY.enter)
   await pick('Deploy to WebBoxes.ai')
   assert.deepEqual(opened, ['https://webboxes.ai/dashboard/webboxes?github=https://github.com/octo/shop&name=shop'])
+})
+
+test('a store Blend deploys through the shared WebBoxes link builder', async () => {
+  const { pick, press, opened, screen } = open()
+  await pick('Blends store')
+  await press(KEY.enter)
+  await pick('Notes')
+  await pick('Deploy to WebBoxes.ai')
+  assert.deepEqual(opened, ['https://webboxes.ai/dashboard/webboxes?blend=acrylblends.notes&name=notes'])
+  assert.match(screen(), /blend=acrylblends\.notes&name=notes/u)
 })
 
 test('pull and publish a plugin through the app', async () => {
@@ -224,10 +235,9 @@ test('quitting with running apps asks first; Ctrl-C quits at once', async () => 
   assert.deepEqual(second.results, [undefined])
 })
 
-test('pure helpers: the app row, the shelves and the WebBoxes link of a store Blend', () => {
+test('pure helpers: the app row and the shelves', () => {
   assert.deepEqual(appRow({ ...shop, state: 'starting', update: '1.1.0' }, 0), { value: 'app:shop', label: '⠋ shop', description: 'starting  Web  acrylblends.blank  update 1.1.0' })
   assert.deepEqual(storeShelves(BLENDS).map(shelf => shelf.label), ['All Blends (3)', 'Official (2)', 'Community (1)', 'Desktop (1)', 'Productivity (2)'])
-  assert.equal(webboxesBlendUrl('acryl.control-center'), 'https://webboxes.ai/dashboard/webboxes?blend=acryl.control-center')
   assert.equal(categoryLabel('api-sdk'), 'API SDK')
   assert.equal(categoryLabel('aerospace-aviation'), 'Aerospace aviation')
   assert.equal(storeShelves([{ category: 'application' }, { category: 'Application › Notes' }]).at(-1).label, 'Application (2)')

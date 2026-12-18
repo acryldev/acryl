@@ -12,6 +12,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { scaffoldAgentPanelApp } from './lib/agent-panel-app.mjs'
 /**
  * Prove each template works the way a user runs it:
  *
@@ -24,6 +25,7 @@ import { join, resolve } from 'node:path'
  * Needs the network for the install step. Fails on the first problem.
  */
 import { probeDoor } from './lib/door-probe.mjs'
+import { pinUnpublishedPackages } from './lib/local-packages.mjs'
 import { duplicateCopies } from './lib/one-copy.mjs'
 
 const root = resolve(import.meta.dirname, '..')
@@ -38,6 +40,12 @@ const TEMPLATES = {
 }
 
 const log = (message) => console.log(`verify-scaffolder: ${message}`)
+
+/** `npm install` in an app, after pointing it at this checkout's packed tarballs for the versions npm does not have yet (a release-prep commit). */
+const install = (dir, args = [], options = {}, except = []) => {
+  pinUnpublishedPackages(dir, resolve(root, '..'), scratch, log, except)
+  return capture(npm, ['install', ...args, '--no-audit', '--no-fund'], { cwd: dir, ...options })
+}
 const fail = (message) => {
   throw new Error(`verify-scaffolder: ${message}`)
 }
@@ -175,7 +183,15 @@ try {
   for (const [template, flags] of Object.entries(TEMPLATES)) {
     const dir = join(scratch, template)
     const name = `verify-${template}`
-    capture(process.execPath, [cli, 'init', dir, '--name', name, '--yes', ...withBare(flags)])
+    if (template === 'agent')
+      scaffoldAgentPanelApp({
+        cli,
+        app: dir,
+        name,
+        scratch,
+        run: (command, args, cwd) => capture(command, args, { cwd }),
+      })
+    else capture(process.execPath, [cli, 'init', dir, '--name', name, '--yes', ...withBare(flags)])
     if (!existsSync(join(dir, 'src', 'app.ts'))) fail(`${template}: init wrote no app`)
 
     const again = spawn(process.execPath, [cli, 'init', dir, '--yes', ...withBare(flags)], {
@@ -212,7 +228,7 @@ try {
       )
     log(`${template}: scaffolded, refusal ok, runtime dependencies ${deps.join(', ')}`)
 
-    capture(npm, ['install', '--no-audit', '--no-fund'], { cwd: dir })
+    install(dir)
     const twice = duplicateCopies(listedTree(dir))
     if (twice.length > 0)
       fail(
@@ -396,16 +412,13 @@ try {
         const packaged = await ask('package plugin hello')
         if (!packaged.startsWith('hello: packaged in ')) fail(`agent: package plugin: ${packaged}`)
         const other = join(scratch, 'other')
-        capture(process.execPath, [
+        scaffoldAgentPanelApp({
           cli,
-          'init',
-          other,
-          '--bare',
-          '--name',
-          'verify-other',
-          '--yes',
-          '--agent',
-        ])
+          app: other,
+          name: 'verify-other',
+          scratch,
+          run: (command, args, cwd) => capture(command, args, { cwd }),
+        })
         capture(process.execPath, [
           cli,
           'add',
@@ -413,7 +426,7 @@ try {
           '--dir',
           other,
         ])
-        capture(npm, ['install', '--no-audit', '--no-fund'], { cwd: other })
+        install(other)
         const otherHome = mkdtempSync(join(tmpdir(), 'verify-home-other-'))
         const otherChild = spawn(npm, ['start'], {
           cwd: other,
@@ -524,7 +537,7 @@ spec:
       config: { hostname: 127.0.0.1 }
 `
   writeFileSync(join(blended, 'blend.yaml'), blendText)
-  capture(npm, ['install', '--no-audit', '--no-fund'], { cwd: blended })
+  install(blended)
   capture(npm, ['test'], { cwd: blended })
   const blendHome = mkdtempSync(join(tmpdir(), 'verify-home-blend-'))
   const blendChild = spawn(npm, ['start'], {
@@ -613,7 +626,7 @@ spec:
   }
   if (!existsSync(join(grown, 'plugins', 'app-settings', 'index.ts')))
     fail('add app-settings: the plugin was not copied')
-  capture(npm, ['install', '--no-audit', '--no-fund'], { cwd: grown })
+  install(grown)
   capture(npm, ['run', 'check'], { cwd: grown })
   log('add app-settings: copied, dependencies added, installed, type-checks')
   // `add db`: the port and the SQLite provider arrive with their npm packages; the provider migrates and serves `db` to a plugin that injects it.
@@ -633,7 +646,7 @@ spec:
   for (const name of ['@acryldev/db', '@acryldev/db-sqlite'])
     if (!existsSync(join(withDb, 'plugins', name.split('/').at(-1), 'src', 'index.ts')))
       fail(`add db: ${name} was not copied`)
-  capture(npm, ['install', '--no-audit', '--no-fund'], { cwd: withDb })
+  install(withDb)
   capture(npm, ['run', 'check'], { cwd: withDb })
   mkdirSync(join(withDb, 'migrations'), { recursive: true })
   writeFileSync(
@@ -697,7 +710,7 @@ spec:
   for (const name of ['@acryldev/kv', '@acryldev/kv-json'])
     if (!existsSync(join(withKv, 'plugins', name.split('/').at(-1), 'src', 'index.ts')))
       fail(`add kv: ${name} was not copied`)
-  capture(npm, ['install', '--no-audit', '--no-fund'], { cwd: withKv })
+  install(withKv)
   capture(npm, ['run', 'check'], { cwd: withKv })
   writeFileSync(
     join(withKv, 'kv-probe.ts'),
@@ -762,7 +775,7 @@ spec:
   for (const file of appSource(join(desktop, 'src')))
     if (/from 'electron'/.test(readFileSync(file, 'utf8')))
       fail(`desktop: ${file} imports electron; only the @acryldev/desktop-shell package may`)
-  capture(npm, ['install', '--no-audit', '--no-fund'], { cwd: desktop })
+  install(desktop)
   if (existsSync(join(desktop, 'node_modules', 'electron')))
     fail(
       "desktop: npm install installed electron; it is the desktop shell's optional peer and must be left to the first desktop launch",
@@ -812,7 +825,7 @@ spec:
       ],
       { cwd: scratch },
     )
-    capture(npm, ['install', frameworkTarball, '--no-audit', '--no-fund'], { cwd: notes })
+    install(notes, [frameworkTarball], {}, ['@acryldev/blends'])
     capture(npm, ['run', 'check'], { cwd: notes })
     capture(npm, ['test'], { cwd: notes })
     testsInCodexSandbox(notes, kind)
@@ -827,10 +840,7 @@ spec:
         cwd: notes,
       },
     )
-    capture(npm, ['install', '--no-audit', '--no-fund'], {
-      cwd: notes,
-      env: { ...process.env, ELECTRON_SKIP_BINARY_DOWNLOAD: '1' },
-    })
+    install(notes, [], { env: { ...process.env, ELECTRON_SKIP_BINARY_DOWNLOAD: '1' } })
     if (
       !existsSync(join(notes, 'node_modules', '@acryldev', 'desktop-shell', 'package.json')) ||
       !existsSync(join(notes, 'blend.yaml')) ||

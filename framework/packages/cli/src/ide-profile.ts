@@ -66,11 +66,15 @@ export const FRAME_PACKAGES: readonly IdeProfilePackage[] = [
   },
   { name: '@acryldev/web', spec: '', row: 'acryl-web-service' },
   { name: '@acryldev/settings', spec: '', row: 'acryl-settings' },
+  // The UI library's client half provides `acrylChat` (composer notices and blocks) and its theme tokens, which client plugins inject.
+  { name: '@acryldev/ui', spec: '', row: '@acryl/ui' },
   // No `@acryldev/shortcuts`: its Settings > Shortcuts and the command palette's key are the IDE's; the frame lists the shortcuts in General.
   { name: '@acryldev/app-shell', spec: '', row: 'acryl-app-shell' },
   { name: '@acryldev/versions', spec: '', row: 'acryl-versions' },
   // The page's root: the Blends frame (docs/design/blends-frame-mockup.html), never the IDE's workbench (`@acryldev/workspace`).
   { name: '@acryldev/blends-frame', spec: '', row: 'acryl-blends-frame' },
+  // Continue in the cloud: the chat header button, the row action on the frame's cold chats, and the cloud dock in the chat.
+  { name: '@acryldev/cloud-sessions', spec: '', row: '@acryldev/cloud-sessions' },
   { name: '@acryldev/plugin-admin', spec: '', row: 'acryl-plugin-admin' },
   // The agent's prompt as ACRYL IDE's agent has it: the identity line first, every section a tagged block (pi.dev's shape), empties dropped.
   {
@@ -109,6 +113,8 @@ export const FRAME_PAGE_PREFIX = '/app'
 export interface IdeProfileInput {
   /** The app's name: its folder name, and the profile's suffix. */
   readonly appName: string
+  /** The DSH profile an existing app already runs on: kept, so renaming the app's package never moves its chats and sessions to a new profile. */
+  readonly profile?: string
   /** `@deepseek-ai/dsh` exactly, never a range: DSH's APIs are pre-stable and a bump is a decision. */
   readonly dshVersion: string
   /** The framework's range or exact version. */
@@ -839,7 +845,10 @@ function overlayOf(
       lines.push(...WORKSPACE_ROOT_LINES)
       continue
     }
-    lines.push(`    - id: ${entry.row ?? entry.name}`, `      name: ${yamlName(entry.name)}`)
+    lines.push(
+      `    - id: ${yamlName(entry.row ?? entry.name)}`,
+      `      name: ${yamlName(entry.name)}`,
+    )
     // JSON quoting is valid YAML and keeps a sentence with colons or quotes one string. A workbench-rooted product is the IDE, not a
     // Blend: its agent keeps the prompt's own identity, never the frame's "inside an ACRYL Blends app" line.
     if (
@@ -890,7 +899,7 @@ function overlayOf(
  * frame packages and a `dev` script on the app's own profile. An existing `package.json` keeps its keys; only the generated fields are set.
  */
 export function ideProfilePlan(input: IdeProfileInput, existing?: string): IdeProfilePlan {
-  const profile = profileNameFor(input.appName)
+  const profile = input.profile ?? profileNameFor(input.appName)
   const owned = input.owned ?? {}
   const packages = [
     ...(input.packages ?? FRAME_PACKAGES).map((entry) => ({
@@ -1042,6 +1051,13 @@ export function ownedOf(root: string): Record<string, string> {
   return owned
 }
 
+/** The profile name the app's launcher already carries (`const profileName = '...'`), or undefined for an app without one. */
+export function profileOfHost(root: string): string | undefined {
+  const host = join(root, 'scripts/ide-host.mjs')
+  if (!existsSync(host)) return undefined
+  return /^const profileName = '([a-z0-9-]+)'$/mu.exec(readFileSync(host, 'utf8'))?.[1]
+}
+
 function withAppFacts(root: string, input: IdeProfileInput): IdeProfileInput {
   const manifest = join(root, 'package.json')
   const declared = existsSync(manifest)
@@ -1053,8 +1069,10 @@ function withAppFacts(root: string, input: IdeProfileInput): IdeProfileInput {
       `${manifest}: acrylblends.root is ${JSON.stringify(declared)}; it is "frame" or "workspace"`,
     )
   const owned = ownedOf(root)
+  const profile = profileOfHost(root)
   return {
     ...input,
+    ...(profile === undefined ? {} : { profile }),
     ...doorOf(root),
     ...(Object.keys(owned).length === 0 ? {} : { owned }),
     ...(declared === undefined ? {} : { root: declared }),

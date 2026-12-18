@@ -137,7 +137,7 @@ function sidebarProps(shell: WorkspaceShellState, collapsed = false, projects: P
     panels,
     groups,
     status: makeStatus().state,
-    agents: new AgentsState({ list: async () => [], add: async () => [], remove: async () => [], settings: async () => { throw new Error('no settings') }, change: async () => { throw new Error('no settings') } }),
+    agents: new AgentsState({ list: async () => [], add: async () => [], remove: async () => [], settings: async () => { throw new Error('no settings') }, change: async () => { throw new Error('no settings') }, installView: async () => { throw new Error('no installs') }, install: async () => { throw new Error('no installs') }, uninstall: async () => { throw new Error('no installs') } }),
     collapsed,
     width: 280,
     renderUpstream: () => <div data-testid="upstream">upstream sidebar</div>,
@@ -293,6 +293,24 @@ describe('ProjectsSidebar', () => {
     fireEvent.click(await screen.findByText('Claude'))
     await waitFor(() => { expect(shell.getSnapshot().selectedPath).toBe('/p/proj-x') })
     expect(groups.stateFor('/p/proj-x').getSnapshot().activeId).toBe(tile?.id)
+    shell.dispose()
+  })
+
+  it('renders the workspace.session.action seat for each chat row with its session id, never for an agent row, and only when the slot declared it', async () => {
+    const shell = new WorkspaceShellState(api())
+    const groups = new WorkspaceGroups()
+    act(() => { groups.stateFor('/p/proj-x').addTile('pty', { commandId: 'claude', title: 'Claude' }) })
+    const seen: Array<{ name: string; sessionId: string }> = []
+    const renderSlot = ((name: string, owner: { sessionId: string }) => {
+      seen.push({ name, ...owner })
+      return <span data-testid={`action-${owner.sessionId}`}>act</span>
+    }) as never
+    render(<ProjectsSidebar {...sidebarProps(shell, false, fakeProjects(), groups)} renderSlot={renderSlot} />)
+    await screen.findByText('feature/x')
+    fireEvent.click(screen.getByRole('button', { name: 'Show sessions on feature/x' }))
+    expect(await screen.findByTestId('action-s2')).toBeTruthy()
+    expect(seen).toContainEqual({ name: 'workspace.session.action', sessionId: 's2' })
+    expect(seen.some(entry => entry.sessionId === 'claude')).toBe(false)
     shell.dispose()
   })
 

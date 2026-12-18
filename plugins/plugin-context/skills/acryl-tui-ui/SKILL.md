@@ -1,6 +1,6 @@
 ---
 name: acryl-tui-ui
-description: Use when the user is in the terminal (CLI) and wants a UI, panel, overlay, list or restyle: pi-tui components, colors and branding in the terminal.
+description: "Use when the user is in the terminal (CLI) and wants a UI, panel, overlay, list or restyle: pi-tui components, colors and branding in the terminal."
 ---
 # Terminal (CLI) UI
 

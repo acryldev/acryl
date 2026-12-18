@@ -12,6 +12,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { pinUnpublishedPackages } from './lib/local-packages.mjs'
 import { freePort } from './lib/port.mjs'
 import { startGroup, stopGroup } from './lib/proc.mjs'
 
@@ -63,6 +64,7 @@ try {
       ['--yes', `acrylblends@${npmArg}`, 'init', app, '--template', 'agent', '-y'],
       scratch,
     )
+  if (npmArg === undefined) pinUnpublishedPackages(app, resolve(root, '..'), scratch, log)
   run('npm', ['install', '--no-audit', '--no-fund'], app)
   mkdirSync(join(app, 'plugins', 'board'))
   writeFileSync(join(app, 'plugins', 'board', 'index.ts'), plugin('one'))

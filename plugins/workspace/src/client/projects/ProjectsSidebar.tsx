@@ -4,11 +4,12 @@
  * sidebar is mounted only as an invisible host for Settings (see `dshWorkspaceUpstreamHost`); there is no
  * second, classic list to switch to. */
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { PropsRuntime, UseSessions } from '@acryldev/ui/frame'
 import { AcrylMarkIcon, CollapseSidebarIcon } from '../agents/controls.tsx'
 import type { AgentsState } from '../agents/agents-state.ts'
 import type { WorkspaceGroups } from '../canvas/groups.ts'
+import type { WorkspaceSessionActionRenderSlot } from './session-action.ts'
 import { agentsByWorktree } from '../chrome/worktree-agents.ts'
 import type { ProjectsControl } from './projects-control.ts'
 import type { UpstreamPanels } from './upstream-panels.ts'
@@ -40,6 +41,8 @@ export type ProjectsSidebarProps = Omit<PropsRuntime<'root'>, 'useSessions'> & P
   readonly status: AgentStatusState
   /** The pages DSH's own plugins contribute to its sidebar (Plugins, Automation tasks, ...), which this pane lists above Settings. */
   readonly panels: UpstreamPanels
+  /** Renders the declared `workspace.session.action` seat for one chat row, supplied by the `desktop.sidebar` registration. */
+  readonly renderSlot?: WorkspaceSessionActionRenderSlot
 }
 
 /**
@@ -49,7 +52,7 @@ export type ProjectsSidebarProps = Omit<PropsRuntime<'root'>, 'useSessions'> & P
  * be polluted the way a flat "everything open" list would be. The upstream sidebar (its search, and
  * anything else it owns) is mounted only to host Settings' trigger and dialog, never shown as a view.
  */
-export function ProjectsSidebar({ collapsed, renderUpstream, onToggleCollapse, useSessions, shell, projects, chats, groups, agents, status, panels }: ProjectsSidebarProps) {
+export function ProjectsSidebar({ collapsed, renderUpstream, onToggleCollapse, useSessions, shell, projects, chats, groups, agents, status, panels, renderSlot }: ProjectsSidebarProps) {
   const subscribe = useCallback((listener: () => void) => shell.subscribe(listener), [shell])
   const snapshot = useSyncExternalStore(subscribe, () => shell.getSnapshot())
   const sessions = useSessions(state => state)
@@ -172,6 +175,10 @@ export function ProjectsSidebar({ collapsed, renderUpstream, onToggleCollapse, u
     })),
     [snapshot.repos, groups, tilesKey, chatRows, expandedWorktrees],
   )
+
+  const renderSessionAction = renderSlot === undefined
+    ? undefined
+    : (sessionId: string): ReactNode => renderSlot('workspace.session.action', { sessionId })
 
   const selectAgentEntry = (path: string, tileId: string): void => {
     shell.select(path)
@@ -353,6 +360,7 @@ export function ProjectsSidebar({ collapsed, renderUpstream, onToggleCollapse, u
             onSelectChat={selectChatEntry}
             onCloseEntry={closeEntry}
             onRenameEntry={renameEntry}
+            renderSessionAction={renderSessionAction}
             onRemove={() => { removeRepo(repo.root) }}
             onSelect={pickWorktree}
             onNewChat={projects.chatAvailable ? newChat : undefined}

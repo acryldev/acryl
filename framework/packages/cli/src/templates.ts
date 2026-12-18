@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-/** The templates, all Cordis apps: a web app with a page and a client component (nodejs), a notes app and a chat app on the db port (notes, chat), a blank app on the router, a todo list on the router and state, and the blank app with the offline agent. */
+/** The templates, all Cordis apps: a web app with a page and a client component (nodejs), a notes app and a chat app on the db port (notes, chat), a blank app on the router, a todo list on the router and state, and the blank app with the ACRYL frame chat and tools that build plugins into the running app. */
 export const TEMPLATES = ['blank', 'nodejs', 'notes', 'chat', 'todo', 'agent'] as const
 export type Template = (typeof TEMPLATES)[number]
 
@@ -13,7 +13,8 @@ export const TEMPLATE_SUMMARY: Record<(typeof TEMPLATES)[number], string> = {
   notes: 'a multi-user notes app on the db port (sign-up, log-in, sessions)',
   chat: 'a chat app that streams an answer over server-sent events',
   todo: 'a to-do list on the router and state',
-  agent: 'the blank app with an offline agent that builds plugins into the running app',
+  agent:
+    'the blank app with the ACRYL frame chat and tools that build plugins into the running app',
 }
 
 /** Names that were templates once and still work: `@acryldev/create-blends --template acryl-app` made the agent app. */

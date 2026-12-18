@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { pinUnpublishedPackages } from './lib/local-packages.mjs'
 import { freePort } from './lib/port.mjs'
 import { startGroup, stopGroup } from './lib/proc.mjs'
 
@@ -52,7 +53,7 @@ const commands = blocks
   )
 for (const expected of [
   'npx @acryldev/blends add kv --suite',
-  'npm install lowdb',
+  'npm install lowdb@7',
   'npx vitest run test/kv-lowdb.spec.ts',
   '.acryl/bin/acryl plugin add plugins/kv-default',
   '.acryl/bin/acryl plugin add plugins/visits',
@@ -78,11 +79,12 @@ let server
 try {
   const app = join(scratch, 'app')
   run(process.execPath, [cli, 'init', app, '--template', 'agent', '--bare', '-y'], scratch)
+  pinUnpublishedPackages(app, resolve(root, '..'), scratch, log)
   run('npm', ['install', '--no-audit', '--no-fund'], app)
   // `npx @acryldev/blends add ...` is this checkout's command in the scratch app.
   run(process.execPath, [cli, 'add', 'kv', '--suite'], app)
   run('npm', ['install', '--no-audit', '--no-fund'], app)
-  run('npm', ['install', 'lowdb', '--no-audit', '--no-fund'], app)
+  run('npm', ['install', 'lowdb@7', '--no-audit', '--no-fund'], app)
   for (const [path, text] of files) {
     mkdirSync(dirname(join(app, path)), { recursive: true })
     writeFileSync(join(app, path), text)

@@ -21,9 +21,10 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { hashFile, snapshotProgram } from '@acryldev/instance/program-state'
+import { hashFile, hashTree, snapshotProgram } from '@acryldev/instance/program-state'
 import { installApp } from '@acryldev/launcher'
 import { hostCwd } from '../frame.ts'
+import { prepareFailure } from '../launch.ts'
 import {
   DESKTOP_DOWNLOAD_FAILED,
   PREPARING_DESKTOP,
@@ -372,7 +373,7 @@ test('the app-side fallback (no Program) and the offline message', () =>
             writeFileSync(join(electron, 'dist', 'electron'), 'bin')
           },
         }),
-        true,
+        'ready',
       )
       assert.deepEqual(lines, [PREPARING_DESKTOP])
       assert.equal(existsSync(join(electron, 'path.txt')), true)
@@ -383,14 +384,276 @@ test('the app-side fallback (no Program) and the offline message', () =>
       prepareDesktopWindow(app, {
         env: { HOME: root },
         requireFrom: () => {
-          throw new TypeError('fetch failed')
+          throw new Error('must not unpack an app copy that is already ready')
         },
       }),
-      false,
+      'ready',
+      'an unpacked app copy is ready without another unpack',
     )
+    const fresh = join(root, 'fresh')
+    const freshElectron = join(fresh, 'node_modules', 'electron')
+    mkdirSync(freshElectron, { recursive: true })
+    writeFileSync(join(fresh, 'package.json'), '{"dependencies":{}}')
+    writeFileSync(join(freshElectron, 'package.json'), '{"name":"electron"}')
+    const failed = prepareCaptured(root, fresh, {
+      requireFrom: () => {
+        throw new TypeError('fetch failed')
+      },
+    })
+    assert.equal(failed.result, 'download_failed')
     assert.match(DESKTOP_DOWNLOAD_FAILED, /internet connection/u)
     assert.match(DESKTOP_DOWNLOAD_FAILED, /npm run desktop again/u)
   }))
+
+/** A stand-in on-demand install: writes the electron package, its dist and the hidden lockfile into the staging folder. */
+function fakeInstall(versions: string[] = []): (staging: string, version: string) => void {
+  return (staging, version) => {
+    versions.push(version)
+    const electron = join(staging, 'node_modules', 'electron')
+    mkdirSync(join(electron, 'dist'), { recursive: true })
+    writeFileSync(join(electron, 'package.json'), JSON.stringify({ name: 'electron', version }))
+    writeFileSync(join(electron, 'dist', 'electron'), 'bin')
+    writeFileSync(join(electron, 'path.txt'), 'electron')
+    writeFileSync(
+      join(staging, 'node_modules', '.package-lock.json'),
+      JSON.stringify({
+        lockfileVersion: 3,
+        packages: { '': { name: 'acryl-desktop-runtime' }, 'node_modules/electron': { version } },
+      }),
+    )
+  }
+}
+
+/** An app on the Program with no Electron of its own, naming the version it needs as its optional peer. */
+function appWithoutElectron(root: string, name = 'app'): string {
+  const app = join(root, name)
+  mkdirSync(join(app, 'node_modules'), { recursive: true })
+  writeFileSync(
+    join(app, 'package.json'),
+    JSON.stringify({
+      dependencies: { '@acryldev/blends': '^1.7.43' },
+      peerDependencies: { electron: '44.9.3' },
+      peerDependenciesMeta: { electron: { optional: true } },
+    }),
+  )
+  return app
+}
+
+test('a Program changed before the launch installs Electron into an app that has none of its own, not a false download failure', () =>
+  scratch((root) => {
+    const { program, appElectron } = programSetup(root)
+    const programElectron = join(program, 'node_modules', 'electron')
+    appendFileSync(join(programElectron, 'package.json'), '\n// changed\n')
+    rmSync(appElectron, { recursive: true, force: true })
+    const app = appWithoutElectron(root)
+    const versions: string[] = []
+    const { result, lines, errors } = prepareCaptured(root, app, {
+      installElectron: fakeInstall(versions),
+    })
+    assert.equal(result, 'ready', 'the desktop window can start from the app copy')
+    assert.match(errors.join('\n'), /changed on this computer/u)
+    assert.doesNotMatch(errors.join('\n'), /download failed/u)
+    assert.deepEqual(versions, ['44.9.3'], 'the version the app names')
+    assert.deepEqual(lines, [PREPARING_DESKTOP])
+    assert.equal(existsSync(join(appElectron, 'dist', 'electron')), true)
+    assert.equal(existsSync(join(appElectron, 'path.txt')), true)
+    assert.equal(existsSync(join(programElectron, 'dist')), false, 'the Program was not unpacked')
+    assert.deepEqual(
+      readdirSync(app).filter((name) => name.startsWith('.desktop-preparing-')),
+      [],
+      'no staging is left beside the app',
+    )
+    assert.equal(existsSync(join(app, '.desktop-prepare')), false, 'the app lock is released')
+    const again = prepareCaptured(root, app, { installElectron: fakeInstall() })
+    assert.equal(again.result, 'ready')
+    assert.deepEqual(again.lines, [], 'the installed app copy is reused without another install')
+  }))
+
+test('a Program changed before the launch with no Electron version named is no_version, not a download failure', () =>
+  scratch((root) => {
+    const { program, appElectron } = programSetup(root)
+    appendFileSync(join(program, 'node_modules', 'electron', 'package.json'), '\n// changed\n')
+    rmSync(appElectron, { recursive: true, force: true })
+    const app = join(root, 'app')
+    writeFileSync(
+      join(app, 'package.json'),
+      JSON.stringify({ dependencies: { '@acryldev/blends': '^1.7.43' } }),
+    )
+    const { result, lines, errors } = prepareCaptured(root, app, {
+      installElectron: () => {
+        throw new Error('must not try an install without a version')
+      },
+    })
+    assert.equal(result, 'no_version')
+    assert.match(errors.join('\n'), /changed on this computer/u)
+    assert.doesNotMatch(errors.join('\n'), /download failed/u)
+    assert.deepEqual(lines, [], 'no preparing line for a version that does not exist')
+    assert.equal(existsSync(join(appElectron, 'package.json')), false)
+  }))
+
+test('a failed install into the app is download_failed and leaves neither a half-dist nor staging behind', () =>
+  scratch((root) => {
+    const { program, appElectron } = programSetup(root)
+    appendFileSync(join(program, 'node_modules', 'electron', 'package.json'), '\n// changed\n')
+    rmSync(appElectron, { recursive: true, force: true })
+    const app = appWithoutElectron(root)
+    const thrown = prepareCaptured(root, app, {
+      installElectron: () => {
+        throw new Error('npm ERR! network')
+      },
+    })
+    assert.equal(thrown.result, 'download_failed')
+    assert.equal(existsSync(appElectron), false, 'nothing moved into the app')
+    assert.deepEqual(
+      readdirSync(app).filter((name) => name.startsWith('.desktop-preparing-')),
+      [],
+      'the staging folder is removed',
+    )
+    assert.equal(existsSync(join(app, '.desktop-prepare')), false, 'the lock is released')
+    assert.equal(existsSync(join(program, 'node_modules', 'electron', 'dist')), false)
+
+    const partial = prepareCaptured(root, app, {
+      installElectron: (staging) => {
+        const electron = join(staging, 'node_modules', 'electron')
+        mkdirSync(electron, { recursive: true })
+        writeFileSync(join(electron, 'package.json'), '{"name":"electron"}')
+        writeFileSync(join(electron, 'dist-partial'), 'half')
+      },
+    })
+    assert.equal(partial.result, 'download_failed', 'an install with no finished dist is a failure')
+    assert.equal(existsSync(appElectron), false, 'no half-dist reaches the app')
+    assert.deepEqual(
+      readdirSync(app).filter((name) => name.startsWith('.desktop-preparing-')),
+      [],
+    )
+  }))
+
+test('a Program from an older launcher (sha256.json only) is verified once and used, not reported as changed', () =>
+  scratch(async (root) => {
+    const { home, program, app } = programSetup(root)
+    const baseline = hashTree(join(program, 'node_modules'))
+    rmSync(join(program, 'program.json'))
+    writeFileSync(join(program, 'sha256.json'), JSON.stringify(baseline))
+    const first = prepareCaptured(root, app, { unpack: fakeUnpack })
+    assert.equal(first.result, 'ready')
+    assert.doesNotMatch(first.errors.join('\n'), /changed on this computer/u)
+    assert.deepEqual(first.lines, [PREPARING_DESKTOP])
+    assert.equal(existsSync(join(program, 'node_modules', 'electron', 'dist', 'electron')), true)
+    const migrated = JSON.parse(readFileSync(join(program, 'program.json'), 'utf8')) as {
+      version: number
+      sha256: Record<string, string>
+      files: Record<string, [number, number]>
+    }
+    assert.equal(migrated.version, 2)
+    assert.equal(migrated.sha256['electron/package.json'], baseline['electron/package.json'])
+    assert.equal(migrated.files['electron/dist/electron'] !== undefined, true)
+
+    const second = prepareCaptured(root, app, { unpack: fakeUnpack })
+    assert.equal(second.result, 'ready')
+    assert.doesNotMatch(second.errors.join('\n'), /changed on this computer/u)
+    assert.deepEqual(second.lines, [])
+
+    const app2 = join(root, 'app2')
+    mkdirSync(app2)
+    writeFileSync(
+      join(app2, 'package.json'),
+      JSON.stringify({ dependencies: { '@acryldev/blends': '^1.7.43' } }),
+    )
+    const installed = await installApp({
+      folder: app2,
+      home,
+      npm: async () => 0,
+      platform: 'linux',
+    })
+    assert.equal(installed.program, 'used', 'the next install still sees the Program as shared')
+  }))
+
+test('a legacy Program whose Electron is already unpacked serves an app without its own copy, with no changed report and no download', () =>
+  scratch((root) => {
+    const { program, appElectron } = programSetup(root)
+    const programElectron = join(program, 'node_modules', 'electron')
+    mkdirSync(join(programElectron, 'dist'), { recursive: true })
+    writeFileSync(join(programElectron, 'dist', 'electron'), 'bin')
+    writeFileSync(join(programElectron, 'path.txt'), 'electron')
+    const baseline = hashTree(join(program, 'node_modules'))
+    rmSync(join(program, 'program.json'))
+    writeFileSync(join(program, 'sha256.json'), JSON.stringify(baseline))
+    rmSync(appElectron, { recursive: true, force: true })
+    const app = appWithoutElectron(root)
+    const { result, lines, errors } = prepareCaptured(root, app, {
+      installElectron: () => {
+        throw new Error('must not download Electron when the Program already has it')
+      },
+    })
+    assert.equal(result, 'ready')
+    assert.doesNotMatch(errors.join('\n'), /changed on this computer/u)
+    assert.deepEqual(lines, [], 'nothing is unpacked or installed: the Program is already ready')
+    assert.equal(
+      existsSync(join(appElectron, 'dist', 'electron')),
+      true,
+      'the app got the Program copy',
+    )
+    assert.equal(
+      existsSync(join(program, 'program.json')),
+      true,
+      'the verified legacy Program was migrated',
+    )
+  }))
+
+test('a legacy Program whose content changed is still reported as changed and not migrated', () =>
+  scratch((root) => {
+    const { program, app, appElectron } = programSetup(root)
+    const baseline = hashTree(join(program, 'node_modules'))
+    rmSync(join(program, 'program.json'))
+    writeFileSync(join(program, 'sha256.json'), JSON.stringify(baseline))
+    appendFileSync(join(program, 'node_modules', 'electron', 'package.json'), '\n// changed\n')
+    const { result, errors } = prepareCaptured(root, app, {
+      requireFrom: () => {
+        mkdirSync(join(appElectron, 'dist'), { recursive: true })
+        writeFileSync(join(appElectron, 'dist', 'electron'), 'own')
+      },
+    })
+    assert.equal(result, 'ready')
+    assert.match(errors.join('\n'), /changed on this computer/u)
+    assert.equal(
+      existsSync(join(program, 'program.json')),
+      false,
+      'an unverified legacy Program is not migrated',
+    )
+    assert.equal(existsSync(join(program, 'node_modules', 'electron', 'dist')), false)
+  }))
+
+test("another app's install into the same Program does not trip the changed check on the next launch", () =>
+  scratch(async (root) => {
+    const { home, app } = programSetup(root)
+    assert.equal(prepareCaptured(root, app, { unpack: fakeUnpack }).result, 'ready')
+    const app2 = join(root, 'app2')
+    mkdirSync(app2)
+    writeFileSync(
+      join(app2, 'package.json'),
+      JSON.stringify({ dependencies: { '@acryldev/blends': '^1.7.43' } }),
+    )
+    const installed = await installApp({
+      folder: app2,
+      home,
+      npm: async () => 0,
+      platform: 'linux',
+    })
+    assert.equal(installed.program, 'used', 'the other install leaves the Program shared')
+    const second = prepareCaptured(root, app2, { unpack: fakeUnpack })
+    assert.equal(second.result, 'ready')
+    assert.doesNotMatch(second.errors.join('\n'), /changed on this computer/u)
+    assert.deepEqual(second.lines, [])
+  }))
+
+test('each prepare result has its own true message, and only a failed install or unpack says download failed', () => {
+  assert.equal(prepareFailure('ready'), undefined)
+  assert.match(prepareFailure('download_failed') ?? '', /download failed/u)
+  assert.match(prepareFailure('no_version') ?? '', /does not name the Electron/u)
+  assert.match(prepareFailure('busy') ?? '', /another window/u)
+  assert.doesNotMatch(prepareFailure('no_version') ?? '', /download failed/u)
+  assert.doesNotMatch(prepareFailure('busy') ?? '', /download failed/u)
+})
 
 test('programOfApp finds the Program from the app install marker, and none otherwise', () =>
   scratch((root) => {
@@ -410,6 +673,37 @@ test('programOfApp finds the Program from the app install marker, and none other
     )
     assert.equal(programOfApp(app, { HOME: root }, 'linux'), undefined)
   }))
+
+/** Run a prepare with the test's env and platform, capturing its result and the lines it prints to log and error. */
+function prepareCaptured(
+  root: string,
+  app: string,
+  options: Parameters<typeof prepareDesktopWindow>[1] & {
+    readonly unpack?: (staging: string) => void
+  } = {},
+): {
+  readonly result: ReturnType<typeof prepareDesktopWindow>
+  readonly lines: string[]
+  readonly errors: string[]
+} {
+  const lines: string[] = []
+  const errors: string[] = []
+  const log = console.log
+  const error = console.error
+  console.log = (line?: unknown) => {
+    lines.push(String(line))
+  }
+  console.error = (line?: unknown) => {
+    errors.push(String(line))
+  }
+  try {
+    const result = prepareDesktopWindow(app, { env: { HOME: root }, platform: 'linux', ...options })
+    return { result, lines, errors }
+  } finally {
+    console.log = log
+    console.error = error
+  }
+}
 
 /** Run a prepare with the test's env and platform, capturing the console lines it prints. */
 function prepareWith(

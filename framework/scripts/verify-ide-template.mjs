@@ -11,8 +11,8 @@
 //    app's own page must fill the canvas beside the chat (mockup scenario 1: first run).
 // 4. In headless Chrome, the frame's surfaces are checked against the mockup's development scenarios: first run (the app in the canvas, no DSH
 //    onboarding over it), the left panel's branches and versions, the chat tab with History and the + menu, Files and Git, a terminal tab, Preview,
-//    and Settings with its sections and the plugin navigator. The agent template also runs the app's own panel and its PTY routes and sends a chat
-//    message through a local model; no account is driven (starting Claude is the driver gate's trust-prompt case).
+//    and Settings with its sections and the plugin navigator. The agent template also sends a chat message through the frame's chat panel with the
+//    app's agent tools offered to the model; no account is driven (starting Claude is the driver gate's trust-prompt case).
 // 5. It all stops and is removed; --keep leaves the scratch folder for a look.
 //
 // The template's page and the text it must show come from PAGES below; a template without an entry fails rather than skipping the canvas check.
@@ -35,6 +35,7 @@ import { fileURLToPath } from 'node:url'
 import { packFolder } from '@acryldev/plugin-hub-core'
 import { devtools, startChrome, stopChrome } from './lib/door-probe.mjs'
 import { frameSpecsEnv } from './lib/ide-specs.mjs'
+import { pinUnpublishedPackages } from './lib/local-packages.mjs'
 import { doorSpawn, npmSpawn } from './lib/platform.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -202,6 +203,50 @@ async function stopTree(child) {
   return survivors
 }
 
+/** The connection reset Node's fetch reports when the dev host closes a connection during an app reload. */
+const isConnectionReset = (error) =>
+  error instanceof TypeError &&
+  typeof error.cause === 'object' &&
+  error.cause !== null &&
+  error.cause.code === 'ECONNRESET'
+
+/** A fetch whose response body is not read: retries only connection resets during a reload, a bounded number of times. */
+async function fetchRetryingResets(url, init, what) {
+  const attempts = 20
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await fetch(url, init)
+    } catch (error) {
+      if (!isConnectionReset(error))
+        fail(`${what} failed: ${error instanceof Error ? error.message : String(error)}`)
+      if (attempt >= attempts)
+        fail(
+          `${what} kept failing with a connection reset after ${String(attempts)} attempts: ${String(error.cause?.code ?? error)}`,
+        )
+      await new Promise((resolve) => setTimeout(resolve, 250))
+    }
+  }
+}
+
+/** Fetch and read a response; retries only connection resets during a reload, a bounded number of times. */
+async function readAnswer(url, init, what) {
+  const attempts = 20
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const response = await fetch(url, init)
+      return { status: response.status, text: await response.text() }
+    } catch (error) {
+      if (!isConnectionReset(error))
+        fail(`${what} failed: ${error instanceof Error ? error.message : String(error)}`)
+      if (attempt >= attempts)
+        fail(
+          `${what} kept failing with a connection reset after ${String(attempts)} attempts: ${String(error.cause?.code ?? error)}`,
+        )
+      await new Promise((resolve) => setTimeout(resolve, 250))
+    }
+  }
+}
+
 async function until(fn, ms, every = 300) {
   const end = Date.now() + ms
   while (Date.now() < end) {
@@ -214,12 +259,12 @@ async function until(fn, ms, every = 300) {
 /**
  * Where each template's own page lives behind the frame prefix, the text that proves it rendered, and (when the template has one) the JSON route that
  * proves its API answers there too. `blank`'s root is its JSON API; its page is /about. The agent template's root answers JSON unless the request takes a
- * page; its /settings page is the one that always renders. `notes` has no unauthenticated JSON route at the prefix, so its page is the proof.
+ * page; its /about page is the one that always renders. `notes` has no unauthenticated JSON route at the prefix, so its page is the proof.
  */
 const PAGES = {
-  // The blank app's root answers a page to a browser (the first tile) and JSON to an API client, like the agent template.
+  // The blank and agent apps' roots answer a page to a browser (the first tile) and JSON to an API client.
   blank: { path: '/app/about', text: 'About', api: { path: '/app' } },
-  agent: { path: '/app/settings', text: 'Settings', panel: true, api: { path: '/app' } },
+  agent: { path: '/app/about', text: 'About', api: { path: '/app' } },
   todo: { path: '/app', text: 'Todo', api: { path: '/app/api', list: true } },
   notes: { path: '/app/login', text: 'Log in' },
   chat: { path: '/app', text: 'Chat', api: { path: '/app/health' } },
@@ -386,27 +431,8 @@ try {
     log('the showcase is added, after plugin-share')
   }
 
-  if (page.panel === true) {
-    // The PTY driver is the second app row that serves its own routes: it must live under the app's mount too, and the terminal gate runs `node`
-    // itself, so the assertion does not depend on which coding agents are installed on the machine.
-    const add = spawnSync(process.execPath, [cli, 'add', 'driver-pty'], {
-      cwd: app,
-      encoding: 'utf8',
-      env,
-    })
-    if (add.status !== 0)
-      fail(`add driver-pty failed (exit ${String(add.status)}):\n${add.stdout}${add.stderr}`)
-    const blendFile = join(app, 'blend.yaml')
-    const blend = readFileSync(blendFile, 'utf8')
-    const configured = blend.replace(
-      '    - id: driver-pty\n      name: driver-pty\n',
-      '    - id: driver-pty\n      name: driver-pty\n      config:\n        programs:\n          node: []\n',
-    )
-    if (configured === blend) fail('add did not mount the driver-pty row in blend.yaml')
-    writeFileSync(blendFile, configured)
-    log('the panel and the PTY driver are added, with node as the terminal program')
-  }
-
+  // A release-prep commit raises versions npm does not have yet: those come from this checkout's packed tarballs, never from the registry.
+  pinUnpublishedPackages(app, resolve(root, '..'), scratch, log)
   const npm = npmSpawn()
   const install = spawnSync(npm.command, ['install', '--no-audit', '--no-fund'], {
     cwd: app,
@@ -500,6 +526,25 @@ ${composition.stdout}`)
     if (freed !== true) fail(`port ${port} stayed held after stopping the host`)
   }
 
+  /** One door call from the app folder: it answers only when the running host has written its door file and serves the door's route. */
+  const doorBrief = () => {
+    const shim = doorSpawn(app)
+    const door = spawnSync(shim.command, ['brief', '--json'], {
+      cwd: app,
+      encoding: 'utf8',
+      ...shim.options,
+    })
+    return door.status === 0 ? door : undefined
+  }
+  /** The pid the app's door file names (the host that wrote it), or undefined while there is no file. */
+  const doorFilePid = () => {
+    try {
+      return JSON.parse(readFileSync(join(app, '.acryl', 'door.json'), 'utf8')).pid
+    } catch {
+      return undefined
+    }
+  }
+
   const url = await startServer()
   log(`the frame boots on our host at ${url}`)
 
@@ -565,15 +610,7 @@ ${composition.stdout}`)
     log(`the app answers at ${page.api.path}: ${JSON.stringify(appApi).slice(0, 200)}`)
   }
 
-  const brief = await until(async () => {
-    const shim = doorSpawn(app)
-    const door = spawnSync(shim.command, ['brief', '--json'], {
-      cwd: app,
-      encoding: 'utf8',
-      ...shim.options,
-    })
-    return door.status === 0 ? door : undefined
-  }, 30_000)
+  const brief = await until(async () => doorBrief(), 30_000)
   if (brief === undefined) fail('a door call did not answer within 30s')
   log('a door call answers')
 
@@ -669,17 +706,45 @@ ${composition.stdout}`)
     }
   }
 
+  // The printed URL only says the server listens: the door row writes its file (a new secret) and the app's rows mount after that. A stopped host
+  // does not remove its door file when it is killed (Windows' taskkill /F gives it no chance), so the old file, with the old secret, is still there
+  // until the new host replaces it: a door command run in between is refused ("the secret did not match"), and a request to the app in between can be
+  // reset. Ready means this host's own door file, a door call it answers, and the app's page it serves.
+  const appCode = (path = page.api?.path ?? page.path) =>
+    Number(
+      spawnSync('curl', ['-s', '-o', '/dev/null', '-w', '%{http_code}', `${origin}${path}`], {
+        encoding: 'utf8',
+      }).stdout,
+    )
+  const waitReady = async (what, path = page.api?.path ?? page.path) => {
+    const ready = await until(
+      async () =>
+        doorFilePid() === server.pid && doorBrief() !== undefined && appCode(path) === 200
+          ? true
+          : undefined,
+      60_000,
+    )
+    if (ready !== true)
+      fail(
+        `${what}: door file pid ${String(doorFilePid())}, door call ${doorBrief() === undefined ? 'unanswered' : 'answered'}, app ${path} answered ${String(appCode(path))}; server said:\n${output.slice(-1500)}`,
+      )
+  }
   // The session banner check needs the same host back on the same origin: the page's cookie is gone, the connection cannot recover, and the frame
   // must say so instead of spinning.
   const restartSamePort = async () => {
     const held = new URL(serverUrl).port
     await stopServer()
     bootEnv.ACRYLBLENDS_PORT = held
-    return await startServer()
+    const restarted = await startServer()
+    await waitReady(
+      `the restarted host (pid ${String(server.pid)}) was not ready 60s after it printed its address`,
+    )
+    return restarted
   }
-  await checkTileInBrowser(url, origin, jar, page, output, mock, restartSamePort)
-  if (template !== 'todo') await checkFramedPull(app, origin, jar)
-  if (template === 'blank' || template === 'agent') await checkCollectiveApp(app, origin, jar)
+  await checkTileInBrowser(url, origin, jar, output, mock, restartSamePort)
+  if (template !== 'todo') await checkFramedPull(app, origin, jar, waitReady)
+  if (template === 'blank' || template === 'agent')
+    await checkCollectiveApp(app, origin, jar, waitReady)
   // The frame's stable launch token end to end (119): verify-frame-token boots this app twice on its own port and asserts the same address after the
   // restart, that the address admits the page (303 and the cookie) and that the cookie admits the frame's WebSocket.
   await stopServer()
@@ -804,7 +869,7 @@ function frameReloadSeq(origin, jar) {
  * The pull line a person copies, in the app as the frame runs it: the door row is the host's and the app's rows are in their own realm, so the line reaches
  * plugin-share only if the overlay lets it, and the plugin's own check finds its route only under the canvas prefix. A wrong digest fails and installs nothing.
  */
-async function checkFramedPull(app, origin, jar) {
+async function checkFramedPull(app, origin, jar, waitReady) {
   const name = 'gate-pull'
   // What the host reported for a door verb that threw: the door answers only "the verb could not be run", the cause is in the app's error log.
   const reported = () => {
@@ -826,7 +891,8 @@ async function checkFramedPull(app, origin, jar) {
       ...npm.options,
     })
   const line = (input) => door('pull', input)
-  const answers = async (path) => (await fetch(`${origin}/app${path}`)).text()
+  const answers = async (path) =>
+    (await readAnswer(`${origin}/app${path}`, undefined, `fetching /app${path}`)).text
   const reloadSeq = () => frameReloadSeq(origin, jar)
   const before = reloadSeq()
 
@@ -839,6 +905,7 @@ async function checkFramedPull(app, origin, jar) {
   const pulled = line(tarball)
   if (pulled.status !== 0)
     fail(`the pull line failed in the frame:\n${pulled.stdout}${pulled.stderr}${reported()}`)
+  await waitReady('the app did not come back after pulling a local plugin', '/app/gate-pull')
   if (!(await answers('/gate-pull')).includes('gate-pull'))
     fail('the pulled plugin does not answer at /app/gate-pull')
   // A release on GitHub, pulled by its https address: remembered in blend.yaml, as a github: pull is. The address, not github:, keeps the gate off
@@ -846,13 +913,17 @@ async function checkFramedPull(app, origin, jar) {
   const POMODORO =
     'https://github.com/inboxxobni/acrylblends-pomodoro/releases/download/v0.1.0/acrylblends-pomodoro-0.1.0.tgz'
   // Offline, a local run skips this one pull and says so; CI never does: a runner that cannot reach github.com fails here.
-  const online = await fetch('https://github.com/', {
-    method: 'HEAD',
-    signal: AbortSignal.timeout(15_000),
-  }).then(
-    () => true,
-    () => false,
-  )
+  let online = false
+  try {
+    const probe = await fetch('https://github.com/', {
+      method: 'HEAD',
+      signal: AbortSignal.timeout(15_000),
+    })
+    await probe.arrayBuffer()
+    online = true
+  } catch {
+    online = false
+  }
   if (!online && process.env.CI)
     fail('CI cannot reach github.com, so the pull of a GitHub release was not checked')
   if (online) {
@@ -861,6 +932,7 @@ async function checkFramedPull(app, origin, jar) {
       fail(
         `a pull from GitHub failed in the frame:\n${fromGitHub.stdout}${fromGitHub.stderr}${reported()}`,
       )
+    await waitReady('the app did not come back after pulling from GitHub', '/app/pomodoro')
     if (!(await answers('/pomodoro')).includes('minutes'))
       fail('the plugin pulled from GitHub does not answer at /app/pomodoro')
   } else
@@ -872,6 +944,7 @@ async function checkFramedPull(app, origin, jar) {
     fail(
       `a pull right after another failed in the frame:\n${second.stdout}${second.stderr}${reported()}`,
     )
+  await waitReady('the app did not come back after the second local pull', '/app/gate-two')
   if (
     !(await answers('/gate-pull')).includes('gate-pull') ||
     !(await answers('/gate-two')).includes('gate-two')
@@ -897,6 +970,7 @@ async function checkFramedPull(app, origin, jar) {
   const removed = door('remove', 'gate-two')
   if (removed.status !== 0)
     fail(`plugin remove failed in the frame:\n${removed.stdout}${removed.stderr}`)
+  await waitReady('the app did not come back after removing the pulled plugin')
   const afterRemove = await answers('/gate-two')
   if (afterRemove.includes('"from":"gate-two"'))
     fail(
@@ -1007,7 +1081,7 @@ export async function check(ctx) {
  * route clash and a wrong digest are refused by name while the others come in; the showcase lists every plugin with where it came from, its links open,
  * and an open showcase page follows a removal live. The frame loads nothing again throughout, so the canvas never shows a reload or a 404.
  */
-async function checkCollectiveApp(app, origin, jar) {
+async function checkCollectiveApp(app, origin, jar, waitReady) {
   // The agent template runs the app's agent tools, so its group list carries a tool too; blank has the widgets and no tools.
   const withTool = template === 'agent'
   const npm = npmSpawn()
@@ -1018,10 +1092,12 @@ async function checkCollectiveApp(app, origin, jar) {
       ...npm.options,
     })
   // As a browser asks: blank's root answers JSON to an API client and its page, with the widgets, to a browser.
-  const answer = async (path) => {
-    const response = await fetch(`${origin}/app${path}`, { headers: { accept: 'text/html,*/*' } })
-    return { status: response.status, text: await response.text() }
-  }
+  const answer = async (path) =>
+    readAnswer(
+      `${origin}/app${path}`,
+      { headers: { accept: 'text/html,*/*' } },
+      `fetching /app${path}`,
+    )
   const before = frameReloadSeq(origin, jar)
   const route = releaseServing(app, 'group-route', '/group-route')
   const widget = releaseWidget(app, 'group-widget')
@@ -1066,6 +1142,7 @@ async function checkCollectiveApp(app, origin, jar) {
   for (const refused of ['group-clash', 'group-late'])
     if (existsSync(join(app, 'plugins', refused)))
       fail(`the refused ${refused} left its folder in the app`)
+  await waitReady('the app did not come back after the group pull', '/app/group-route')
   if (!(await answer('/group-route')).text.includes('group-route'))
     fail('group-route does not answer at /app/group-route')
   const home = await answer('')
@@ -1165,18 +1242,23 @@ async function checkCollectiveApp(app, origin, jar) {
         fail(
           `the showcase links group-widget's home widget to ${String(widgetLink)}, expected ${origin}/app`,
         )
-      const widgetPage = await fetch(widgetLink, { headers: { accept: 'text/html' } })
-      if (
-        widgetPage.status !== 200 ||
-        !(await widgetPage.text()).includes('group-widget says hello')
+      const widgetPage = await readAnswer(
+        widgetLink,
+        { headers: { accept: 'text/html' } },
+        'fetching the showcase home widget link',
       )
+      if (widgetPage.status !== 200 || !widgetPage.text.includes('group-widget says hello'))
         fail(
           `the showcase's home widget link answers ${String(widgetPage.status)} without the widget`,
         )
       // The stream itself, read over HTTP: after the removal it sends cards without the plugin. The door may also reload the open page (it reloads
       // every app page after a plugin change), so the page is checked for the card being gone, whichever of the two brought it.
       const abort = new AbortController()
-      const stream = await fetch(`${origin}/app/showcase/events`, { signal: abort.signal })
+      const stream = await fetchRetryingResets(
+        `${origin}/app/showcase/events`,
+        { signal: abort.signal },
+        'fetching /app/showcase/events',
+      )
       const reader = stream.body.getReader()
       const decoder = new TextDecoder()
       let received = ''
@@ -1203,6 +1285,7 @@ async function checkCollectiveApp(app, origin, jar) {
       const removed = door('remove', 'group-widget')
       if (removed.status !== 0)
         fail(`plugin remove group-widget failed:\n${removed.stdout}${removed.stderr}`)
+      await waitReady('the app did not come back after removing the group widget')
       const timer = setTimeout(() => abort.abort(), 15_000)
       const after = await nextCards().catch(() => undefined)
       clearTimeout(timer)
@@ -1291,7 +1374,7 @@ export async function check(ctx) {
  * surfaces are driven through the mockup's development scenarios: branches and versions, the chat tab with History and the + menu, Files and Git, a
  * terminal tab, Preview, and Settings with the plugin navigator. Settings > Models takes a key for a local mock model; no account is used.
  */
-async function checkTileInBrowser(url, origin, jar, page, output, mock, restartHost) {
+async function checkTileInBrowser(url, origin, jar, output, mock, restartHost) {
   const profile = mkdtempSync(join(tmpdir(), 'ide-template-tile-'))
   // When the tile's request dies (the iframe shows the browser's error page), its net log names why: ERR_CONNECTION_RESET, ERR_EMPTY_RESPONSE or
   // ERR_ABORTED. CI uploads the file as an artifact only when a gate fails, and the failure message carries its path.
@@ -1856,255 +1939,6 @@ async function checkTileInBrowser(url, origin, jar, page, output, mock, restartH
         15_000,
       )
 
-      // The agent template's own plugins run beside the host (the composition check above proves every row active), and the panel's routes belong under
-      // the app's mount: /app/api/agent-panel, where the app is served, not the host's own /api. Open the panel in the iframe, let its session load, and
-      // ask the app's own offline agent to add two numbers: the run starts and stops, and the answer lands in the panel's own log.
-      if (page.panel === true) {
-        const panel = await until(
-          async () =>
-            await evaluate(`(() => {
-            const iframe = document.querySelector('iframe.acrylAppCanvasFrame')
-            const host = iframe?.contentDocument?.querySelector('#agent-panel')
-            const root = host?.shadowRoot
-            const open = root?.querySelector('button.open')
-            if (!open) return undefined
-            // The panel marks itself ready once its form is wired; filing a submit before that is the half-wired state the gate saw once.
-            if (host.dataset.ready !== '1') return undefined
-            open.click()
-            const select = root.querySelector('select')
-            const drivers = [...select.options].map(option => option.value)
-            if (!drivers.includes('agent')) return undefined
-            select.value = 'agent'
-            // A person's pick fires a change event; it is constructed in the iframe's realm so the panel's own listener
-            // runs exactly as it does for a person. The gate never repairs the panel's DOM: if the panel does not switch
-            // itself to the agent's form, that is the failure to report.
-            const EventCtor = iframe.contentWindow?.Event ?? Event
-            select.dispatchEvent(new EventCtor('change', { bubbles: true }))
-            const logElement = root.querySelector('#log')
-            const formElement = root.querySelector('form')
-            const termElement = root.querySelector('#term')
-            const section = root.querySelector('section')
-            const shown =
-              logElement?.hidden === false && formElement?.hidden === false && termElement?.hidden === true
-            const textarea = root.querySelector('textarea')
-            // Type the way a person does (the native setter plus an input event), not a bare value assignment the page's own listeners would never see.
-            const message = 'add 2 3'
-            const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
-            if (setter !== undefined) setter.call(textarea, message)
-            else textarea.value = message
-            textarea.dispatchEvent(new Event('input', { bubbles: true }))
-            // Keep the very nodes this submit used: a failure then says whether they were still the panel's own (a remount or reload between typing and
-            // submit leaves them disconnected, and a stale data-ready mark on a reused host would let the gate act before the new form is wired).
-            window.__acrylPanelGate = { host, root, textarea, form: root.querySelector('form'), typedAt: Date.now(), iframe, view: iframe?.contentWindow, doc: iframe?.contentDocument ?? null, originAt: iframe?.contentWindow?.performance?.timeOrigin ?? null }
-            root.querySelector('form').requestSubmit()
-            return {
-              drivers,
-              select: select.value,
-              shown,
-              logHidden: logElement?.hidden ?? null,
-              formHidden: formElement?.hidden ?? null,
-              termHidden: termElement?.hidden ?? null,
-              panelVisible: section === null ? null : getComputedStyle(section).display !== 'none',
-              panelText: root.textContent?.slice(-300) ?? null,
-              value: textarea.value,
-              ready: host.dataset.ready ?? null,
-              following: host.dataset.following ?? null,
-              textareaConnected: textarea.isConnected,
-              textareaIsCurrent: textarea === root.querySelector('textarea'),
-              status: root.querySelector('#log')?.innerText?.slice(-300) ?? '',
-              reload: iframe?.contentWindow?.sessionStorage?.getItem('agent-panel-reload') ?? null,
-            }
-          })()`),
-          30_000,
-        )
-        if (panel === undefined) {
-          const detail = await evaluate(`(() => {
-            const iframe = document.querySelector('iframe.acrylAppCanvasFrame')
-            const doc = iframe?.contentDocument
-            const host = doc?.querySelector('#agent-panel')
-            return {
-              href: iframe?.contentWindow?.location?.href ?? null,
-              title: doc?.title ?? null,
-              scripts: [...(doc?.querySelectorAll('script[src]') ?? [])].map((script) => script.getAttribute('src')),
-              host: host === null || host === undefined ? null : { ready: host.dataset.ready ?? null, hasShadow: host.shadowRoot !== null },
-              text: doc?.body?.innerText?.slice(0, 300) ?? null,
-            }
-          })()`)
-          fail(
-            `the agent panel did not appear in the app's page, or its session did not load: ${JSON.stringify(detail)}; server said:\n${output.slice(-2500)}`,
-          )
-        }
-        if (panel.shown !== true)
-          fail(
-            `the agent panel did not switch to the agent's form when its driver was picked (no DOM repair by the gate): ${JSON.stringify(panel)}`,
-          )
-        // The offline agent answers in well under a second on a quiet machine; a loaded macOS runner once took longer than the old 30 s bound
-        // (run 41358355702) with the panel unchanged, so the wait is 60 s and a failure carries the panel's own log instead of only `undefined`.
-        const answered = await until(
-          async () =>
-            await evaluate(`(() => {
-            const iframe = document.querySelector('iframe.acrylAppCanvasFrame')
-            const root = iframe?.contentDocument?.querySelector('#agent-panel')?.shadowRoot
-            const logElement = root?.querySelector('#log')
-            const log = logElement?.innerText ?? ''
-            if (logElement?.hidden === true || !log.includes('The answer is 5.')) return undefined
-            return {
-              text: log.slice(-300),
-              visible: true,
-              send: root.querySelector('.send').disabled === false,
-              stopped: root.querySelector('.stop').disabled === true,
-            }
-          })()`),
-          60_000,
-        )
-        if (
-          answered === undefined ||
-          answered.visible !== true ||
-          answered.send !== true ||
-          answered.stopped !== true
-        ) {
-          const detail = await evaluate(`(() => {
-            const iframe = document.querySelector('iframe.acrylAppCanvasFrame')
-            const host = iframe?.contentDocument?.querySelector('#agent-panel')
-            const root = host?.shadowRoot
-            const gate = window.__acrylPanelGate
-            return {
-              log: root?.querySelector('#log')?.innerText?.slice(-600) ?? null,
-              logText: root?.querySelector('#log')?.textContent?.slice(-600) ?? null,
-              logHidden: root?.querySelector('#log')?.hidden ?? null,
-              send: root === undefined || root === null ? null : root.querySelector('.send')?.disabled,
-              stop: root === undefined || root === null ? null : root.querySelector('.stop')?.disabled,
-              drivers: root === undefined || root === null ? null : [...(root.querySelector('select')?.options ?? [])].map(option => option.value),
-              value: root?.querySelector('textarea')?.value ?? null,
-              ready: host?.dataset.ready ?? null,
-              following: host?.dataset.following ?? null,
-              // The nodes the submit used, against the panel that is there now: a disconnected textarea or form (or a different host) means the panel was
-              // remounted or the page reloaded between typing and submit; a current textarea with an empty log and no run means the form was not wired.
-              typedAt: gate?.typedAt ?? null,
-              typedTextareaConnected: gate === undefined ? null : gate.textarea.isConnected,
-              typedTextareaIsCurrent: gate === undefined || root === undefined || root === null ? null : gate.textarea === root.querySelector('textarea'),
-              typedFormConnected: gate === undefined ? null : gate.form.isConnected,
-              typedHostIsCurrent: gate === undefined ? null : gate.host === host,
-              // The document the submit was made in, against the one there now: a different origin time or document means the iframe navigated, and
-              // the loads below name when it happened (the panel's own reload would also carry the marker read next).
-              typedIframeIsCurrent: gate === undefined || iframe === undefined ? null : gate.iframe === iframe,
-              typedDocIsCurrent: gate === undefined || iframe === undefined || iframe === null ? null : gate.doc === iframe.contentDocument,
-              typedOriginAt: gate?.originAt ?? null,
-              originAt: iframe?.contentWindow?.performance?.timeOrigin ?? null,
-              href: iframe?.contentWindow?.location?.href ?? null,
-              loads: window.__acrylTileLoads?.slice(-10) ?? null,
-              repointed: window.__acrylTileRepointed ?? null,
-              outside: window.__acrylTileOutside ?? null,
-              // A panel-initiated page reload (a run that changed a plugin) is recorded before it happens; a failure dump says whether one was involved.
-              reload: iframe?.contentWindow?.sessionStorage?.getItem('agent-panel-reload') ?? null,
-            }
-          })()`)
-          // The CDP's own view of every frame navigation during this page: a subframe load the page script could not observe (or a top-level one) is
-          // named here, with the URL it went to.
-          const navigations = cdp
-            .events()
-            .filter((message) => message.method === 'Page.frameNavigated')
-            .slice(-10)
-            .map((message) => ({
-              frame: message.params?.frame?.id ?? null,
-              url: message.params?.frame?.url ?? null,
-            }))
-          fail(
-            `the panel's run did not start and stop in the app's page: ${JSON.stringify(answered)}; at submit: ${JSON.stringify(panel)}; panel: ${JSON.stringify(detail)}; navigations: ${JSON.stringify(navigations)}`,
-          )
-        }
-        log(
-          "the panel opens in the app, asks the app's own agent, and shows the answer (run started and stopped)",
-        )
-        // The same admission as the app's own server, never a looser one: the mounted path refuses a cross-site request, and an ask without the token.
-        const refused = (target, extra) =>
-          spawnSync('curl', ['-s', '-o', '/dev/null', '-w', '%{http_code}', ...extra, target], {
-            encoding: 'utf8',
-          }).stdout
-        const crossSite = refused(`${origin}/app/api/agent-panel/session`, [
-          '-H',
-          'Sec-Fetch-Site: cross-site',
-        ])
-        const noToken = refused(`${origin}/app/api/agent-panel/ask`, [
-          '-H',
-          'Sec-Fetch-Site: same-origin',
-          '-X',
-          'POST',
-          '-d',
-          '{"message":"add 2 3"}',
-        ])
-        if (crossSite !== '403' || noToken !== '403')
-          fail(
-            `the panel's admission is not the app's own: a cross-site session answered ${crossSite} and an ask without the token answered ${noToken}, both expected 403`,
-          )
-        log("the panel's endpoints keep the app's origin and token admission under the mount")
-
-        // The PTY driver is the second app-owned row with routes of its own: a session starts and stops at /app/api/driver-pty, the panel's session
-        // names the terminal view under the same mount, and the view module answers there. The same admission refuses a cross-site or untokened call.
-        const pty = await evaluate(`(async () => {
-          const session = await (await fetch('/app/api/agent-panel/session')).json()
-          const driver = session.drivers.find(entry => entry.kind === 'terminal')
-          if (driver === undefined) return { error: 'no terminal driver', drivers: session.drivers }
-          const headers = { 'content-type': 'application/json', 'x-agent-panel-token': session.token }
-          const view = await fetch(driver.view.module)
-          const started = await fetch('/app/api/driver-pty/sessions', { method: 'POST', headers, body: JSON.stringify({ driver: driver.name, cols: 80, rows: 24 }) })
-          const created = await started.json().catch(() => ({}))
-          if (started.status !== 200 || typeof created.id !== 'string')
-            return { error: 'start answered ' + started.status, body: created, view: view.status }
-          const stopped = await fetch('/app/api/driver-pty/' + created.id + '/stop', { method: 'POST', headers, body: '{}' })
-          return {
-            driver: driver.name,
-            view: driver.view,
-            viewStatus: view.status,
-            viewType: view.headers.get('content-type'),
-            started: started.status,
-            stopped: stopped.status,
-          }
-        })()`)
-        if (
-          pty === undefined ||
-          pty.started !== 200 ||
-          pty.stopped !== 200 ||
-          pty.viewStatus !== 200
-        )
-          fail(
-            `the PTY session did not start and stop at the app's mount: ${JSON.stringify(pty)} (server said:\n${output.slice(-1500)})`,
-          )
-        if (
-          pty.view?.prefix !== '/app/api/driver-pty' ||
-          !String(pty.view?.module ?? '').startsWith('/app/api/driver-pty/')
-        )
-          fail(`the terminal view is not under the app's mount: ${JSON.stringify(pty.view)}`)
-        log(
-          `the PTY starts and stops at /app/api/driver-pty (${pty.driver}); its view answers there`,
-        )
-        const crossSitePty = refused(`${origin}/app/api/driver-pty/sessions`, [
-          '-H',
-          'Sec-Fetch-Site: cross-site',
-          '-H',
-          'Content-Type: application/json',
-          '-X',
-          'POST',
-          '-d',
-          '{"driver":"pty:node"}',
-        ])
-        const noTokenPty = refused(`${origin}/app/api/driver-pty/sessions`, [
-          '-H',
-          'Sec-Fetch-Site: same-origin',
-          '-H',
-          'Content-Type: application/json',
-          '-X',
-          'POST',
-          '-d',
-          '{"driver":"pty:node"}',
-        ])
-        if (crossSitePty !== '403' || noTokenPty !== '403')
-          fail(
-            `the terminal's admission is not the panel's own: a cross-site session answered ${crossSitePty} and an untokened one answered ${noTokenPty}, both expected 403`,
-          )
-        log("the terminal's endpoints keep the app's origin and token admission under the mount")
-      }
-
       // A settings change is picked up on the next page load, and the frame restores the branch's chat beside the app.
       await cdp.send('Page.navigate', { url: `${origin}/` })
       const reloaded = await until(
@@ -2213,12 +2047,30 @@ async function checkTileInBrowser(url, origin, jar, page, output, mock, restartH
           fail(
             `the model request did not carry the entered key; requests: ${JSON.stringify(mock.requests.map((request) => ({ url: request.url, key: request.headers['x-api-key'] ?? null })))}`,
           )
+        // The agent template's own row: its agent-tools plugin registers the app's tools on the frame chat's DSH tools registry, so the model request offers them.
+        const asked = mock.requests.find((request) => request.headers['x-api-key'] === GATE_KEY)
+        let offered = []
+        try {
+          offered = (JSON.parse(asked?.body ?? '{}').tools ?? []).map((tool) => tool.name)
+        } catch {}
+        for (const toolName of [
+          'list_plugins',
+          'read_plugin',
+          'write_plugin',
+          'install_plugin',
+          'remove_plugin',
+          'package_plugin',
+        ])
+          if (!offered.includes(toolName))
+            fail(
+              `the frame chat did not offer the app's agent tool ${toolName} to the model; tools: ${JSON.stringify(offered)}`,
+            )
         const inPage = await evaluate(
           `document.documentElement.outerHTML.includes(${JSON.stringify(GATE_KEY)}) || document.body.innerText.includes(${JSON.stringify(GATE_KEY)})`,
         )
         if (inPage === true) fail('the API key is still in the page after it was stored')
         log(
-          'the chat sent a message with the key saved in Settings, and the local model answered; the page does not keep the key',
+          "the chat sent a message with the key saved in Settings and offered the app's agent tools to the model; the local model answered; the page does not keep the key",
         )
       }
 

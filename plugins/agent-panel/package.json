@@ -54,7 +54,7 @@
     "@acryldev/state": "workspace:*",
     "jsdom": "29.1.1",
     "@types/jsdom": "30.0.0",
-    "ws": "8.21.3",
+    "ws": "8.23.0",
     "@types/ws": "8.18.2",
     "typescript": "6.0.3",
     "tsdown": "0.22.2"

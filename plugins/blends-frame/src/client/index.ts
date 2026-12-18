@@ -19,6 +19,9 @@ import { BlendsFrame } from './BlendsFrame.tsx'
 import { AppCanvasState } from './canvas/app-canvas.ts'
 import { ChatsStore, createRealChatsApi, type MainViewNavigation, type WorkspaceRegistration } from './chats.ts'
 import { AppReloadStore } from './app-reload.ts'
+import { PresenceStore } from './presence.ts'
+import { SpeakerNote, type SpeakerNoteProps } from './SpeakerNote.tsx'
+import { AskedBy } from './AskedBy.tsx'
 import { FrameStateStore, shouldReadOnTick } from './frame-state.ts'
 import { FILES_SEARCH_EVENT } from './FilesView.tsx'
 import { AgentsState, agentsSettingsPlugin, createWorkspaceAgentsApi, settingsSharedPlugin } from '@acryldev/workspace/ui'
@@ -46,7 +49,7 @@ import { installFrameStyles } from './styles.ts'
 import { inspectCordisContext } from '../graph-inspect.ts'
 import { createGraphApi } from './graph-api.ts'
 import type { GraphViewInjected } from './GraphView.tsx'
-import { FILES_TAB, fileTab, FrameTabs, tabOfTerminal } from './tabs.ts'
+import { FILES_TAB, fileTab, FrameTabs, tabOfTerminal, terminalTab } from './tabs.ts'
 import { SwitchRequests } from './switch-request.ts'
 import { createFrameTools, installXtermStyles } from './tools.ts'
 import { createSharedVersionsApi } from './versions.ts'
@@ -106,6 +109,8 @@ export function apply(ctx: ClientContext): void {
   const selection = new SelectionStore()
   const frameState = new FrameStateStore()
   // The app's code loaded again (a version restored, a file written by anyone): the canvas reloads on it, and the versions and unsaved count are read again.
+  // Who has the frame open (WebBoxes spec 039, ./presence.ts).
+  const presence = new PresenceStore()
   const appReload = new AppReloadStore(() => { canvas.reload(); void frameState.refresh() })
   const view = new FrameViewState(pageStorage())
   const themeSwitch = new ThemeSwitch(ctx.theme)
@@ -156,7 +161,8 @@ export function apply(ctx: ClientContext): void {
       return result
     },
   }
-  const tools = createFrameTools()
+  // A watcher of a shared box follows terminals on their read-only stream (WebBoxes spec 039).
+  const tools = createFrameTools(() => presence.getSnapshot().me?.level === 1)
   // The line under an answer that changed the app: what the Host's auto-save made of the turn. A new save changes the versions and the unsaved count, so the frame reads its state again.
   const chatSaves = new ChatSavesStore(createChatSavesApi(), () => { void frameState.refresh() })
   // Feedback from users: the notes, and handing one to the chat as a task the builder reads and sends.
@@ -229,6 +235,34 @@ export function apply(ctx: ClientContext): void {
 
   ctx.effect(() => installFrameStyles(), '@acryldev/blends-frame: styles')
   ctx.effect(() => installXtermStyles(), '@acryldev/blends-frame: terminal styles')
+  // The box's terminals are everyone's (WebBoxes spec 039): a shell someone else opened shows up in this page's strip too, without being shown over what
+  // this person looks at. Agents in a terminal (Claude Code, Codex, Pi) run on their starter's own login and stay theirs (spec 039 FR-006a).
+  ctx.effect(() => {
+    const adopted = new Set<string>()
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const follow = async (): Promise<void> => {
+      try {
+        // A tab belongs to the checked-out branch; until the frame knows it, an added tab would belong to none and never show.
+        const view = frameState.getSnapshot()
+        if (view.status !== 'ready') throw new Error('the branch is not known yet')
+        const branch = view.state.branches.find(candidate => candidate.current)?.name
+        for (const terminal of await tools.pty.list()) {
+          if (terminal.commandId !== 'shell' || terminal.status !== 'running' || adopted.has(terminal.id)) continue
+          adopted.add(terminal.id)
+          if (tabOfTerminal(tabs.getSnapshot(), terminal.id) === undefined) tabs.add(branch === undefined ? terminalTab(terminal.id) : { ...terminalTab(terminal.id), branch })
+        }
+      } catch {
+        // An older Host without the list, or a restart: try again on the next round.
+      }
+      if (!stopped) timer = setTimeout(() => { void follow() }, 4000)
+    }
+    void follow()
+    return () => {
+      stopped = true
+      if (timer !== undefined) clearTimeout(timer)
+    }
+  }, "@acryldev/blends-frame: show the box's terminals")
   // A terminal whose process ended, or that the Host no longer knows (it restarted), leaves the strip; its title names what it runs.
   ctx.effect(() => {
     const closeTabOf = (terminalId: string) => {
@@ -295,6 +329,18 @@ export function apply(ctx: ClientContext): void {
     void appReload.run(controller.signal)
     return () => { controller.abort() }
   }, "@acryldev/blends-frame: follow the app's code")
+
+  ctx.effect(() => {
+    const controller = new AbortController()
+    void presence.run(controller.signal)
+    const leave = (): void => { presence.leave() }
+    window.addEventListener('pagehide', leave)
+    return () => {
+      controller.abort()
+      window.removeEventListener('pagehide', leave)
+      presence.leave()
+    }
+  }, '@acryldev/blends-frame: be here (presence)')
 
   // A chat belongs to the branch it was made on (`./branch-chats.ts`), and the chat on screen always belongs to the checked-out branch: the store makes it
   // so whenever the branch, the sessions, the chats with a turn, the map or the strip's chat tab changes (`ChatsStore.reconcile`).
@@ -474,9 +520,36 @@ export function apply(ctx: ClientContext): void {
     id: 'acryl-blends-saves',
     inject: (sessionId: string) => ({ sessionId, chatSaves }),
   }, TurnSaveFooter))
+  turnTail.inject('conversation.chat.turnTail', () => turnTail.register({
+    name: 'conversation.chat.turnTail',
+    id: 'acryl-blends-asked-by',
+    order: -10,
+    inject: (sessionId: string) => ({ sessionId }),
+  }, AskedBy))
 
   ctx.inject(['sessions'], (child) => {
     child.effect(() => chats.watch(child.sessions), '@acryldev/blends-frame: chats follow the sessions')
+  })
+
+  // Who asked each turn in a shared box: the send gesture tells the Host (./SpeakerNote.tsx), the line under the answer says it (./AskedBy.tsx).
+  ctx.plugin({
+    name: 'acryl-blends-frame-speaker',
+    inject: ['slots', 'sessions'],
+    apply(child: ClientContext): void {
+      child.slots.inject('conversation.input.overlay', () => child.slots.register({
+        name: 'conversation.input.overlay',
+        id: 'speaker',
+        order: 20,
+        inject: (sessionId): SpeakerNoteProps => {
+          const actx = child.sessions.scope(sessionId)
+          return {
+            sessionId,
+            named: () => presence.getSnapshot().me?.name != null,
+            draft: () => (actx === undefined ? undefined : actx.get('conversation')?.input.for(actx)?.state.getSnapshot().draft),
+          }
+        },
+      }, SpeakerNote))
+    },
   })
 
   // The element picked in the canvas is what the chat is about (docs/design/blends-frame-mockup.html, scenario 2): its chip sits at the left of
@@ -539,6 +612,8 @@ export function apply(ctx: ClientContext): void {
       'shell.leading': { kind: 'single', scope: 'root' },
       // DSH's Settings modal and its launcher (`dsh-client-ui-settings-general`), drawn in the top bar.
       'sidebar.settings': { kind: 'single', scope: 'root' },
+      // The same chat-row action seat the IDE's workspace tree declares, so a plugin's row action shows on the frame's chats too.
+      'workspace.session.action': { kind: 'list', scope: 'root' },
     },
     inject: () => ({
       layout,
@@ -547,6 +622,7 @@ export function apply(ctx: ClientContext): void {
       selection,
       frameState,
       appReload,
+      presence,
       view,
       themeSwitch,
       chats,

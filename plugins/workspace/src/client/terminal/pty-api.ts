@@ -3,9 +3,11 @@
 import {
   WORKSPACE_PTY_CLOSE_PATH,
   WORKSPACE_PTY_INPUT_PATH,
+  WORKSPACE_PTY_LIST_PATH,
   WORKSPACE_PTY_PATH,
   WORKSPACE_PTY_RESIZE_PATH,
   type AgentId,
+  type WorkspacePtyListEntry,
   type WorkspacePtyView,
 } from '../../pty/contract.ts'
 
@@ -34,10 +36,15 @@ function parseView(value: unknown): WorkspacePtyView {
   }
 }
 
+/** The Host's JSON answer. Anything else (a proxy's web page while the app's server is asleep or restarting) becomes a plain error, never a JSON parse error. */
 async function readJson(response: Response): Promise<unknown> {
   const text = await response.text()
   if (text.length === 0) return {}
-  return JSON.parse(text) as unknown
+  try {
+    return JSON.parse(text) as unknown
+  } catch {
+    throw new Error(`the app's server did not answer (HTTP ${response.status}); it may be asleep or restarting, so try again in a moment`)
+  }
 }
 
 export interface TerminalSize {
@@ -55,6 +62,17 @@ export interface WorkspacePtyApi {
   write(id: string, data: string): Promise<void>
   resize(id: string, cols: number, rows: number): Promise<void>
   close(id: string): Promise<void>
+  /** Every terminal the Host runs (a shared box shows each person's terminals to everyone, WebBoxes spec 039). */
+  list(): Promise<readonly WorkspacePtyListEntry[]>
+}
+
+function parseList(value: unknown): readonly WorkspacePtyListEntry[] {
+  const terminals = isObject(value) ? value.terminals : undefined
+  if (!Array.isArray(terminals)) throw new Error('@acryldev/workspace: invalid workspace PTY list')
+  return terminals.flatMap((entry: unknown) => isObject(entry) && typeof entry.id === 'string' && typeof entry.commandId === 'string'
+    && (entry.status === 'starting' || entry.status === 'running' || entry.status === 'exited' || entry.status === 'error') && typeof entry.startedAt === 'number'
+    ? [{ id: entry.id, commandId: entry.commandId, status: entry.status, startedAt: entry.startedAt }]
+    : [])
 }
 
 /** @param fetcher - injected for tests; defaults to window.fetch. */
@@ -69,7 +87,8 @@ export function createWorkspacePtyApi(fetcher: FetchLike = fetch): WorkspacePtyA
       })
       const body = await readJson(response)
       if (!response.ok) {
-        const message = isObject(body) && typeof body.error === 'string' ? body.error : 'workspace PTY spawn failed'
+        const message = isObject(body) && typeof body.error === 'string' ? body.error
+          : isObject(body) && typeof body.message === 'string' ? body.message : 'workspace PTY spawn failed'
         throw new Error(message)
       }
       return parseView(body)
@@ -98,6 +117,12 @@ export function createWorkspacePtyApi(fetcher: FetchLike = fetch): WorkspacePtyA
         body: JSON.stringify({ id, cols, rows }),
       })
       if (!response.ok) throw new Error('@acryldev/workspace: workspace PTY resize failed')
+    },
+    async list() {
+      const response = await fetcher(WORKSPACE_PTY_LIST_PATH, { method: 'GET', credentials: 'same-origin', cache: 'no-store' })
+      const body = await readJson(response)
+      if (!response.ok) throw new Error('@acryldev/workspace: workspace PTY list failed')
+      return parseList(body)
     },
     async close(id) {
       const response = await fetcher(WORKSPACE_PTY_CLOSE_PATH, {

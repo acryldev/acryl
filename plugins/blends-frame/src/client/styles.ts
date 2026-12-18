@@ -38,6 +38,33 @@ body[data-dsh-desktop-platform="darwin"] .acrylBlendsBar { padding-left: 78px; }
 .acrylBlendsAppName { font-weight: 600; white-space: nowrap; }
 .acrylBlendsAppName small { color: var(--bf-dim); font-weight: 400; margin-left: 6px; font-size: 12px; }
 .acrylBlendsAppError { min-width: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--bf-error); }
+.acrylBlendsPresence { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--bf-dim); }
+.acrylBlendsPeople { display: inline-flex; }
+.acrylBlendsPerson { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-left: -5px; border-radius: 50%; border: 2px solid var(--bf-bg); background: var(--bf-accent); color: var(--bf-bg); font-size: 9.5px; font-weight: 700; }
+.acrylBlendsPerson:first-child { margin-left: 0; }
+.acrylBlendsPerson[data-level="1"] { background: var(--bf-faint); color: var(--bf-strong); }
+.acrylBlendsPersonMore { background: var(--bf-border); color: var(--bf-strong); }
+.acrylBlendsAgent { display: inline-flex; align-items: center; gap: 5px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--bf-border); color: var(--bf-strong); }
+.acrylBlendsAgent::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--bf-faint); }
+.acrylBlendsAgent[data-status="working"]::before { background: var(--bf-ok); }
+.acrylBlendsAgent[data-status="waiting"]::before { background: var(--bf-warn); }
+.acrylBlendsAgentRow { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.acrylBlendsAgentView { -webkit-app-region: no-drag; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--bf-accent); background: transparent; color: var(--bf-accent); font-size: 12px; cursor: pointer; white-space: nowrap; }
+.acrylBlendsAgentView:hover, .acrylBlendsAgentView[aria-pressed="true"] { background: var(--bf-accent); color: var(--bf-bg); }
+.acrylBlendsAgentNeeds { color: var(--bf-dim); white-space: nowrap; }
+@media (max-width: 900px) { .acrylBlendsAgentNeeds { display: none; } }
+.acrylBlendsSession { position: fixed; top: 0; right: 0; bottom: 0; z-index: 40; width: min(440px, 100vw); display: flex; flex-direction: column; background: var(--bf-bg); color: var(--bf-text); border-left: 1px solid var(--bf-border); box-shadow: -8px 0 24px rgb(0 0 0 / .18); -webkit-app-region: no-drag; }
+.acrylBlendsSession header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px 4px; font-size: 14px; color: var(--bf-strong); }
+.acrylBlendsSessionNote { margin: 0; padding: 0 16px 10px; font-size: 12px; line-height: 1.45; color: var(--bf-dim); }
+.acrylBlendsSessionBody { flex: 1; overflow-y: auto; padding: 6px 0 16px; }
+.acrylBlendsSessionBody .acrylBlendsSessionNote { padding-top: 6px; }
+.acrylBlendsSessionEvent { margin: 0 12px 10px; padding: 8px 10px; border-radius: 8px; font-size: 13px; }
+.acrylBlendsSessionEvent small { display: block; margin-bottom: 3px; font-size: 11px; color: var(--bf-dim); }
+.acrylBlendsSessionEvent p { margin: 0; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--bf-strong); }
+.acrylBlendsSessionEvent pre { margin: 0; font-size: 12px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--bf-strong); }
+.acrylBlendsSessionEvent[data-kind="user"] { background: var(--bf-surface-2); }
+.acrylBlendsSessionEvent[data-ok="false"] small { color: var(--bf-error); }
+.acrylBlendsWatching { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--bf-warn); color: var(--bf-warn); font-weight: 600; }
 .acrylBlendsGrow { flex: 1; }
 .acrylBlendsVersions { color: var(--bf-dim); font-size: 11px; white-space: nowrap; margin-right: 8px; user-select: text; }
 @media (max-width: 640px) { .acrylBlendsVersions { display: none; } }
@@ -87,6 +114,7 @@ body[data-dsh-desktop-platform="darwin"] .acrylBlendsBar { padding-left: 78px; }
 .acrylBlendsNote { margin: 4px 8px; color: var(--bf-dim); font-size: 12px; }
 /* Under a chat answer that changed the app (the mockup's .tool line): what it edited and the version it was saved as. */
 .acrylBlendsTurnSave { margin: 6px 0 2px; color: var(--bf-dim); font: 11px/1.4 ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
+.acrylBlendsAskedBy { margin: 2px 0 0; font-size: 11.5px; color: var(--bf-dim); }
 .acrylBlendsNote[data-error] { color: var(--bf-error); }
 .acrylBlendsMeta { margin-left: auto; color: var(--bf-dim); font-size: 11px; font-weight: 400; white-space: nowrap; }
 .acrylBlendsDot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--bf-faint); flex: none; }
@@ -107,6 +135,10 @@ body[data-dsh-desktop-platform="darwin"] .acrylBlendsBar { padding-left: 78px; }
 .acrylBlendsAskActions { display: flex; gap: 6px; }
 .acrylBlendsAskActions button { white-space: nowrap; }
 .acrylBlendsBranchGroup > .acrylBlendsNote { margin: 2px 8px 6px 22px; }
+.acrylBlendsChatItem { position: relative; display: flex; align-items: center; }
+.acrylBlendsChatAction { position: absolute; top: 50%; right: 8px; display: inline-flex; align-items: center; transform: translateY(-50%); opacity: 0; pointer-events: none; }
+.acrylBlendsChatItem:hover .acrylBlendsChatAction, .acrylBlendsChatAction:focus-within { opacity: 1; pointer-events: auto; }
+.acrylBlendsChatItem:has(.acrylBlendsChatAction button) .acrylBlendsItem { padding-right: 32px; }
 .acrylBlendsItem { display: flex; align-items: center; gap: 7px; width: 100%; padding: 4px 8px 4px 30px; border: 0; border-radius: 6px; background: transparent; color: var(--bf-text-2); white-space: nowrap; cursor: pointer; text-align: left; }
 .acrylBlendsItem:hover { background: var(--bf-surface-2); }
 .acrylBlendsItem[aria-current] { background: var(--bf-accent-dim); color: var(--bf-strong); }
@@ -219,8 +251,12 @@ button.acrylBlendsFrow:hover { background: var(--bf-surface-2); }
 .acrylBlendsChatTitle { color: var(--bf-dim); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acrylBlendsHistory { flex: 1; overflow: auto; padding: 8px 10px; display: grid; gap: 2px; align-content: start; }
 .acrylBlendsHistoryGroup { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--bf-dim); padding: 8px 9px 3px; }
+.acrylBlendsHistoryItem { position: relative; display: flex; align-items: center; }
+.acrylBlendsHistoryAction { position: absolute; top: 50%; right: 8px; display: inline-flex; align-items: center; transform: translateY(-50%); opacity: 0; pointer-events: none; }
+.acrylBlendsHistoryItem:hover .acrylBlendsHistoryAction, .acrylBlendsHistoryAction:focus-within { opacity: 1; pointer-events: auto; }
+.acrylBlendsHistoryItem:has(.acrylBlendsHistoryAction button) .acrylBlendsHistoryRow { padding-right: 36px; }
 .acrylBlendsHistoryRow:disabled { opacity: .5; cursor: default; }
-.acrylBlendsHistoryRow { display: grid; gap: 1px; padding: 7px 9px; border: 0; border-radius: 6px; background: transparent; color: var(--bf-text-2); cursor: pointer; text-align: left; }
+.acrylBlendsHistoryRow { display: grid; gap: 1px; width: 100%; padding: 7px 9px; border: 0; border-radius: 6px; background: transparent; color: var(--bf-text-2); cursor: pointer; text-align: left; }
 .acrylBlendsHistoryRow:hover { background: var(--bf-surface-2); }
 .acrylBlendsHistoryRow[aria-current] { color: var(--bf-strong); }
 .acrylBlendsHistoryRow small { color: var(--bf-dim); font-size: 11px; }

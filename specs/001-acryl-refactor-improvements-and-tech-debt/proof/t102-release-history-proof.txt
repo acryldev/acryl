@@ -1,0 +1,70 @@
+history proof; cold chat t102-cc-history-mxpif8ku current chat t102-cc-current-mxpif8ku
+state before move {"live":["session-8992a013-0583-4a66-a3f0-bbe422019d05","t102-cc-current-mxpif8ku"],"records":[]}
+history row {"row":{"x":1234.5,"y":251.4296875},"button":{"x":1413,"y":251.421875,"label":"Continue in the cloud"},"text":"CC old chat\nclosed · 20 min · opens as a tab"}
+history row action hover state {"opacity":"1","pointer":"auto"}
+screenshot t102-release-cc-history-row.png
+dialog choose box Continue in the cloud
+
+The session stops on this computer and continues in the box you pick.
+
+Connected as Dysprosium Developer. Token level: full.
+
+Choose a box
+aion-box
+error
+https://webboxes.ai/dashboard/webboxes/aion-box
+aion-box-2
+stopped
+https://webboxes
+dock after move Running in the cloud on t102-proof-1955
+Open on WebBoxes
+×
+
+Following the run
+
+Waiting for events...
+
+Sent the project folder /Users/musichen/_projects/p11_acr_agentcontextrelay/_testfield/t102-release/cc-check: commit f3f91dbe6046 on import/t102-cc-history-mxpif8ku.
+
+Message the box
+Send
+Bring it back
+Close
+state after move {"records":["t102-cc-history-mxpif8ku"],"live":["session-8992a013-0583-4a66-a3f0-bbe422019d05","t102-cc-current-mxpif8ku"]}
+screenshot t102-release-cc-history-panel.png
+message attempt 0 {"kind":"accepted","note":"The box has the message (placed)."}
+dock answer Running in the cloud on t102-proof-1955
+Open on WebBoxes
+×
+
+Following the run
+
+entry #7
+{"model":[{"role":"user","content":"Build an old page.","timestamp":1797388079845}],"kind":"pi.user","id":7,"conversationId":1}
+entry #10
+{"model":[{"role":"assistant","content":[{"type":"text","text":"Ready when you are."}],"api":"faux:1797388079832:bfylpbg3rii","provider":"faux","model":"faux-1","usage":{"input":0,"output":5,"cacheRead":0,"cacheWrite":6,"totalTokens":11,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":1797388079845,"thinkingLevel":"off"}],"kind":"pi.assistant","... (39 more characters)
+entry #15
+{"model":[{"role":"assistant","content":[{"type":"text","text":"CLOUD_OK"}],"api":"openai-completions","provider":"deepseek","model":"deepseek-flash","usage":{"input":201,"output":4,"cacheRead":2048,"cacheWrite":0,"totalTokens":2253,"cost":{"input":0.000060299999999999995,"output":0.0000048,"cacheRead":0.000012288,"cacheWrite":0,"total":0.000077388}},"stopReason":"stop","timestamp":1797388084540,"... (178 more characters)
+
+Sent the project folder /Users/musichen/_projects/p11_acr_agentcontextrelay/_testfield/t102-release/cc-check: commit f3f91dbe6046 on import/t102-cc-history-mxpif8ku.
+
+Message the box
+Send
+
+The box has the message (placed).
+
+Bring it back
+Close
+bring back result Took t102-cc-history-mxpif8ku back: 1 new turn from the box added here (6 log lines).
+
+The box's copy is saved at /Users/musichen/_projects/p11_acr_agentcontextrelay/_testfield/t102-release/home-cc-check/acrylblends/session-move/t102-cc-history-mxpif8ku/2026-12-16T02-28-05-515Z/t102-cc-history-mxpif8ku.released.sqlite
+
+Close
+state after bring back {"records":[],"live":["session-8992a013-0583-4a66-a3f0-bbe422019d05","t102-cc-current-mxpif8ku","t102-cc-history-mxpif8ku"]}
+screenshot t102-release-cc-history-brought-back.png
+live refusal dialog Continue in the cloud
+
+This chat is open here, so it cannot move yet: a running chat holds its session. Close ACRYL and reopen it without opening this chat, then use Continue in the cloud on its row in the chat list. Nothing was changed.
+
+Close
+screenshot t102-release-cc-live-refusal.png

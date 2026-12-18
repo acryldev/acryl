@@ -18,6 +18,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { scaffoldAgentPanelApp } from './lib/agent-panel-app.mjs'
 import { npmSpawn, pnpmSpawn } from './lib/platform.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -105,7 +106,17 @@ try {
   }
   const blank = join(scratch, 'app-blank')
   run(bin('acrylblends'), ['init', blank, '--template', 'todo', '--bare', '-y'], scratch)
-  run('npm', ['install', '--no-audit', '--no-fund'], blank)
+  run(
+    'npm',
+    [
+      'install',
+      '--no-audit',
+      '--no-fund',
+      tarball('acryldev-blends-'),
+      tarball('acryldev-instance-'),
+    ],
+    blank,
+  )
   run('npm', ['test'], blank, { ACRYL_DOOR: 'off' })
   log('todo: made by the installed command, its tests pass')
   // A WebSocket upgrade route in an app made by the installed command (spec 047 T009): a plugin mounts `/ws` behind a check, a real `ws` client echoes through it, and unloading the
@@ -163,7 +174,14 @@ console.log('ws-check: ok')
   )
   // The agent panel and the PTY driver, added by the installed command: copied, installed (node-pty from the registry) and type-checked.
   const agentApp = join(scratch, 'app-agent')
-  run(bin('acrylblends'), ['init', agentApp, '--template', 'agent', '--bare', '-y'], scratch)
+  const installedCli = join(tools, 'node_modules', '@acryldev', 'blends', 'bin', 'acrylblends.js')
+  scaffoldAgentPanelApp({
+    cli: installedCli,
+    app: agentApp,
+    name: 'agent-app',
+    scratch,
+    run: (command, args, cwd) => run(command, args, cwd),
+  })
   run(bin('acrylblends'), ['add', 'driver-pty'], agentApp)
   run(
     'npm',

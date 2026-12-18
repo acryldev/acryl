@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
@@ -26,7 +27,7 @@ after(() => {
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-const scratch = (): string => tempDir('acryl-product-')
+const scratch = (): string => realpathSync(tempDir('acryl-product-'))
 
 const PROGRAM = ['node_modules/', 'plugins/router/', 'scripts/', 'cordis.yml']
 

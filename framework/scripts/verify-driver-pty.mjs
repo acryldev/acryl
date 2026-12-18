@@ -10,7 +10,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { scaffoldAgentPanelApp } from './lib/agent-panel-app.mjs'
 import { chromeFlags, devtools, findChrome } from './lib/door-probe.mjs'
+import { pinUnpublishedPackages } from './lib/local-packages.mjs'
 import { freePort } from './lib/port.mjs'
 import { startGroup, stopGroup } from './lib/proc.mjs'
 
@@ -66,7 +68,7 @@ let server
 let browser
 try {
   const app = join(scratch, 'app')
-  run(process.execPath, [cli, 'init', app, '--template', 'agent', '--bare', '-y'], scratch)
+  scaffoldAgentPanelApp({ cli, app, name: 'app', scratch, run })
   // `add` mounts both itself (the rows and the registry); the gate only gives the driver its scripted program.
   run(process.execPath, [cli, 'add', 'driver-pty'], app)
   writeFileSync(join(app, 'agent-script.mjs'), AGENT)
@@ -78,6 +80,7 @@ try {
   )
   if (withProgram === before) fail('add did not mount the driver-pty row in blend.yaml')
   writeFileSync(yaml, withProgram)
+  pinUnpublishedPackages(app, resolve(root, '..'), scratch, log)
   run('npm', ['install', '--no-audit', '--no-fund'], app)
   run('npm', ['run', 'check'], app)
   log('the panel and the PTY driver are added to a fresh agent app, which type-checks')

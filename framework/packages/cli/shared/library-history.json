@@ -573,8 +573,10 @@
       "fd5721ade0aa3eb6615c",
       "2320aa72c8b89a9a4725",
       "57865ccd4af4baa30e8b",
-      "05f4002518e88c66511a"
+      "05f4002518e88c66511a",
+      "c1b4eba1ee380c8a562e"
     ],
+    "src/person.ts": ["9ddee0aa9acffc346428"],
     "src/register.ts": [
       "919c6aeda137f6b03282",
       "9347924b80c3c209dab9",

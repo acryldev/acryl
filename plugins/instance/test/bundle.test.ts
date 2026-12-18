@@ -90,6 +90,9 @@ function product(): { bundle: string; source: string } {
       "  requiredJsx: require('#fw-jsx').who,",
       "  required: require('@acryldev/blends').who,",
       "  resolved: require.resolve('@acryldev/blends'),",
+      "  resolvedTree: require.resolve('../plugins/fw/index.js'),",
+      "  resolvedShared: require.resolve('shared-dep'),",
+      "  resolvedMine: require.resolve('person-dep'),",
       "  importResolved: import.meta.resolve('@deepseek-ai/cordis'),",
       '}',
       '',
@@ -151,7 +154,14 @@ function assertBundleFirst(result: ReturnType<typeof run>): void {
     unknown
   >
   assert.deepEqual(
-    { ...report, resolved: undefined, importResolved: undefined },
+    {
+      ...report,
+      resolved: undefined,
+      resolvedTree: undefined,
+      resolvedShared: undefined,
+      resolvedMine: undefined,
+      importResolved: undefined,
+    },
     {
       from: 'source src',
       fw: 'bundle',
@@ -164,6 +174,9 @@ function assertBundleFirst(result: ReturnType<typeof run>): void {
       requiredJsx: 'bundle',
       required: 'bundle',
       resolved: undefined,
+      resolvedTree: undefined,
+      resolvedShared: undefined,
+      resolvedMine: undefined,
       importResolved: undefined,
     },
   )
@@ -173,22 +186,27 @@ function assertBundleFirst(result: ReturnType<typeof run>): void {
     'require.resolve',
   )
   assert.equal(
+    report.resolvedTree,
+    join(made.bundle, 'plugins', 'fw', 'index.js'),
+    'require.resolve of a tree path from the source',
+  )
+  assert.equal(
+    report.resolvedShared,
+    join(made.bundle, 'node_modules', 'shared-dep', 'index.js'),
+    'require.resolve of a package only the bundle has',
+  )
+  assert.equal(
+    report.resolvedMine,
+    join(made.source, 'node_modules', 'person-dep', 'index.js'),
+    'require.resolve of a package of the person’s',
+  )
+  assert.equal(
     report.importResolved,
     pathToFileURL(join(made.bundle, 'node_modules', '@deepseek-ai', 'cordis', 'index.js')).href,
   )
 }
 
-/**
- * Node 22 runs `require` through `registerHooks` but not `require.resolve` (22.23.5 measured; 24 runs both). The overlay only ever runs in a desktop
- * product's frame host, on Electron's Node 24, so the claim is tested where it holds.
- */
-const HOOKED_REQUIRE_RESOLVE = Number(process.versions.node.split('.')[0]) >= 24
-
-test('the framework resolves from the bundle first, even for a package of the person’s that carries its own acrylblends and @deepseek-ai/cordis', {
-  skip: HOOKED_REQUIRE_RESOLVE
-    ? false
-    : 'Node 22 does not run require.resolve through registerHooks; a product host runs Node 24',
-}, () => {
+test('the framework resolves from the bundle first, even for a package of the person’s that carries its own acrylblends and @deepseek-ai/cordis', () => {
   // The person's src runs (not the bundle's copy), its framework plugin and its framework come from the bundle although the source has stale copies of
   // both, its own package comes from the source, and a package only the bundle has serves it. require, require.resolve and import.meta.resolve agree.
   assertBundleFirst(run(process.execPath))
