@@ -4190,7 +4190,7 @@ Primary implementation and verification:
 
 ## 2026-08-25 - Native Cordis Architecture explorer added
 
-**Commit:** [`fda026aceae1fff630e6cec160ac8ffaac2bae26`](https://github.com/AgentContextRelay/acr/commit/fda026aceae1fff630e6cec160ac8ffaac2bae26)
+**Commit:** `fda026aceae1fff630e6cec160ac8ffaac2bae26`
 
 Settings -> Plugins now includes an **Architecture** tab before Lifecycle. It
 projects the two actual Cordis 4.0 contexts independently and shows every live
@@ -4215,7 +4215,7 @@ document checks, and license validation.
 
 ## 2026-08-25 - Cross-plane plugin lifecycle control added
 
-**Commit:** [`1de0e0d425ff798035bb1515a58ab8caeb054cce`](https://github.com/AgentContextRelay/acr/commit/1de0e0d425ff798035bb1515a58ab8caeb054cce)
+**Commit:** `1de0e0d425ff798035bb1515a58ab8caeb054cce`
 
 Settings -> Plugins now has a Desktop-owned **Lifecycle** tab alongside the
 upstream read-only inventory. Every Host Loader row reports configuration,
@@ -4249,7 +4249,7 @@ Primary implementation and verification:
 
 ## 2026-08-25 - Canvas preserves DSH session navigation
 
-**Commit:** [`51ecf33d6a78bdd63b4140fb3e6596ef924deb94`](https://github.com/AgentContextRelay/acr/commit/51ecf33d6a78bdd63b4140fb3e6596ef924deb94)
+**Commit:** `51ecf33d6a78bdd63b4140fb3e6596ef924deb94`
 
 Canvas now follows the root Session projection supplied by the standard Client
 slot contract. Selecting another Session focuses the Chat tab, and reselecting
@@ -4264,7 +4264,7 @@ module-global state, or dependency on Desktop implementation.
 
 ## 2026-08-24 - Desktop launch now builds and verifies standalone Canvas
 
-**Commit:** [`49d790fc9bc19373dd32e94946166e7a5caa04e8`](https://github.com/AgentContextRelay/acr/commit/49d790fc9bc19373dd32e94946166e7a5caa04e8)
+**Commit:** `49d790fc9bc19373dd32e94946166e7a5caa04e8`
 
 The initial standalone Canvas extraction left `yarn dev` building Desktop but
 not Canvas. A clean launch therefore reached the Cordis Loader without
@@ -4282,7 +4282,7 @@ successfully kept Electron alive without a Loader or module-resolution error.
 
 ## 2026-08-24 - Development Canvas extracted as a standalone Cordis plugin
 
-**Commit:** [`2e5b4d1009f0c1c64dd0a2f1f6d470ed0b55b573`](https://github.com/AgentContextRelay/acr/commit/2e5b4d1009f0c1c64dd0a2f1f6d470ed0b55b573)
+**Commit:** `2e5b4d1009f0c1c64dd0a2f1f6d470ed0b55b573`
 
 Development Canvas no longer lives as a Host subpath and Client child inside
 `acryl-desktop`. It now owns the independent
@@ -4311,7 +4311,7 @@ Primary implementation and verification:
 
 ## 2026-08-23 - Agent control surface constrained to Cordis architecture
 
-**Commit:** [`634ae192793652f327625025f43fcdb0c990ced9`](https://github.com/AgentContextRelay/acr/commit/634ae192793652f327625025f43fcdb0c990ced9)
+**Commit:** `634ae192793652f327625025f43fcdb0c990ced9`
 
 The planned programmatic control surface for Development Canvas agents now has
 an explicit Cordis architecture contract. The design was checked against the
@@ -4339,7 +4339,7 @@ Primary design:
 
 ## 2026-08-14 - Development Canvas becomes an independent Cordis capability
 
-**Commit:** [`84ab0768745b6773d3408b4df1b0fa229ad469c4`](https://github.com/AgentContextRelay/acr/commit/84ab0768745b6773d3408b4df1b0fa229ad469c4)
+**Commit:** `84ab0768745b6773d3408b4df1b0fa229ad469c4`
 
 ### What was added
 
@@ -4411,7 +4411,7 @@ embedding cannot render there.
 
 ## 2026-08-13 - DeepSeek Harness and Cordis adopted as the ACRYL substrate
 
-**Commit:** [`9a3ce7eb0793ffad8755db76071d6e4a291fe742`](https://github.com/AgentContextRelay/acr/commit/9a3ce7eb0793ffad8755db76071d6e4a291fe742)
+**Commit:** `9a3ce7eb0793ffad8755db76071d6e4a291fe742`
 
 ACRYL adopted an unmodified, pinned DeepSeek Harness checkout as its runtime
 substrate and chose Cordis as the composition and lifecycle kernel. The outer
@@ -4437,7 +4437,7 @@ Primary locations:
 
 ## 2026-08-05 - Cordis and persistent ADE architecture researched
 
-**Commit:** [`55e27d150f016848d0594798c19963b3e819c3df`](https://github.com/AgentContextRelay/acr/commit/55e27d150f016848d0594798c19963b3e819c3df)
+**Commit:** `55e27d150f016848d0594798c19963b3e819c3df`
 
 The project evaluated Cordis spatiotemporal composability and DeepSeek Harness
 as foundations for an agent-agnostic Agentic Development Environment. The work

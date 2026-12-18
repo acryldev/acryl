@@ -1352,7 +1352,7 @@ Recommended direct Coolify/Dokploy competitive-research set — Coolify, Dokploy
      <https://github.com/joelhooks/agent-secrets>  
      ~105 stars — Age encryption, session leases + TTL, rotation hooks, killswitch, audit log; portable Go CLI + daemon, agent-friendly JSON output + OpenClaw skill.
   6. Tene  
-     <https://github.com/agent-kay-it/tene>  
+     <https://github.com/tene-ai/tene>  
      ~15 stars — MIT local-first XChaCha20-Poly1305 SQLite vault; tene run -- &lt;agent&gt; injects env vars at runtime so agents never see plaintext; auto editor rules.
   7. secretsh  
      <https://github.com/lthoangg/secretsh>  

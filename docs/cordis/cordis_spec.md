@@ -81,8 +81,8 @@ A coding agent working on this project should treat the following as primary sou
 - Cordis paper repository:  
   https://github.com/cordiverse/paper
 
-- Paper PDF:  
-  https://github.com/cordiverse/paper/blob/main/paper.pdf
+- Paper (arXiv):  
+  https://arxiv.org/abs/2608.25512
 
 - DeepWiki index:  
   https://deepwiki.com/cordiverse/cordis
@@ -113,7 +113,7 @@ A coding agent working on this project should treat the following as primary sou
 ## Desktop reference implementation
 
 - Anywhere Labs DSH Desktop:  
-  https://github.com/anywhere-labs/deepseek-harness-desktop
+  https://github.com/anywhere-labs/dsh-desktop
 
 This project is useful because it explores the idea that **desktop capabilities themselves participate in Cordis composition**, rather than treating Electron as only a dumb WebView wrapper.
 
@@ -1997,7 +1997,7 @@ Evaluate against ACRYL's unusual primary requirement:
 
 Reference:
 
-https://github.com/anywhere-labs/deepseek-harness-desktop
+https://github.com/anywhere-labs/dsh-desktop
 
 The important idea is not "use Electron because they use Electron."
 
@@ -2528,11 +2528,11 @@ Read in this order:
    https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/architecture.md
 5. Cordis repository source:  
    https://github.com/cordiverse/cordis
-6. Cordis paper README/PDF:  
+6. Cordis paper (arXiv):  
    https://github.com/cordiverse/paper  
-   https://github.com/cordiverse/paper/blob/main/paper.pdf
+   https://arxiv.org/abs/2608.25512
 7. Anywhere Labs desktop architecture:  
-   https://github.com/anywhere-labs/deepseek-harness-desktop
+   https://github.com/anywhere-labs/dsh-desktop
 
 Do not begin by reading the entire Cordis source tree cold.
 
@@ -2823,9 +2823,9 @@ Cordis paper:
 
 https://github.com/cordiverse/paper
 
-Cordis paper PDF:
+Cordis paper (arXiv):
 
-https://github.com/cordiverse/paper/blob/main/paper.pdf
+https://arxiv.org/abs/2608.25512
 
 DeepSeek Harness:
 
@@ -2857,7 +2857,7 @@ https://github.com/deepseek-ai/deepseek-harness/tree/master/docs/cordis-tutorial
 
 Anywhere Labs DSH Desktop:
 
-https://github.com/anywhere-labs/deepseek-harness-desktop
+https://github.com/anywhere-labs/dsh-desktop
 
 Cordis-rs experimental port:
 
