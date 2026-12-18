@@ -46,7 +46,8 @@ Only `acryl://blend/<registry id>` is accepted, for example `acryl://blend/acryl
 
 - `desktop-shell` (no plugin service; Electron main): consumes the app manifest (`acrylblends.protocols`, optional) and the Host
   address it already starts or attaches to. Reads: `open-url` event (macOS), `second-instance` argv, `process.argv` on a cold start.
-  Calls the unauthenticated-from-outside `POST /api/acryl-launcher/link` on the Host origin with the Host origin as `Origin` header
+  Calls `POST /api/acryl-launcher/link` on the Host origin with the Host origin as `Origin` header (in a framed app the route sits under
+  the `/app` mount: `/app/api/acryl-launcher/link`; a 404 there is retried at the bare path)
   (the existing `ownPage` loopback guard). It never validates a Blend id and never calls `/new`.
 - `launcher-desktop` Host: hard `inject` stays `['router', 'appInstance']` plus the optional `acrylTools` it already uses.
   New route paths in `contract.ts`: `LAUNCHER_LINK_PATH = /api/acryl-launcher/link`, `LAUNCHER_LINK_ACK_PATH =
@@ -100,7 +101,7 @@ Only `acryl://blend/<registry id>` is accepted, for example `acryl://blend/acryl
   - `second-instance` (Windows/Linux, and macOS when a second launch forwards it): scan argv for the first argument starting with
     `acryl://` (case-insensitive, <= 512 chars); focus/restore the window as today, then take the URL.
   - cold start on Windows/Linux: scan `process.argv` the same way before `ready`.
-- What "take the URL" means: `POST <host origin>/api/acryl-launcher/link` with JSON `{ url }` and `Origin: <host origin>`, on
+- What "take the URL" means: `POST <host origin>/app/api/acryl-launcher/link` (falling back to the bare path on 404) with JSON `{ url }` and `Origin: <host origin>`, on
   loopback, with `node:http` (not a browser fetch); queued until the frame Host address is known, then sent. The Host validates,
   applies the rate limit and stores the pending request (200); a rate-limited post answers 429. The shell brings the window to the
   front only when the Host accepted the link, so a page firing links in a loop cannot keep popping the window forward. The screen
@@ -152,9 +153,10 @@ Only `acryl://blend/<registry id>` is accepted, for example `acryl://blend/acryl
   one Control Center can start (`runtime === 'acrylblends'`, `status !== 'converting'`, id matches the launcher's id regex, and a
   community entry has a valid GitHub repository like WebBoxes requires); otherwise `undefined` and the button is not rendered.
 - A shared component/anchor: text **Open in Control Center**, `href` the `acryl://` link. Left click navigates normally and arms
-  the fallback: blur or a hidden document cancels it (the browser handed the link to the OS); after 2 s, if the page still has
-  focus and is visible, the browser goes to `https://acrylblends.github.io/blends/b/acryl.control-center` (the Control Center
-  store page with its download links and install line; confirmed by the coordinator). Modified clicks (new tab/window) keep the
+  the fallback: blur or a hidden document cancels it (the browser handed the link to the OS); after 3 s (measured on the packed app:
+  the confirm takes about 1.5 s, so 2 s fired before the app came forward), if the page still has focus and is visible, the browser
+  goes to `https://acrylblends.github.io/blends/b/acryl.control-center` (the Control Center store page with its download links and
+  install line; confirmed by the coordinator). Modified clicks (new tab/window) keep the
   normal anchor behaviour.
 - Placement: `acrylblends.github.io` store cards next to "Run on WebBoxes.ai" and the copy command, and the Blend detail page
   next to the terminal command ("Start a project from this"); `acryldev.github.io` `/blends` cards next to "Run on WebBoxes.ai".
