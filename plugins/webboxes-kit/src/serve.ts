@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { CALL_WINDOW_SECONDS, type CallEnvelope, verifyCall } from './call-signature.ts'
 import type { Caller, CloudEvent, EventHandler, OperationHandler } from './types.ts'
 
 /** Where the platform (and the local provider) reach a box. Operations default to `/operations/<name>` in the manifest; the event path is declared once, as this. */
@@ -10,6 +11,20 @@ export const isKitPath = (pathname: string) =>
   pathname.startsWith(OPERATIONS_PREFIX) || pathname === EVENTS_PATH || pathname === AGENT_PATH
 
 const json = (status: number, body: unknown) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } })
+
+/** The one answer to a refused operation call: no reason, no echo of the headers, whatever verifyCall found. */
+const CALL_REFUSED = { error: 'The call is not signed by the platform.' }
+
+/** The caller a verified call is handed to: the envelope verifyCall returned, plus the trace id the broker passed. */
+function callerOf(envelope: CallEnvelope, traceparent: string | null): Caller {
+  return {
+    org: envelope.org,
+    ...(envelope.callerBox ? { box: envelope.callerBox } : {}),
+    ...(envelope.person ? { person: envelope.person } : {}),
+    ...(envelope.rule ? { rule: envelope.rule } : {}),
+    ...(traceparent ? { traceparent } : {}),
+  }
+}
 
 const TOLERANCE_SECONDS = 300
 
@@ -38,23 +53,39 @@ export type Receiver = {
 
 /**
  * What a box serves, the same for both providers. `verify` decides whether an event delivery is genuine (the platform provider checks the
- * signature; the local one has nothing to check on a loopback). `agent` answers a message locally, standing in for the box's own agent.
+ * signature; the local one has nothing to check on a loopback). `verifyCalls` is the platform provider's base64 `WEBBOXES_WEBHOOK_SECRET` for
+ * signed broker calls; the local provider has no signatures and leaves it unset. `agent` answers a message locally, standing in for the box's own agent.
  */
 export function createReceiver(options: {
   verify: ((headers: Headers, body: string) => boolean) | null
+  verifyCalls?: { secret: string } | null
   agent?: ((message: string, from: string | undefined) => string | Promise<string>) | undefined
 }): Receiver {
   const operations = new Map<string, OperationHandler>()
   const events = new Map<string, Set<EventHandler>>()
+  const verifyCalls = options.verifyCalls ?? null
+  // call ids accepted inside the replay window, remembered only after a call verified
+  const acceptedCalls = new Map<string, number>()
+  const seenAt = (now: number) => {
+    const prune = () => {
+      for (const [id, at] of acceptedCalls) if (now - at > CALL_WINDOW_SECONDS) acceptedCalls.delete(id)
+    }
+    return {
+      has: (id: string) => {
+        prune()
+        return acceptedCalls.has(id)
+      },
+      add: (id: string) => {
+        prune()
+        acceptedCalls.set(id, now)
+      },
+    }
+  }
 
   async function handle(request: Request): Promise<Response | null> {
     const { pathname } = new URL(request.url)
     if (!isKitPath(pathname)) return null
     if (request.method !== 'POST') return json(405, { error: 'POST only' })
-
-    // only the platform's broker (and the local provider) set this header; a request without it did not come through them
-    if (pathname !== EVENTS_PATH && !request.headers.get('webboxes-org')) return json(404, { error: 'no such operation' })
-
     const body = await request.text()
 
     if (pathname === EVENTS_PATH) {
@@ -72,11 +103,42 @@ export function createReceiver(options: {
     }
 
     if (pathname === AGENT_PATH) {
+      // only the platform's broker (and the local provider) set this header; a request without it did not come through them
+      if (!request.headers.get('webboxes-org')) return json(404, { error: 'no such operation' })
       if (!options.agent) return json(404, { error: 'This box has no agent here.' })
       const { message, from } = JSON.parse(body || '{}') as { message?: string; from?: string }
       return json(200, { text: await options.agent(String(message ?? ''), from) })
     }
 
+    if (verifyCalls !== null) {
+      // platform provider: verify the broker's signature before an operation handler runs; the flag is read per request for this release only
+      const now = Math.floor(Date.now() / 1000)
+      const headers: Record<string, string> = {}
+      request.headers.forEach((value, key) => {
+        headers[key] = value
+      })
+      const verified = verifyCall({
+        secret: verifyCalls.secret,
+        headers,
+        method: request.method,
+        path: pathname,
+        body,
+        now,
+        seen: seenAt(now),
+        allowUnsigned: process.env.WEBBOXES_ALLOW_UNSIGNED_CALLS === '1',
+      })
+      if (!verified.ok) {
+        console.warn(`webboxes-kit: an operation call was refused (${verified.reason})`)
+        return json(401, CALL_REFUSED)
+      }
+      const handler = operations.get(decodeURIComponent(pathname.slice(OPERATIONS_PREFIX.length)))
+      if (!handler) return json(404, { error: 'no such operation' })
+      const output = await handler(body ? JSON.parse(body) : {}, callerOf(verified.envelope, request.headers.get('traceparent')))
+      return json(200, output === undefined ? {} : output)
+    }
+
+    // the local provider has no signatures: only the platform's broker (and the local provider) set this header, so a request without it did not come through them
+    if (!request.headers.get('webboxes-org')) return json(404, { error: 'no such operation' })
     const handler = operations.get(decodeURIComponent(pathname.slice(OPERATIONS_PREFIX.length)))
     if (!handler) return json(404, { error: 'no such operation' })
     const { headers } = request
