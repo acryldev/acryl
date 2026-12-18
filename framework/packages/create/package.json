@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/create-blends",
-  "version": "1.7.54",
+  "version": "1.7.55",
   "description": "Create an Acryl app: npm create @acryldev/blends@latest",
   "license": "MIT",
   "type": "module",

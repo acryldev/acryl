@@ -38,7 +38,7 @@
       "path": "../plugins/app-shell"
     },
     "@acryldev/workspace": {
-      "version": "0.4.0",
+      "version": "0.4.1",
       "path": "../plugins/workspace"
     },
     "@acryldev/settings": {
@@ -86,11 +86,11 @@
       "path": "../plugins/versions"
     },
     "@acryldev/blends-frame": {
-      "version": "0.6.0",
+      "version": "0.6.1",
       "path": "../plugins/blends-frame"
     },
     "@acryldev/cloud-sessions": {
-      "version": "0.1.0",
+      "version": "0.1.1",
       "path": "../plugins/cloud-sessions"
     }
   },
