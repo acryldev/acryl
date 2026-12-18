@@ -59,13 +59,13 @@ jobs:
 
       # Only the two providers and what they depend on: they import nothing from the rest of the workspace.
       - name: Install the data packages
-        run: corepack pnpm install --frozen-lockfile --filter "@acryldev/db-postgres..." --filter "@acryldev/db-pglite..."
+        run: corepack pnpm install --frozen-lockfile --filter "@acryldev/db-postgres..." --filter "@acryldev/db-pglite..." --filter "@acryldev/kv-db..."
 
       # PGlite (a devDependency) serves the suite over its socket server, so the provider's network driver is tested with no Postgres installed.
       # Since spec 051 the providers' acrylblends is the workspace's framework/packages/cli, not an npm package with a built lib/:
       # build what they depend on (^... = dependencies only) before their own checks.
       - name: Build the workspace packages the providers depend on
-        run: corepack pnpm --filter "@acryldev/db-postgres^..." --filter "@acryldev/db-pglite^..." run build
+        run: corepack pnpm --filter "@acryldev/db-postgres^..." --filter "@acryldev/db-pglite^..." --filter "@acryldev/kv-db..." run build
 
       - name: Build, typecheck and test the Postgres provider
         run: corepack pnpm --filter @acryldev/db-postgres run check

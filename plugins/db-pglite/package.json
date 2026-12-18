@@ -58,6 +58,7 @@
     "@deepseek-ai/cordis": "^4.0.2"
   },
   "devDependencies": {
+    "@acryldev/kv-db": "workspace:*",
     "@deepseek-ai/cordis": "4.0.4",
     "@deepseek-ai/cordis-plugin-loader": "1.0.5",
     "@types/node": "^22.20.0",

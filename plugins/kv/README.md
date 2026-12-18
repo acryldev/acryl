@@ -42,4 +42,4 @@ describeKvConformance('my-provider', async () => {
 })
 ```
 
-The suite uses Vitest (an optional peer dependency).
+A store that two connections can open at once (a database) also passes `describeKvSharedConformance(provider, open)` with `{ first, second, close }`: two connections updating one key at once must both land, for an existing key and for a missing one. The suites use Vitest (an optional peer dependency).

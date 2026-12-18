@@ -14,6 +14,55 @@ export interface KvUnderTest {
   reopen(): Promise<KvUnderTest>
 }
 
+/**
+ * A store that two connections can open at once (a database). The shared-storage cases race the two connections on one key; a provider whose
+ * storage allows only one open handle at a time (a JSON file, memory) passes {@link describeKvConformance} only.
+ */
+export interface KvSharedUnderTest {
+  readonly first: Kv
+  readonly second: Kv
+  /** Close both connections. */
+  close(): Promise<void>
+}
+
+/** The kv conformance cases for shared storage: two connections updating one key at once must both land. */
+export function describeKvSharedConformance(provider: string, open: () => Promise<KvSharedUnderTest>): void {
+  describe(`kv conformance (two connections): ${provider}`, () => {
+    const opened: KvSharedUnderTest[] = []
+    afterEach(async () => {
+      await Promise.all(opened.splice(0).map(subject => subject.close()))
+    })
+
+    it('lands every update when two connections update one existing key at once', async () => {
+      const subject = await open()
+      opened.push(subject)
+      // Both connections create the store's table before racing (the first use of a fresh store is not the race under test).
+      await subject.first.list()
+      await subject.second.list()
+      await subject.first.set('counter', 0)
+      await Promise.all(
+        Array.from({ length: 20 }, (_, index) =>
+          (index % 2 === 0 ? subject.first : subject.second).update<number>('counter', current => (current ?? 0) + 1),
+        ),
+      )
+      expect(await subject.first.get('counter')).toBe(20)
+      expect(await subject.second.get('counter')).toBe(20)
+    })
+
+    it('lands both updates when two connections start a missing key at once', async () => {
+      const subject = await open()
+      opened.push(subject)
+      await subject.first.list()
+      await subject.second.list()
+      await Promise.all([
+        subject.first.update<number>('absent', current => (current ?? 0) + 1),
+        subject.second.update<number>('absent', current => (current ?? 0) + 1),
+      ])
+      expect(await subject.first.get('absent')).toBe(2)
+    })
+  })
+}
+
 export function describeKvConformance(provider: string, open: () => Promise<KvUnderTest>): void {
   describe(`kv conformance: ${provider}`, () => {
     const opened: KvUnderTest[] = []

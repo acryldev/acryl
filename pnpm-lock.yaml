@@ -1268,6 +1268,9 @@ importers:
         specifier: 0.5.11
         version: 0.5.11
     devDependencies:
+      '@acryldev/kv-db':
+        specifier: workspace:*
+        version: link:../kv-db
       '@deepseek-ai/cordis':
         specifier: 4.0.4
         version: 4.0.4(@deepseek-ai/cordis-plugin-include@1.0.9)(@deepseek-ai/cordis-plugin-loader@1.0.5)
@@ -1302,6 +1305,12 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
     devDependencies:
+      '@acryldev/kv':
+        specifier: workspace:*
+        version: link:../kv
+      '@acryldev/kv-db':
+        specifier: workspace:*
+        version: link:../kv-db
       '@deepseek-ai/cordis':
         specifier: 4.0.4
         version: 4.0.4(@deepseek-ai/cordis-plugin-include@1.0.9)(@deepseek-ai/cordis-plugin-loader@1.0.5)
