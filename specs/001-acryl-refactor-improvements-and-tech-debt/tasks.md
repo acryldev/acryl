@@ -583,7 +583,7 @@ The owner, after two frozen windows: "If there is something identified as smelly
 - [ ] T107 [owner 2026-12-12] Coding agents: install, update and activate every catalog agent (`plugins/workspace/src/agents/known-agents.ts`) so each can drive the app. The requirements and acceptance live in one place, webboxesai `specs/001-refactor-improvements-and-tech-debt/spec.md` TD-009 (the owner's rule: improvements and tech debt go there); this task is only ACRYL's code share of it (AG-02, AG-05, AG-07). Slice 1 built (AG-02, AG-03, AG-07): the catalog's typed `install` recipe (npm, pip with its entry script, release binary with sha256; 19 agents have one), the Host routes `agents/install` (view with installed and newest versions, install or update by id, remove) refusing with `install_not_possible` where the global npm prefix is not writable without root, and Install, Update and Remove on Settings > Agents. Open: AG-05 (instruction pointers and the MCP server per agent on activation, after T051), a published-checksum binary recipe for an agent that has no npm or pip install, a real-box proof (acceptance 1 and 2), and Windows (pip and binary recipes answer `install_not_possible` there).
   - **Status (2026-12-18): Open.** Next: implement AG-05 activation (instruction pointers and MCP config per agent, currently absent from `plugins/workspace/src/agents/known-agents.ts` and the `install-*` files), a published-checksum binary recipe, the real-box proof and Windows support; slice 1 (recipes, routes and Settings > Agents) is in `4db3fe4d` and `fb2ef343` (development log 2026-12-12).
 - [ ] T108 [owner 2026-12-13] The shared box, ACRYL's share of webboxesai `specs/039-shared-box-hosted-anywhere/spec.md` (requirements and acceptance live there): several people attached to one box's frame Host. Done and merged 2026-12-14 (cce883e47, development log): who is attached and the watch level in `plugins/node-server/src/person.ts`, watchers refused secret files, presence in the frame bar, shared terminals with a watcher's output-only stream, an open file tab that follows the disk, "Asked by <name>" under each answer; proven on a real box (spec 039 step2.md, step3-proof.md). Open: the agent reading who asked (the frame's `agent/pre-step` hook is never reached for a box's chat, see T109); one agent per box (spec 039 FR-006c: the box page's chat and MCP become clients of the Host's sessions); several people resizing one terminal (the last resize wins); a watcher can read a tracked `.env` through a git diff; names of who asked are in memory only (lost on a Host restart); a template release so boxes get it without patching.
-  - **Status (2026-12-18): Open.** Next: close the remaining spec 039 items: T109's pre-step hook, one agent per box (FR-006c; no implementation found in `plugins/blends-frame` or `plugins/node-server`), several people resizing one terminal, a watcher reading a tracked `.env` through a git diff (`person.ts` checks only `FILE_READS`), persisting who asked (`plugins/blends-frame/src/speaker.ts` keeps turns in memory), and a template release on the WebBoxes side. Base shared-box work merged in `d2062a5c`.
+  - **Status (2026-12-18): Open.** Next: close the remaining spec 039 items: T109's pre-step hook, one agent per box (FR-006c; no implementation found in `plugins/blends-frame` or `plugins/node-server`), several people resizing one terminal, a watcher reading a tracked `.env` through a git diff (`person.ts` checks only `FILE_READS`), persisting who asked (`plugins/blends-frame/src/speaker.ts` keeps turns in memory), and a template release on the WebBoxes side. Base shared-box work merged in `f80903b63`, `39b116f22`, `da7017644`, `4597ee7f7`, `35cf1ea84`; development log `cce883e47`.
 - [ ] T109 [found 2026-12-14 on room-proof, spec 039 step 3] The frame's `agent/pre-step` listener, registered from `plugins/blends-frame` on the Host context, never ran for a chat in a WebBoxes box (trace: the note arrived, no pre-step line). `plugins/blends-frame/src/selection-context.ts` (the picked element as context) uses the same hook, so it likely never reaches the agent in a box either. Reproduce in a box (or the same composition locally): pick an element, send, and look for the "Selected:" row; then find where that chat's steps are dispatched and register the hooks where they run.
   - **Status (2026-12-18): Open.** Next: reproduce in a box (or local composition) and register the hook where box chats dispatch steps; `plugins/blends-frame/src/speaker.ts:8-10` still records that a box's chat runs steps where the frame's `agent/pre-step` hook is not reached, and `selection-context.ts:5` still uses that hook for picked elements.
 - [ ] T110 [owner 2026-12-14, parked by the owner: "i'll come back to this new ux later"] One side panel instead of two in the Blends frame (owner: two panels eat the app's canvas; one panel like Lovable and Base44, movable left or right, optional). Click-and-feel mockup with today's layout, width math and options A (chat first: branch and version switchers in the panel header, Restore under each answer, tools as tabs, dock left/right, Cmd+\\ hides), B (icon rail) and C (floating, draggable panel): `specs/001-acryl-refactor-improvements-and-tech-debt/acryl-ux-refactor-improvements-usability-experiments/single-panel.html`. Open questions for the owner: A, B or C (or A with C's floating mode); docking default; keep two panels as an option. Next once decided: build the chosen layout behind a frame setting reusing today's LeftPanel/RightPanel parts, try it with two people on the shared demo box.
@@ -610,3 +610,40 @@ Follow-up requested 2026-12-16 after the Control Center 0.2.38 isolated-home pro
   - **Capture**: `proof/t102-release-cc-0238-history-brought-back.png` (the 0.2.38 proof dialog showing the session id and path).
   - **Tests**: update the cloud dock/dialog tests for the title wording and the revealed saved-copy path.
   - **Status (2026-12-18): Open.** Next: use the chat title and a 'Show the box's copy' link in the brought-back dialog. Checked `plugins/cloud-sessions/src/client/locales.ts:142-145` and `CloudDock.tsx`: the dialog still uses `{thread}` and shows `The box's copy is saved at {file}` in the body (tests `plugins/cloud-sessions/tests/client/actions.spec.tsx:685-688`).
+
+## Live mid-task move in the terminal agent (`/cloud`)
+
+Follow-up requested 2026-12-18 during the T102 live mid-task move. The terminal agent (`acryl ade --tui`) opens
+its DSH session through `runtime/harness-runtime`'s `createAcrylSessionBridge` in its own process. That bridge
+holds the `AgentHandle` and therefore the DSH write lock (`SessionAlreadyOwnedError` for any other writer); the
+TUI serves no Host port and mounts no `SessionController` or `cloud-sessions` row. Running `acryl cloud send`
+from another terminal mid-task cannot close the live TUI session (it would need a cross-process protocol, or
+killing the TUI process and leaving an open turn). The Host chat path is covered by the `SessionController.close`
+pnpm patch and `plugins/cloud-sessions`; the terminal needs an in-process command instead.
+
+- [ ] T113 Live mid-task move in the terminal agent: a `/cloud` command inside the TUI process.
+  - **Finding**: `createAcrylSessionBridge` (`runtime/harness-runtime/src/session-bridge.ts`) creates or resumes
+    the Agent through `ctx.agents.create`/`resume` and keeps the handle in its `handles` map; a separate
+    `acryl cloud send` process gets `SessionAlreadyOwnedError` (`plugins/session-move/src/prepare.ts:51-57`,
+    `plugins/session-move/src/cli.ts:91-94`). The TUI profile composes `dsh-base` only
+    (`runtime/harness-runtime/src/engine-dsh.ts`, `DEFAULT_PROFILE_BUNDLES`), so no `SessionController` row or
+    `cloud-sessions` Host routes exist there; the TUI announces itself with no port (`apps/acryl-cli` in
+    acryl-terminal).
+  - **Design**: the move starts inside the TUI process, so no second process fights for ownership and no
+    cross-process protocol is needed. Add a `/cloud` command registered through `ctx.get('tuiCommands')`
+    (the existing in-process plugin command surface, `apps/acryl-cli/src/tui/tui-commands-service.ts`) with a
+    small TUI overlay or prompt flow: it closes the bridge's own active session handle immediately (abort the
+    running turn, write the aborted `turn/end`, flush and release the writer lock, without waiting for the turn
+    to finish as `dispose()` does), runs the same move library functions as `acryl cloud` (`prepareMoveToBox`,
+    `sendSessionToBox`, `sendWorkspaceForMove`, `watchBox`, `messageInBox`, `takeBackFromBox`,
+    `readWebBoxesToken`, key confirmation), shows the continue text, and re-attaches/resumes the local session
+    on cancel or bring-back. The token path and box pairing stay the shared ones in
+    `<person home>/.secure-storage/webboxes/token`; keys are stripped from the snapshot as before.
+  - **Tests**: bridge close aborts a running turn and releases the writer lock (a second persistence write
+    open succeeds); command registration/unregistration through `tuiCommands`; prepared keys question and
+    refusal messages match `plugins/session-move`; a busy/no-op close and a failed prepare re-attach the
+    session. Real proof on z370n with a throwaway HOME and sandbox box, using the built terminal runtime
+    against this checkout.
+  - **Status (2026-12-18): Open.** Next: implement the bridge `close` and the `/cloud` TUI command overlay in
+    the terminal agent; needs an `acryl-terminal` change and a rebuilt terminal runtime. Not built in
+    `feat/t102-live-move`.
