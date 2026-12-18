@@ -72,6 +72,7 @@ export type MovePlan =
 /** Event types that stay here: settings and bookkeeping of the local session, and what DSH regenerates for every request. */
 const LEFT_HERE = new Set([
   'permission/preset', 'sandbox/mode', 'approval/policy', 'agent/inbox/spliced', 'system/message', 'request/header', 'request/context', 'session/title',
+  'session/title-llm-request', 'session-log-deepseek/delivery-accepted', 'assistant/attempt', 'session/end-seed',
   'developer/message', 'approval/asked', 'approval/decided', 'workspace/changes', 'deliverables/presented', 'feedback/record', 'model/selection',
 ])
 

@@ -51,6 +51,21 @@ describe('the plan of a move', () => {
     expect(plan.leftHere['permission/preset']).toBe(1)
   })
 
+  test('a real terminal session\'s bookkeeping events stay here: title request, log delivery, a model attempt and the end-seed marker', () => {
+    const plan = planMove(parseDshLog(log([
+      ['session/title-llm-request', { titleProvider: 'session-title-first-prompt-llm', messageSeqs: [2], route: { provider: 'deepseek-official', model: 'deepseek-flash' } }],
+      ...simple().slice(0, 4),
+      ['assistant/attempt', { turn: 1, step: 1, stream: [] }],
+      ...simple().slice(4),
+      ['session-log-deepseek/delivery-accepted', { sessionId: 's1', sessionFormatVersion: 4, throughSeq: 9 }],
+      ['session/end-seed', { inheritedEventCount: 0 }],
+    ])))
+    expect(plan.ok).toBe(true)
+    if (!plan.ok) return
+    expect(plan.turns.map((turn) => turn.input)).toEqual(['hi'])
+    expect(plan.leftHere).toMatchObject({ 'session/title-llm-request': 1, 'assistant/attempt': 1, 'session-log-deepseek/delivery-accepted': 1, 'session/end-seed': 1 })
+  })
+
   test('two turns keep their order', () => {
     const plan = planMove(parseDshLog(log([
       ...simple(),
