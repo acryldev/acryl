@@ -649,6 +649,7 @@ export function apply(ctx: ClientContext): void {
       gitSync,
       tabs,
       tools,
+      agents,
       feedback,
       branchChats,
       switchRequests,

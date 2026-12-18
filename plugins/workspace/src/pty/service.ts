@@ -6,6 +6,7 @@ import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { extname, isAbsolute, join } from 'node:path'
 import type { AgentId, WorkspacePtyCommandId, WorkspacePtyListEntry, WorkspacePtyStatus, WorkspacePtyView } from './contract.ts'
+import type { AgentActivationPort } from '../agents/activation.ts'
 import { describeInstall } from '../agents/install-recipe.ts'
 import { knownAgent } from '../agents/known-agents.ts'
 import { STATUS_ENV, statusHookArgs } from '../agents/status/claude-hooks.ts'
@@ -162,6 +163,8 @@ export interface LaunchContextProvider {
 
 export interface WorkspacePtyRegistryOptions {
   readonly agents?: AgentResolver
+  /** What a known agent gets before it starts: instruction pointers, its MCP config and box model settings. */
+  readonly activation?: AgentActivationPort
   /** Looked up at each agent start, so the context is the workspace's as it is then. */
   readonly launchContext?: LaunchContextProvider
   /** Where agents report their state, and the secret they present. Without it no reporting is added. */
@@ -249,6 +252,7 @@ export class WorkspacePtyRegistry {
   /** The search path for bare commands; the login shell's answer arrives after the registry is built (see {@link workspacePtySpawnDirs}). */
   private readonly spawnDirs: Promise<readonly string[]>
   private readonly agents: AgentResolver | undefined
+  private readonly activation: AgentActivationPort | undefined
   private readonly agentStatus: { readonly url: string; readonly token: string } | undefined
   private readonly launchContext: LaunchContextProvider | undefined
   /** Set by {@link disposeAll}: a start still waiting for the search path then spawns nothing. */
@@ -262,6 +266,7 @@ export class WorkspacePtyRegistry {
     this.createId = options.createId ?? (() => `pty_${randomUUID()}`)
     this.spawnDirs = workspacePtySpawnDirs(this.env, this.platform)
     this.agents = options.agents
+    this.activation = options.activation
     this.agentStatus = options.agentStatus
     this.launchContext = options.launchContext
   }
@@ -303,13 +308,15 @@ export class WorkspacePtyRegistry {
       const reporting = plan.statusHooks !== undefined && this.agentStatus !== undefined
       // In a Shared Context workspace an agent also gets the workspace's context, in its own way; the shell gets nothing.
       const shared = commandId === 'shell' ? undefined : this.launchContext?.launchFor(commandId, cwd ?? this.cwd)
-      const args = [...(reporting && plan.statusHooks !== undefined ? statusHookArgs(plan.statusHooks) : []), ...(shared?.args ?? []), ...plan.args]
+      // A known agent gets its instruction pointers, MCP configuration and box model settings before it starts.
+      const activated = commandId === 'shell' ? undefined : await this.activation?.activate(commandId, cwd ?? this.cwd)
+      const args = [...(reporting && plan.statusHooks !== undefined ? statusHookArgs(plan.statusHooks) : []), ...(shared?.args ?? []), ...(activated?.args ?? []), ...plan.args]
       const reportingEnv = reporting && this.agentStatus !== undefined
         ? { [STATUS_ENV.terminal]: id, [STATUS_ENV.url]: this.agentStatus.url, [STATUS_ENV.token]: this.agentStatus.token }
         : {}
       process = this.spawnImpl(resolved ?? plan.command, args, {
         cwd: cwd ?? this.cwd,
-        env: { ...terminalEnvironment(this.env), ...plan.env, ...shared?.env, ...reportingEnv },
+        env: { ...terminalEnvironment(this.env), ...plan.env, ...shared?.env, ...activated?.env, ...reportingEnv },
         name: 'xterm-256color',
         cols,
         rows,

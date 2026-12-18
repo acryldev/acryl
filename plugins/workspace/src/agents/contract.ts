@@ -43,6 +43,8 @@ export interface AgentSettingsEntry {
   readonly installed: boolean
   /** The exact command line a new tab runs. */
   readonly preview: string
+  /** How this agent gets its model in a box (proxy or sign-in), or null when not activated yet. */
+  readonly activationNote: string | null
   /** Custom agents only: the badge chosen when it was added. */
   readonly badge: { readonly letter: string; readonly color: string } | null
 }
@@ -64,16 +66,17 @@ const isStringArray = (value: unknown): value is string[] => Array.isArray(value
 
 function parseEntry(value: unknown): AgentSettingsEntry {
   if (!isObject(value)) throw new Error('invalid agent settings entry')
-  const { id, label, kind, homepageUrl, defaultCommand, command, args, permissionArgs, permissionEnv, enabled, installed, preview, badge } = value
+  const { id, label, kind, homepageUrl, defaultCommand, command, args, permissionArgs, permissionEnv, enabled, installed, preview, activationNote, badge } = value
   if (typeof id !== 'string' || typeof label !== 'string' || (kind !== 'known' && kind !== 'custom')
     || (homepageUrl !== null && typeof homepageUrl !== 'string') || typeof defaultCommand !== 'string' || typeof command !== 'string'
     || !isStringArray(args) || !isStringArray(permissionArgs) || !isObject(permissionEnv)
     || !Object.values(permissionEnv).every(item => typeof item === 'string')
-    || typeof enabled !== 'boolean' || typeof installed !== 'boolean' || typeof preview !== 'string') {
+    || typeof enabled !== 'boolean' || typeof installed !== 'boolean' || typeof preview !== 'string'
+    || !(activationNote === undefined || activationNote === null || typeof activationNote === 'string')) {
     throw new Error('invalid agent settings entry')
   }
   const parsedBadge = isObject(badge) && typeof badge.letter === 'string' && typeof badge.color === 'string' ? { letter: badge.letter, color: badge.color } : null
-  return { id, label, kind, homepageUrl, defaultCommand, command, args, permissionArgs, permissionEnv: permissionEnv as Record<string, string>, enabled, installed, preview, badge: parsedBadge }
+  return { id, label, kind, homepageUrl, defaultCommand, command, args, permissionArgs, permissionEnv: permissionEnv as Record<string, string>, enabled, installed, preview, activationNote: typeof activationNote === 'string' ? activationNote : null, badge: parsedBadge }
 }
 
 /** @param value - unknown JSON from the settings route. */

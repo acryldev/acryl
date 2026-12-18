@@ -13,7 +13,7 @@ import { NEW_CHAT } from './chats.ts'
 import type { ChatsPort } from './LeftPanel.tsx'
 import { historyGroups, type BranchChatsPort } from './branch-chats.ts'
 import type { SwitchRequests } from './switch-request.ts'
-import { DETAILS_TAB, FILES_TAB, GIT_TAB, PTY_AGENTS, chatTab, fileTab, fileTabLabels, ptyTab, tabsForBranch, terminalTab, type FrameTab, type FrameTabs, type PtyAgent } from './tabs.ts'
+import { DETAILS_TAB, FILES_TAB, GIT_TAB, PTY_AGENTS, chatTab, fileTab, fileTabLabels, ptyAgentLabel, ptyAgentTab, ptyTab, tabsForBranch, terminalTab, type FrameTab, type FrameTabs, type PtyAgent } from './tabs.ts'
 import { tabSizing } from './tab-sizing.ts'
 import { TerminalView } from './TerminalView.tsx'
 import type { FrameTools } from './tools.ts'
@@ -30,7 +30,21 @@ const PlusIcon = () => (
   <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
 )
 
-const PTY_NOTE = 'Claude, Codex and Pi run as they are, in a terminal. They drive the app from inside: they know the ACRYL app\'s architecture through its skills, extend it with Cordis plugins, and use the app\'s UI through @acryldev/control.'
+const PTY_NOTE = 'Agents run as they are, in a terminal. They drive the app from inside: they know the ACRYL app\'s architecture through its skills, extend it with Cordis plugins, and use the app\'s UI through @acryldev/control.'
+
+/** The agent catalog and PATH detection the + menu reads (the workspace's AgentsState satisfies it). */
+export interface AgentMenuSource {
+  subscribe(listener: () => void): () => void
+  getSettings(): {
+    readonly agents: readonly {
+      readonly id: string
+      readonly label: string
+      readonly kind: 'known' | 'custom'
+      readonly enabled: boolean
+      readonly installed: boolean
+    }[]
+  } | null
+}
 
 export interface RightPanelProps {
   /** A watcher of a shared box (WebBoxes spec 039): the menu offers only what reads (Files, Git), not a new chat or terminal they may not start. */
@@ -39,6 +53,8 @@ export interface RightPanelProps {
   readonly chats: ChatsPort
   readonly tabs: FrameTabs
   readonly tools: FrameTools
+  /** The workspace's agent settings and PATH detection, shared with Settings > Agents: the + menu lists what is installed and enabled. */
+  readonly agents?: AgentMenuSource | undefined
   readonly versions: VersionsPort
   readonly gitSync: GitSyncPort
   readonly state: FrameState | undefined
@@ -94,7 +110,7 @@ function TabLabel({ tab, chatTitle, fileLabel, showKind }: { readonly tab: Frame
     case 'chat': return tab.session === undefined
       ? <><span className="acrylBlendsTabLabel">Chat</span>{kind('DeepSeek')}</>
       : <><span className="acrylBlendsTabLabel">{chatTitle}</span>{kind('DeepSeek')}</>
-    case 'pty': return <><span className="acrylBlendsTabLabel">{PTY_AGENTS.find(entry => entry.agent === tab.agent)?.tab}</span>{kind('PTY')}</>
+    case 'pty': return <><span className="acrylBlendsTabLabel">{ptyAgentTab(tab.agent)}</span>{kind('PTY')}</>
     case 'terminal': return <span className="acrylBlendsTabLabel">Terminal</span>
     case 'files': return <span className="acrylBlendsTabLabel">Files</span>
     case 'file': {
@@ -108,8 +124,14 @@ function TabLabel({ tab, chatTitle, fileLabel, showKind }: { readonly tab: Frame
   }
 }
 
-export function RightPanel({ chats, tabs, tools, versions, gitSync, state, branchChats, switchRequests, renderConversation, renderDetails, details, sidebar, renderSessionAction, watching = false }: RightPanelProps) {
+export function RightPanel({ chats, tabs, tools, agents, versions, gitSync, state, branchChats, switchRequests, renderConversation, renderDetails, details, sidebar, renderSessionAction, watching = false }: RightPanelProps) {
   const subscribeChats = useCallback((listener: () => void) => chats.subscribe(listener), [chats])
+  const subscribeAgents = useCallback((listener: () => void) => agents?.subscribe(listener) ?? (() => {}), [agents])
+  const agentView = useSyncExternalStore(subscribeAgents, () => agents?.getSettings() ?? null)
+  const agentChoices = useMemo(() => {
+    if (agentView === null) return PTY_AGENTS.map(entry => ({ agent: entry.agent as PtyAgent, label: entry.label }))
+    return agentView.agents.flatMap(entry => entry.kind === 'known' && entry.enabled && entry.installed ? [{ agent: entry.id as PtyAgent, label: entry.label }] : [])
+  }, [agentView])
   const rows = useSyncExternalStore(subscribeChats, () => chats.getSnapshot())
   const subscribeTabs = useCallback((listener: () => void) => tabs.subscribe(listener), [tabs])
   const strip = useSyncExternalStore(subscribeTabs, () => tabs.getSnapshot())
@@ -185,7 +207,7 @@ export function RightPanel({ chats, tabs, tools, versions, gitSync, state, branc
       const view = await tools.pty.start(command, root)
       tabs.open(command === 'shell' ? terminalTab(view.id) : ptyTab(command, view.id))
     } catch (cause) {
-      const label = command === 'shell' ? 'The terminal' : PTY_AGENTS.find(entry => entry.agent === command)?.label ?? command
+      const label = command === 'shell' ? 'The terminal' : ptyAgentLabel(command)
       setNotice(`${label} could not start: ${cause instanceof Error ? cause.message : String(cause)}`)
     }
   }
@@ -286,7 +308,7 @@ export function RightPanel({ chats, tabs, tools, versions, gitSync, state, branc
                 <button type="button" role="menuitem" className="acrylBlendsMenuItem" onClick={() => { void newChat() }}>
                   Chat <small>a new chat, your model</small>
                 </button>
-                {PTY_AGENTS.map(entry => (
+                {agentChoices.map(entry => (
                   <button key={entry.agent} type="button" role="menuitem" className="acrylBlendsMenuItem" onClick={() => { void start(entry.agent) }}>
                     {entry.label} <small>PTY</small>
                   </button>

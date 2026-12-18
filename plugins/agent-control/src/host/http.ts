@@ -24,9 +24,30 @@ export function tokenMatches(header: string | undefined, secret: string): boolea
   return a.length === b.length && timingSafeEqual(a, b)
 }
 
+/**
+ * True when the request reached this server's own loopback port under a loopback Host header, not merely from a loopback proxy: a hosted app's
+ * gate forwards public traffic from loopback with its public Host, and that must never satisfy an operator route even if it carries the secret.
+ */
+function atOwnLoopbackAuthority(c: Context, localPort: number | undefined): boolean {
+  const host = c.req.header('host')
+  if (host === undefined || localPort === undefined) return false
+  try {
+    const authority = new URL(`http://${host}`)
+    if (authority.protocol !== 'http:' || Number(authority.port || '80') !== localPort) return false
+    if (!['127.0.0.1', 'localhost', '[::1]'].includes(authority.hostname)) return false
+    return c.req.header('sec-fetch-site') !== 'cross-site'
+  } catch {
+    return false
+  }
+}
+
 /** True when the request comes from a loopback peer presenting this run's secret: an outside operator on this machine. */
 export function fromOperator(c: Context, secret: string | undefined): boolean {
-  return secret !== undefined && isLoopbackAddress(connectionOf(c).remoteAddress) && tokenMatches(c.req.header('authorization'), secret)
+  const connection = connectionOf(c)
+  return secret !== undefined
+    && isLoopbackAddress(connection.remoteAddress)
+    && atOwnLoopbackAuthority(c, connection.localPort)
+    && tokenMatches(c.req.header('authorization'), secret)
 }
 
 /**

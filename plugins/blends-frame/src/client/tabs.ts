@@ -5,16 +5,38 @@
  * to the branch it was opened on: the strip shows the checked-out branch's tabs, and the others stay (a terminal keeps running) out of the list.
  */
 
+import { KNOWN_AGENTS, type KnownAgentId } from '@acryldev/workspace/ui'
 import type { ViewStorage } from './view-state.ts'
 
-/** The PTY agents the + menu offers, in its order: their workspace agent ids and labels. */
+/** The three agents with their own short tab labels; the + menu lists every installed enabled catalog agent instead. */
 export const PTY_AGENTS = [
   { agent: 'claude', label: 'Claude Code', tab: 'Claude' },
   { agent: 'codex', label: 'Codex', tab: 'Codex' },
   { agent: 'pi', label: 'Pi', tab: 'Pi' },
-] as const
+] as const satisfies readonly { agent: KnownAgentId; label: string; tab: string }[]
 
-export type PtyAgent = (typeof PTY_AGENTS)[number]['agent']
+export type PtyAgent = KnownAgentId
+
+const KNOWN_AGENT_IDS: ReadonlySet<string> = new Set(KNOWN_AGENTS.map(entry => entry.id))
+
+/** Whether a stored tab's agent is one of the catalog's ids. */
+export function isPtyAgent(value: unknown): value is PtyAgent {
+  return typeof value === 'string' && KNOWN_AGENT_IDS.has(value)
+}
+
+/** The full name the left panel and notices show for an agent id. */
+export function ptyAgentLabel(agent: string): string {
+  return PTY_AGENTS.find(entry => entry.agent === agent)?.label
+    ?? KNOWN_AGENTS.find(entry => entry.id === agent)?.label
+    ?? agent
+}
+
+/** The short label the tab strip shows for an agent id. */
+export function ptyAgentTab(agent: string): string {
+  return PTY_AGENTS.find(entry => entry.agent === agent)?.tab
+    ?? KNOWN_AGENTS.find(entry => entry.id === agent)?.label
+    ?? agent
+}
 
 export type FrameTab =
   /** `chat` is the base tab, always there: the branch's chat. A chat made with "+ then Chat" has a tab of its own, named `chat:<session>`. */
@@ -108,8 +130,7 @@ function parseTab(value: unknown): FrameTab | undefined {
     case 'terminal': { const id = text('terminalId'); return id === undefined ? undefined : stamped(terminalTab(id), branch) }
     case 'pty': {
       const id = text('terminalId')
-      const agent = PTY_AGENTS.find(entry => entry.agent === tab.agent)?.agent
-      return id === undefined || agent === undefined ? undefined : stamped(ptyTab(agent, id), branch)
+      return id === undefined || !isPtyAgent(tab.agent) ? undefined : stamped(ptyTab(tab.agent, id), branch)
     }
     default: return undefined
   }

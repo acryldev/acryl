@@ -22,7 +22,7 @@ import { LeftPanel, type BranchesPort, type ChatsPort, type FeedbackPort } from 
 import type { BranchChatsPort } from './branch-chats.ts'
 import { savedLabel, type VersionsPort } from './versions.ts'
 import type { GitSyncPort } from './git-sync.ts'
-import { RightPanel, type SidebarPort } from './RightPanel.tsx'
+import { RightPanel, type AgentMenuSource, type SidebarPort } from './RightPanel.tsx'
 import type { FrameTabs } from './tabs.ts'
 import type { SwitchRequests } from './switch-request.ts'
 import type { FrameTools } from './tools.ts'
@@ -50,6 +50,8 @@ export interface BlendsFrameInjected {
   readonly gitSync: GitSyncPort
   readonly tabs: FrameTabs
   readonly tools: FrameTools
+  /** The workspace's agent catalog and PATH detection, shared with Settings > Agents and the + menu. */
+  readonly agents?: AgentMenuSource | undefined
   readonly feedback: FeedbackPort
   readonly branches: BranchesPort
   /** Which branch each chat was opened on (DSH keeps no branches; the Host records it). */
@@ -152,7 +154,7 @@ const SelectIcon = () => (
   </svg>
 )
 
-export function BlendsFrame({ layout, sidebar, canvas, selection, frameState, appReload, presence, view, themeSwitch, chats, versions, gitSync, tabs, tools, feedback, branches, branchChats, switchRequests, desktop, renderSlot }: BlendsFrameProps) {
+export function BlendsFrame({ layout, sidebar, canvas, selection, frameState, appReload, presence, view, themeSwitch, chats, versions, gitSync, tabs, tools, agents, feedback, branches, branchChats, switchRequests, desktop, renderSlot }: BlendsFrameProps) {
   const state = useStore(frameState)
   const label = useStore(desktop ?? NO_DESKTOP)?.name
   const appError = useStore(appReload).error
@@ -382,6 +384,7 @@ export function BlendsFrame({ layout, sidebar, canvas, selection, frameState, ap
             chats={chats}
             tabs={tabs}
             tools={tools}
+            agents={agents}
             versions={versions}
             gitSync={gitSync}
             state={state.status === 'ready' ? state.state : undefined}

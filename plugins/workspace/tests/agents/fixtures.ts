@@ -15,6 +15,7 @@ export function entry(id: string, over: Partial<AgentSettingsEntry> = {}): Agent
     enabled: true,
     installed: true,
     preview: id,
+    activationNote: null,
     badge: null,
     ...over,
   }

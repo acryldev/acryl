@@ -41,7 +41,7 @@ const fakeTools = {
   },
 }
 
-async function mount(config: unknown): Promise<{ fiber: { dispose(): Promise<void> }; home: string; secret: string | undefined }> {
+async function mount(config: unknown): Promise<{ fiber: { dispose(): Promise<void> }; home: string; secret: string | undefined; ctx: Context }> {
   host = await testHost()
   port = host.port
   const home = mkdtempSync(join(tmpdir(), 'acryl-agent-control-gateway-'))
@@ -55,12 +55,12 @@ async function mount(config: unknown): Promise<{ fiber: { dispose(): Promise<voi
   const fiber = ctx.plugin({ name: '@acryldev/agent-control', inject: ['acrylWeb', 'acrylTools', 'appInstance', 'router', 'routerHttp'], apply: module.apply }, config)
   await new Promise(resolve => { setTimeout(resolve, 50) })
   const secretPath = join(home, 'agent-control-secret')
-  return { fiber: fiber as unknown as { dispose(): Promise<void> }, home, secret: existsSync(secretPath) ? readFileSync(secretPath, 'utf8').trim() : undefined }
+  return { fiber: fiber as unknown as { dispose(): Promise<void> }, home, secret: existsSync(secretPath) ? readFileSync(secretPath, 'utf8').trim() : undefined, ctx }
 }
 
-function send(method: string, path: string, body: unknown, token?: string): Promise<{ status: number; text: string; json: unknown }> {
+function send(method: string, path: string, body: unknown, token?: string, extraHeaders: Record<string, string> = {}): Promise<{ status: number; text: string; json: unknown }> {
   const text = body === undefined ? undefined : JSON.stringify(body)
-  const headers: Record<string, string | number> = {}
+  const headers: Record<string, string | number> = { ...extraHeaders }
   if (text !== undefined) { headers['content-type'] = 'application/json'; headers['content-length'] = Buffer.byteLength(text) }
   if (token !== undefined) headers.authorization = `Bearer ${token}`
   return new Promise((resolve, reject) => {
@@ -145,6 +145,26 @@ describe('the tool gateway, MCP over HTTP', () => {
     expect((await send('GET', MCP_PATH, undefined, secret)).status).toBe(405)
     expect(executed).toEqual([])
     await fiber.dispose()
+  })
+
+  it('refuses a request without the secret, with a wrong secret, or from a public host even with the secret', async () => {
+    const { fiber, secret } = await mount({ online: true })
+    expect((await send('POST', MCP_PATH, rpc(1, 'tools/list'))).status).toBe(403)
+    expect((await send('POST', MCP_PATH, rpc(1, 'tools/list'), 'wrong-secret')).status).toBe(403)
+    expect((await send('POST', MCP_PATH, rpc(1, 'tools/list'), secret, { host: 'box.webboxes.ai' })).status).toBe(403)
+    expect((await send('POST', MCP_PATH, rpc(1, 'tools/list'), secret)).status).toBe(200)
+    await fiber.dispose()
+  })
+
+  it('offers its loopback MCP access to sibling plugins only while the online gateway runs', async () => {
+    const online = await mount({ online: true })
+    const access = (ctx: Context) => (ctx as unknown as { get(name: string): unknown }).get('agentControlMcp')
+    expect(access(online.ctx)).toEqual({ url: `http://127.0.0.1:${String(port)}${MCP_PATH}`, secret: online.secret })
+    await online.fiber.dispose()
+    expect(access(online.ctx)).toBeUndefined()
+    const offline = await mount({})
+    expect(access(offline.ctx)).toBeUndefined()
+    await offline.fiber.dispose()
   })
 })
 

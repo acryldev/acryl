@@ -87,6 +87,9 @@ export function apply(ctx: Context, rawConfig?: unknown): void {
           routes.push(toolsRoutes(secret, gateway, reportError), mcpRoutes(secret, gateway, reportError))
           workerMcpConfig = writeWorkerMcpConfig(ctx.appInstance.home, `${origin}${MCP_PATH}`, secret)
           releases.push(() => { workerMcpConfig = undefined; removeWorkerMcpConfig(ctx.appInstance.home) })
+          // Terminal agents in this app reach the same gateway through this loopback URL and secret (the workspace writes their MCP config).
+          const withdrawMcp = ctx.reflect.provide('agentControlMcp', { url: `${origin}${MCP_PATH}`, secret })
+          releases.push(() => { void withdrawMcp() })
         }
         routes.push(onlineCallRoutes(secret, (request, signal) => runOnlineCall({ channel, audit, refs }, request, signal), reportError))
       }

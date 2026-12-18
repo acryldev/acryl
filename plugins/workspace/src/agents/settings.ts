@@ -6,6 +6,7 @@
  * with no disk and no process table. A custom agent is still defined only in the catalog; settings never adds one.
  */
 
+import { activationNote } from './activation.ts'
 import type { AgentCatalog, CatalogStore, CommandExists } from './catalog.ts'
 import type { AgentSettingsEntry, AgentSettingsView } from './contract.ts'
 import { DEFAULT_OVERRIDE, describeLaunch, planKnownLaunch, type AgentLaunch } from './launch.ts'
@@ -20,6 +21,7 @@ export class AgentSettings {
     private readonly store: CatalogStore,
     private readonly catalog: Pick<AgentCatalog, 'list' | 'resolve'>,
     private readonly commandExists: CommandExists,
+    private readonly env: NodeJS.ProcessEnv = {},
   ) {}
 
   /** Read the stored preferences; a damaged file gives the defaults. */
@@ -68,6 +70,7 @@ export class AgentSettings {
         enabled: override.enabled,
         installed: await this.commandExists(launch.command),
         preview: describeLaunch(launch),
+        activationNote: activationNote(agent.id, this.env),
         badge: null,
       }
     }))
@@ -84,6 +87,7 @@ export class AgentSettings {
       enabled: (overrides[agent.id] ?? DEFAULT_OVERRIDE).enabled,
       installed: await this.commandExists(agent.command),
       preview: describeLaunch({ command: agent.command, args: agent.args }),
+      activationNote: null,
       badge: agent.badge,
     })))
     const agents = [...known, ...custom]

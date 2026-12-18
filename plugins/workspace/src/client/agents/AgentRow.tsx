@@ -47,6 +47,7 @@ export function AgentRow({ entry, isDefault, onChange, onRemove, installState, o
         <div className="dshAgentsRowName">
           <span className="dshAgentsRowLabel">{entry.label}{!entry.installed && <span className="dshAgentsBadge" title={`"${entry.command}" was not found on this machine`}>not found</span>}</span>
           <code className="dshAgentsRowCommand">{entry.preview}</code>
+          {entry.activationNote !== null && <span className="dshAgentsHint" data-agent-activation>{entry.activationNote}</span>}
         </div>
         <div className="dshAgentsRowControls">
           {installState.kind === 'installed' && <InstallControls entry={entry} state={installState} onInstall={onInstall} onUninstall={onUninstall} />}

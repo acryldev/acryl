@@ -5,7 +5,7 @@ import { formatRelativeTime } from '@acryldev/versions/client'
 import { secondClick } from './field-button.ts'
 import { branchNameProblem, type FeedbackNoteView, type FeedbackView, type FrameBranch, type FrameState } from '../contract.ts'
 import type { VersionsLogView } from '@acryldev/versions'
-import { PTY_AGENTS, terminalMeta, type FrameTabs } from './tabs.ts'
+import { ptyAgentLabel, terminalMeta, type FrameTabs } from './tabs.ts'
 import { backText, backToMessage, chatTime, saveBeforeBackMessage, shortTime, versionNumber, type VersionsPort } from './versions.ts'
 import { branchClick, saveBeforeSwitchMessage, type BranchesApi } from './branches.ts'
 import type { BranchChatsPort } from './branch-chats.ts'
@@ -479,7 +479,7 @@ export function LeftPanel({ state, readState, chats, versions, tabs, feedback, b
                     }}
                   >
                     <span className="acrylBlendsItemIcon">{tab.kind === 'pty' ? '>_' : '$'}</span>
-                    <span className="acrylBlendsItemTitle">{tab.kind === 'pty' ? PTY_AGENTS.find(entry => entry.agent === tab.agent)?.label : 'Terminal'}</span>
+                    <span className="acrylBlendsItemTitle">{tab.kind === 'pty' ? ptyAgentLabel(tab.agent) : 'Terminal'}</span>
                     <span className="acrylBlendsMeta acrylBlendsItemMeta">{tab.kind === 'pty' ? 'PTY' : terminalMeta(strip.titles?.[tab.terminalId])}</span>
                   </button>
                   {askSwitch?.tab === tab.id && askBox(askSwitch)}

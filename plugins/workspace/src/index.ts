@@ -8,6 +8,7 @@ import type { Acryl } from '@acryldev/blends'
 import { trustedFront } from '@acryldev/blends/loopback-only'
 import type {} from '@acryldev/blends/cordis/router'
 import type {} from '@acryldev/blends/cordis/router-http'
+import { AgentActivation } from './agents/activation.ts'
 import { nodeInstallPorts } from './agents/install-node-ports.ts'
 import { agentInstallRoutes } from './agents/install-route.ts'
 import { AgentInstaller } from './agents/install-service.ts'
@@ -101,15 +102,22 @@ export function apply(ctx: Context, config: WorkspaceConfig = {}): void {
     const statusToken = randomBytes(24).toString('hex')
     // An agent started in a Shared Context workspace gets its context; the service is set further down, once the registry exists.
     let sharedContext: SharedContext | undefined
+    const activation = new AgentActivation({
+      appHome: ctx.appInstance.home,
+      env: process.env,
+      mcp: () => ctx.get('agentControlMcp'),
+      report: cause => { reportHostError('prepare agent activation', cause) },
+    })
     const workspacePty = new WorkspacePtyRegistry({
       spawn: spawnNodePty,
       agents: { resolve: id => settings?.resolve(id) },
+      activation,
       launchContext: { launchFor: (id, cwd) => sharedContext?.launchFor(id, cwd) },
       agentStatus: { url: `${rendererOrigin}${WORKSPACE_AGENT_STATUS_PATH}`, token: statusToken },
     })
     const agentStatus = new AgentStatusStore(id => workspacePty.has(id))
     const catalog = new AgentCatalog(createFileCatalogStore(agentsFile(ctx.appInstance.home)), command => workspacePty.canRun(command))
-    const agentSettings = new AgentSettings(createFileCatalogStore(agentSettingsFile(ctx.appInstance.home)), catalog, command => workspacePty.canRun(command))
+    const agentSettings = new AgentSettings(createFileCatalogStore(agentSettingsFile(ctx.appInstance.home)), catalog, command => workspacePty.canRun(command), process.env)
     settings = agentSettings
     void catalog.load().catch(reportHostError.bind(undefined, 'load custom agents'))
     void agentSettings.load().catch(reportHostError.bind(undefined, 'load agent settings'))
