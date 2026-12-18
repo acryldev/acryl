@@ -227,6 +227,8 @@ if (!app.requestSingleInstanceLock()) {
   const pendingLinks: string[] = []
   /** Bring the app's window forward, or queue that until the app has one. */
   const focusWindow = (): void => {
+    // macOS: focusing a window of an app in the background does not make the app active; stealing focus does (the browser page that opened the link then blurs).
+    if (process.platform === 'darwin') app.focus({ steal: true })
     const shown = window ?? updateWindow
     if (shown === undefined || shown.isDestroyed()) {
       console.log('desktop: a link asked for the window; none is open yet, so its focus is queued')
