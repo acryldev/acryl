@@ -103,6 +103,8 @@ export function createReceiver(options: {
     }
 
     if (pathname === AGENT_PATH) {
+      // the local provider only: the platform's broker reaches a box's agent over A2A, never this route
+      if (verifyCalls !== null) return json(404, { error: 'This box has no agent here.' })
       // only the platform's broker (and the local provider) set this header; a request without it did not come through them
       if (!request.headers.get('webboxes-org')) return json(404, { error: 'no such operation' })
       if (!options.agent) return json(404, { error: 'This box has no agent here.' })

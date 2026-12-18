@@ -53,7 +53,8 @@ The platform reaches a box with plain HTTP POSTs. `kit.handle(request)` (a Web `
 - **Local**, otherwise: "the one local user may do everything". Set `WEBBOXES_BOX_NAME` (this box's name) and `PORT` (or
   `WEBBOXES_APP_URL`). Every local box writes one small JSON file into one shared folder (`WEBBOXES_LOCAL_DIR`, default
   `<tmp>/webboxes-local`) and calls the others' HTTP servers directly, on the same routes. No rules, no signatures, no hub process, so use it
-  on a laptop only. `createKit({ local: { agent } })` gives a box the stand-in for its agent that `agents.ask` reaches locally.
+  on a laptop only. `createKit({ local: { agent } })` gives a box the stand-in for its agent that `agents.ask` reaches locally at
+  `/webboxes/agent`; the platform provider answers that path 404 because its broker reaches agents over A2A.
 
 Not in this first slice: a Cordis provider row (`inject: ['webboxes']`), publishing to npm, identity beyond what the broker passes, and the
 platform's permission question ("may this person do X", FR-009).
