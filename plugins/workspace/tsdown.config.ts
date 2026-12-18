@@ -24,6 +24,8 @@ export default defineConfig([
     outDir: 'lib',
     format: 'esm',
     platform: 'browser',
+    // Keep the loader factory's require/module/exports names (the __ModuleLoader__ contract).
+    minify: { mangle: { reserved: ['require', 'module', 'exports'] } },
     target: 'es2022',
     fixedExtension: false,
     dts: false,
@@ -41,6 +43,8 @@ export default defineConfig([
     outDir: 'lib',
     format: 'cjs',
     platform: 'browser',
+    // Keep the loader factory's require/module/exports names (the __ModuleLoader__ contract).
+    minify: { mangle: { reserved: ['require', 'module', 'exports'] } },
     target: 'es2022',
     fixedExtension: false,
     dts: false,
