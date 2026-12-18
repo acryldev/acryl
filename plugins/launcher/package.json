@@ -35,6 +35,7 @@
     "tools.js",
     "app-install.js",
     "app-install-cli.mjs",
+    "timing.mjs",
     "node-context.js",
     "README.md"
   ],
