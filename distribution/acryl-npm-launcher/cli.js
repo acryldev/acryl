@@ -28,8 +28,8 @@ const started = process.hrtime.bigint()
 // would read it and run its argument as a command instead ("@acryldev/create-blends@latest: command not found"). It names this package, never theirs.
 delete process.env.npm_config_package
 
-function run({ command, args: commandArgs }) {
-  const child = spawn(command, commandArgs, { stdio: 'inherit' })
+function run({ command, args: commandArgs }, env = process.env) {
+  const child = spawn(command, commandArgs, { stdio: 'inherit', env })
   const stopForwarding = forwardStopSignals(child)
   child.once('error', cause => {
     stopForwarding()
@@ -303,7 +303,7 @@ async function openTerminalAgent(agentArgs) {
     if (code !== 0) throw new Error(`the download of ${packageName}@${runtimeVersion} failed (exit ${code})`)
     launcher = terminalRuntime()
   }
-  run(runtimeCommand(launcher, agentArgs))
+  run(runtimeCommand(launcher, agentArgs), await appEnvironment())
 }
 
 const fail = cause => {
