@@ -2,7 +2,8 @@ name: Release
 
 # The `acryl` selector (distribution/acryl-npm-launcher), under a `v<version>` tag equal to its package version. The terminal agent it installs on first use
 # (acryl-cli-<target>) and the earlier browser surface are acryldev/acryl-terminal's own releases. Nothing irreversible happens unless the selector round-trips on
-# every OS: the GitHub release carries the packed tarball, and npm publication is off unless the repository variable ACRYL_PUBLISH_SELECTOR_NPM is 'true'.
+# every OS: the GitHub release carries the packed tarball. This workflow publishes nothing to npm: scripts/release-acryl.mjs publishes the selector through
+# npm-publish.yml with trusted publishing on a pkg/distribution/acryl-npm-launcher/v<version> tag.
 on:
   push:
     tags: ['v*']
@@ -52,7 +53,7 @@ jobs:
           node scripts/selector-round-trip.mjs
 
   publish:
-    name: pack the selector, attach it, publish when switched on
+    name: pack the selector and attach it to the GitHub release
     needs: [selector]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
@@ -60,7 +61,7 @@ jobs:
       - uses: actions/checkout@v5
         with: { submodules: recursive }
       - uses: actions/setup-node@v5
-        with: { node-version: 24, package-manager-cache: false, registry-url: 'https://registry.npmjs.org' }
+        with: { node-version: 24, package-manager-cache: false }
       - name: Enable Corepack and the pnpm version the repository pins
         shell: bash
         run: |
@@ -75,8 +76,3 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: acryl ${{ github.ref_name }}
           files: npm-packages/*.tgz
-      - name: Publish the selector to npm
-        if: vars.ACRYL_PUBLISH_SELECTOR_NPM == 'true'
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish ./npm-packages/acryl-*.tgz --access public
