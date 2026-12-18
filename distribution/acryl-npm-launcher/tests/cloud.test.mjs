@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { CLOUD_SPEC, forwardCommand } from '../forward.js'
+import { CLOUD_SPEC, fileSpecOf, forwardCommand } from '../forward.js'
 import { HELP } from '../help.js'
 
 const selectorSource = fileURLToPath(new URL('..', import.meta.url))
@@ -27,6 +27,19 @@ test('acryl cloud runs @acryldev/session-move@latest with the words after it, no
   // `acryl attach ...` is the same CLI's attach command.
   assert.deepEqual(forwardCommand(['attach', '--box', 'b1', '--agent', 'codex'], base).args, ['exec', '--yes', CLOUD_SPEC, '--', 'attach', '--box', 'b1', '--agent', 'codex'])
   assert.ok(HELP.includes('acryl attach'))
+})
+
+test('ACRYL_CLOUD accepts a local tarball or package path and treats it as an npm file: spec', () => {
+  const cwd = tmpdir()
+  const tgz = join(cwd, 'session-move-0.3.1.tgz')
+  assert.equal(fileSpecOf(tgz, cwd), `file:${tgz}`)
+  assert.equal(fileSpecOf('./session-move-0.3.1.tgz', cwd), `file:${tgz}`)
+  assert.equal(fileSpecOf('session-move-0.3.1.tgz', cwd), `file:${tgz}`)
+  assert.equal(fileSpecOf('file:/tmp/session-move-0.3.1.tgz', cwd), 'file:/tmp/session-move-0.3.1.tgz')
+  assert.equal(fileSpecOf('@acryldev/session-move@0.3.1', cwd), '@acryldev/session-move@0.3.1')
+  const base = { env: { ACRYL_CLOUD: tgz }, platform: 'linux', cwd, execPath: '/usr/bin/node', exists: () => false, home: '/h/.acryl', terminal: false }
+  assert.deepEqual(forwardCommand(['cloud', 'list'], base).args, ['exec', '--yes', `file:${tgz}`, '--', 'list'])
+  assert.deepEqual(forwardCommand(['attach', '--box', 'b1'], base).args, ['exec', '--yes', `file:${tgz}`, '--', 'attach', '--box', 'b1'])
 })
 
 test('acryl cloud --help reaches the CLI (the real selector, npm exec, a package with the real name and bin)', { timeout: 120_000 }, () => {

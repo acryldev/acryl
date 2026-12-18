@@ -9,7 +9,7 @@
 //
 // The functions here only decide what to run; bin.js runs it. Nothing here touches the network or the disk except `existsSync` of the door file.
 import { existsSync } from 'node:fs'
-import { basename, dirname, join, resolve, win32 } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /** The commands this module answers. `acryl` with anything else keeps its old meaning. */
@@ -20,9 +20,16 @@ export const CREATE_SPEC = '@acryldev/create-blends@latest'
 export const BLENDS_SPEC = '@acryldev/blends'
 /**
  * The package `acryl cloud` runs. It is not bundled into acryl: DSH's session persistence is a native addon and a worker file that a single bundle cannot carry,
- * and acryl ships without dependencies. `ACRYL_CLOUD` pins another (a version, a tarball) without a new flag.
+ * and acryl ships without dependencies. `ACRYL_CLOUD` pins another (a version, a tarball path or a file: spec) without a new flag.
  */
 export const CLOUD_SPEC = '@acryldev/session-move@latest'
+
+/** A local path given as a package override is an npm `file:` spec; a package version or tag is left as given. */
+export function fileSpecOf(spec, cwd) {
+  if (spec.startsWith('file:')) return spec
+  if (!/^(?:\/|\.{1,2}[\\/]|[A-Za-z]:[\\/]|\\\\)/u.test(spec) && !/\.(?:tgz|tar\.gz)$/iu.test(spec)) return spec
+  return `file:${isAbsolute(spec) ? spec : resolve(cwd, spec)}`
+}
 
 /**
  * The one install every place that installs an app runs (@acryldev/launcher app-install.js: it starts from the shared Program when one fits).
@@ -139,8 +146,10 @@ export function forwardCommand(argv, context) {
     return steps === undefined ? npmExec(context, spec, rest) : { steps }
   }
   if (command === 'blends') return npmExec(context, BLENDS_SPEC, rest)
-  if (command === 'cloud') return npmExec(context, env.ACRYL_CLOUD?.trim() || CLOUD_SPEC, rest)
-  if (command === 'attach') return npmExec(context, env.ACRYL_CLOUD?.trim() || CLOUD_SPEC, ['attach', ...rest])
+  if (command === 'cloud' || command === 'attach') {
+    const cloud = fileSpecOf(env.ACRYL_CLOUD?.trim() || CLOUD_SPEC, cwd)
+    return npmExec(context, cloud, command === 'attach' ? ['attach', ...rest] : rest)
+  }
   if (command === 'update') return npmExec(context, BLENDS_SPEC, ['upgrade', ...rest])
   // plugin | plugins: the door of the app this directory is in.
   const root = appRoot(cwd, context.exists)
