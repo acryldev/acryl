@@ -226,6 +226,16 @@ function rewritePublishedNames(dir) {
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
 
+/** A `files` negation (`!lib/**\/*.map`) as a test over relative paths. */
+const patternTest = (pattern) =>
+  new RegExp(
+    `^${pattern
+      .split('/')
+      .map((part) => (part === '**' ? '(?:.*/)?' : escapeRegExp(part).replaceAll('\\*', '[^/]*')))
+      .join('/')}$`,
+    'u',
+  )
+
 /** The files a `files` entry names, as paths inside the package folder. */
 function expand(folder, entry) {
   if (!entry.includes('*')) return [entry]
@@ -304,8 +314,14 @@ function pack(key) {
   mkdirSync(stage, { recursive: true })
   const { manifest, version } = publishedManifest(folder, key)
   const files = manifest.files ?? ['lib']
+  const excluded = files.filter((entry) => entry.startsWith('!')).map((entry) => patternTest(entry.slice(1)))
   const wanted = new Set(['package.json'])
-  for (const entry of files) for (const file of expand(folder, entry)) wanted.add(file)
+  for (const entry of files) {
+    if (entry.startsWith('!')) continue
+    for (const file of expand(folder, entry)) {
+      if (!excluded.some((test) => test.test(file))) wanted.add(file)
+    }
+  }
   for (const file of wanted) {
     if (file === 'package.json') continue
     const from = join(folder, file)
