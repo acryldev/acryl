@@ -23,6 +23,11 @@ export async function runForEach(executor: SqliteExecutor, sql: string, values: 
 	for (const array of jsonArrays(values.map((value) => JSON.stringify(value)))) await executor.run(sql, array);
 }
 
+/** Runs `sql` (an update or an insert) for `rows`, each a list of cells as its one JSON array parameter: one statement per chunk. */
+export async function runRows(executor: SqliteExecutor, sql: string, rows: readonly (readonly Cell[])[]): Promise<void> {
+	for (const array of jsonArrays(rows.map((row) => JSON.stringify(row)))) await executor.run(sql, array);
+}
+
 // Rows whose string cells hold more characters than this (before escaping) go bound: a second JSON escaping of their
 // records costs more than the statements they need.
 const LARGE_ROW_CHARACTERS = 8 * 1024;

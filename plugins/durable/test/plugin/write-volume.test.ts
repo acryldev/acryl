@@ -1,6 +1,7 @@
 // What a step of a run costs the disk (T106). A durable box was measured writing about 0.32 MB a step; the cause was not the size of what a step stores (about 21 KB
 // of statement parameters a step in this run) but the write-ahead log appending WHOLE PAGES for every commit: a step is 8 commits, and a commit that stores a
-// few hundred bytes dirties a page for each table and index it touches. This pins the log a 40-step run appends, and the pages one task write costs.
+// few hundred bytes dirties a page for each table and index it touches. This pins the log a 40-step run appends, the pages one task write costs, and the
+// pages a latest-only document's base update costs (one table page in place, not a delete and an insert through both revision indexes).
 //
 // Run `T106_REPORT=1 npx vitest --run test/plugin/write-volume.test.ts` to print what each kind of commit appended.
 import { rmSync, statSync, writeSync } from "node:fs";
@@ -8,7 +9,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, it, test } from "vitest";
 import { BACKGROUND_CONTEXT } from "../../src/kernel/context/index.ts";
 import type { JsonValue } from "../../src/kernel/json.ts";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "../../src/model/index.ts";
@@ -16,15 +17,15 @@ import { Durable } from "../../src/plugin/index.ts";
 import { openNodeSqliteDatabase } from "../../src/storage/sqlite/node.ts";
 import { SqliteStorage } from "../../src/storage/sqlite/storage.ts";
 import { idFromNumber } from "../../src/ids.ts";
-import type { ConversationId, StorageWrite, TaskId, TaskRecord } from "../../src/types.ts";
+import type { ConversationId, DocumentId, StorageWrite, TaskId, TaskRecord } from "../../src/types.ts";
 import { FAUX_MODEL, fauxModels, tempDir, type TestTool } from "./support.ts";
 
 const STEPS = 40;
 const INSTRUCTIONS = "You are the builder agent inside one WebBox. ".repeat(90); // about 4 KB, as a box's own system prompt
 const BODY = "line of text for the measurement\n".repeat(90); // about 3 KB, a written or read file
 
-/** What a 40-step run may append to the log, a step. Measured after T106: 210,000 (318,000 before, with every index of a task rewritten on each write). */
-const MAX_LOG_BYTES_PER_STEP = 230_000;
+/** What a 40-step run may append to the log, a step. Measured: 185,000 after the base-in-place fix (210,000 after the first T106 fix; 318,000 before it). */
+const MAX_LOG_BYTES_PER_STEP = 200_000;
 /** A step is 8 commits (a model call and a tool call, each task written as it changes state); more would mean a new write on the way. */
 const MAX_COMMITS_PER_STEP = 9;
 
@@ -65,7 +66,7 @@ function watchLog(file: string): { readonly commits: number[]; stop(): void } {
 }
 
 describe("what a step costs the disk", () => {
-	test(`a ${STEPS}-step run appends at most ${MAX_LOG_BYTES_PER_STEP} bytes of log a step (210,000 measured; 318,000 before T106), in at most ${MAX_COMMITS_PER_STEP} commits`, async () => {
+	test(`a ${STEPS}-step run appends at most ${MAX_LOG_BYTES_PER_STEP} bytes of log a step (185,000 measured; 210,000 after the first T106 fix; 318,000 before it), in at most ${MAX_COMMITS_PER_STEP} commits`, async () => {
 		const models = fauxModels();
 		const tools: Record<string, TestTool> = {
 			write_file: { description: "Create or overwrite a text file", parameters: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } } }, run: () => "Wrote the file." },
@@ -107,6 +108,52 @@ describe("what a step costs the disk", () => {
 		expect(run.length / STEPS).toBeLessThanOrEqual(MAX_COMMITS_PER_STEP);
 		expect(total / STEPS).toBeLessThanOrEqual(MAX_LOG_BYTES_PER_STEP);
 	}, 60_000);
+});
+
+describe("what a latest-only document update costs the log", () => {
+	const PAGE = 4096;
+
+	it("updates the stored base row in place: one table page, not a delete and an insert through both revision indexes", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "durable-write-volume-doc-"));
+		cleanup.push(() => rm(dir, { recursive: true, force: true }));
+		const file = join(dir, "storage.sqlite");
+		const db = await openNodeSqliteDatabase(file, { walAutoCheckpointPages: 0 });
+		const storage = await SqliteStorage.open(db);
+		cleanup.push(() => storage.close(BACKGROUND_CONTEXT));
+		let before = statSync(`${file}-wal`).size;
+		const grew = () => {
+			const now = statSync(`${file}-wal`).size;
+			const pages = Math.round((now - before) / PAGE);
+			before = now;
+			return pages;
+		};
+		const id = idFromNumber<DocumentId>(50);
+		// A latest-only document, as pi.live and pi.usage are: its base is checkpointed on many commits.
+		await storage.commit(
+			[[{ type: "document.create", record: { id, kind: "latest", scope: { kind: "session" } }, content: { kind: "base", version: 1, value: { count: 0 } } }]],
+			() => {},
+			BACKGROUND_CONTEXT,
+		);
+		const created = grew();
+		const changed: number[] = [];
+		for (let count = 1; count <= 3; count += 1) {
+			await storage.commit(
+				[[{ type: "document.change", id, content: { kind: "base", version: 1, value: { count } } }]],
+				() => {},
+				BACKGROUND_CONTEXT,
+			);
+			changed.push(grew());
+		}
+		process.env.T106_REPORT && writeSync(2, `pages: latest-only base change ${changed.join(",")} (create ${created})\n`);
+		expect(Math.max(...changed)).toBeLessThanOrEqual(2); // the revision table's page and the commit counter
+		expect(await storage.document(id, "current", BACKGROUND_CONTEXT)).toMatchObject({ value: { count: 3 }, deltasSinceBase: 0 });
+		const revisions = new DatabaseSync(file, { readOnly: true });
+		try {
+			expect(revisions.prepare("SELECT count(*) AS n FROM document_revisions WHERE document_id = ?").get(id)).toEqual({ n: 1 });
+		} finally {
+			revisions.close();
+		}
+	});
 });
 
 describe("what a task write costs the log", () => {

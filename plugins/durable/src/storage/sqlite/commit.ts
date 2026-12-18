@@ -24,7 +24,7 @@ import {
 	parseJson,
 } from "./rows.ts";
 import type { SqliteSchema } from "./schema.ts";
-import { insertRows, readRows, runForEach } from "./statements.ts";
+import { insertRows, readRows, runForEach, runRows } from "./statements.ts";
 
 /** The table a record ID belongs to, as `record_ids` stores it. */
 export type TableName = "conversation" | "entry" | "task" | "submission" | "document";
@@ -336,6 +336,13 @@ export class PendingWrites {
 	readonly #cleared = new Set<number>();
 	/** Each document's new revisions, in seq order. */
 	readonly #revisions = new Map<number, Cell[][]>();
+	/**
+	 * The newest base content of a current-only document, written over its stored base row in place: its document id, seq
+	 * and kind stay, so the primary key and the kind index are not rewritten for one snapshot.
+	 */
+	readonly #latestBases = new Map<number, { readonly seq: Seq; readonly version: number; readonly content: string }>();
+	/** Current-only documents whose stored delta revisions a new base supersedes. */
+	readonly #droppedDeltas = new Set<number>();
 
 	/** Adds a batch stored at `seq`, after `state` applied it. */
 	add(
@@ -398,14 +405,27 @@ export class PendingWrites {
 		if (action.create !== undefined || action.retire) this.#documents.set(id, record);
 		const content = action.content;
 		if (content !== undefined) {
-			if (content.kind === "base" && isCurrentOnly(record)) this.#clear(id);
-			const encoded = content.kind === "base" ? encodeJson(content.value) : encodeJson(content.ops);
-			let revisions = this.#revisions.get(id);
-			if (revisions === undefined) {
-				revisions = [];
-				this.#revisions.set(id, revisions);
+			if (content.kind === "base" && isCurrentOnly(record)) {
+				// A latest-only document keeps one base row, updated in place: its stored seq is kept (a document created in
+				// this call gets the first base's seq, as separate calls would give it), and a stored or pending delta it
+				// supersedes is dropped.
+				this.#revisions.delete(id);
+				const prior = this.#latestBases.get(id);
+				this.#latestBases.set(id, {
+					seq: prior?.seq ?? seq,
+					version: content.version,
+					content: encodeJson(content.value),
+				});
+				this.#droppedDeltas.add(id);
+			} else {
+				const encoded = content.kind === "base" ? encodeJson(content.value) : encodeJson(content.ops);
+				let revisions = this.#revisions.get(id);
+				if (revisions === undefined) {
+					revisions = [];
+					this.#revisions.set(id, revisions);
+				}
+				revisions.push([id, seq, content.kind, content.version, encoded]);
 			}
-			revisions.push([id, seq, content.kind, content.version, encoded]);
 		}
 		if (action.retire && isCurrentOnly(record)) this.#clear(id);
 	}
@@ -414,6 +434,7 @@ export class PendingWrites {
 	#clear(id: number): void {
 		this.#cleared.add(id);
 		this.#revisions.delete(id);
+		this.#latestBases.delete(id);
 	}
 
 	/** Writes everything pending, a few statements per table (`insertRows`), and forgets it. */
@@ -495,6 +516,35 @@ export class PendingWrites {
 			`DELETE FROM ${tables.documentRevisions} WHERE document_id IN (SELECT value FROM json_each(?))`,
 			[...this.#cleared],
 		);
+		const droppedDeltas = [...this.#droppedDeltas].filter((id) => !this.#cleared.has(id));
+		if (droppedDeltas.length > 0) {
+			await runForEach(
+				executor,
+				`DELETE FROM ${tables.documentRevisions} WHERE kind = 'delta' AND document_id IN (SELECT value FROM json_each(?))`,
+				droppedDeltas,
+			);
+		}
+		if (this.#latestBases.size > 0) {
+			const bases = [...this.#latestBases].map(([id, base]) => [id, base.seq, base.version, base.content]);
+			// A stored base row is updated in place: document_id, seq and kind stay, so the primary key and the kind index are
+			// left alone and only the table's page is written. A document created in this call has no base row yet.
+			await runRows(
+				executor,
+				`UPDATE ${tables.documentRevisions} SET version = json_extract(item.value, '$[2]'), content = json_extract(item.value, '$[3]')
+					FROM json_each(?) AS item
+					WHERE ${tables.documentRevisions}.document_id = json_extract(item.value, '$[0]')
+					AND ${tables.documentRevisions}.kind = 'base'`,
+				bases,
+			);
+			await runRows(
+				executor,
+				`INSERT INTO ${tables.documentRevisions} (document_id, seq, kind, version, content)
+					SELECT json_extract(item.value, '$[0]'), json_extract(item.value, '$[1]'), 'base', json_extract(item.value, '$[2]'), json_extract(item.value, '$[3]')
+					FROM json_each(?) AS item
+					WHERE NOT EXISTS (SELECT 1 FROM ${tables.documentRevisions} WHERE document_id = json_extract(item.value, '$[0]') AND kind = 'base')`,
+				bases,
+			);
+		}
 		await insertRows(
 			executor,
 			tables.documentRevisions,
@@ -509,5 +559,7 @@ export class PendingWrites {
 		this.#documents.clear();
 		this.#cleared.clear();
 		this.#revisions.clear();
+		this.#latestBases.clear();
+		this.#droppedDeltas.clear();
 	}
 }
