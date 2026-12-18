@@ -1,0 +1,157 @@
+T112 brought-back dialog before/after proof (2026-12-18)
+
+Control Center 0.2.41 (published packages) run from a throwaway HOME in headless Chrome through the frame Host, against sandbox box t112-proof-2105 (deleted after). Cold chat "CC old chat" (seeded with a session/title event) moved to the box, answered CLOUD_OK, brought back. Before: released @acryldev/cloud-sessions 0.1.2; after: the branch build copied into app/node_modules/@acryldev/cloud-sessions/lib.
+Screenshots: t112-back-dialog-{before,after}-{dark,light}.png and t112-back-dialog-after-revealed-{dark,light}.png
+
+===== BEFORE =====
+
+T112 before proof; cold chat title CC old chat id t112-before-history-mxte5jg2
+state before move {"live":["session-2afb6793-fd77-4b5d-a345-8ec1a997d742","t112-before-current-mxte5jg2"],"records":[]}
+history row {"row":{"x":1234.5,"y":251.4296875},"button":{"x":1413,"y":251.421875,"label":"Continue in the cloud"},"text":"CC old chat\nclosed · 20 min · opens as a tab"}
+history row action hover state {"opacity":"1","pointer":"auto"}
+dialog choose box Continue in the cloud
+
+The session stops on this computer and continues in the box you pick.
+
+Connected as Dysprosium Developer. Token level: full.
+
+Choose a box
+aion-box
+error
+https://webboxes.ai/das
+dock after move Running in the cloud on t112-proof-2105
+Open on WebBoxes
+×
+
+Following the run
+
+entry #7
+{"model":[{"role":"user","content":"Build an old page.","timestamp":1797622740708}],"kind":"pi.user","id":7,"conversationId":1}
+entry #10
+{"model":[{"role":"assistant","content":[{"type":"text","text":"Ready when you are."}],"api":"faux:1797622740692:87wuuso2q2e","provider":"faux","model":"faux-1","usage":{"input":0,"output":5,"cacheRead":0,"cacheWrite":6,"totalTokens":11,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":1797622740707,"thinkingLevel":"off"}],"kind":"pi.assistant","... (39 more characters)
+
+Sent the project folder /Users/musichen/_projects/p11_acr_agentcontextrelay/_testfield/t112-proof/cc-check: commit d413457e865d on import/t112-before-history-mxte5jg2.
+
+Message the box
+Send
+Bring it back
+Close
+state after move {"records":["t112-before-history-mxte5jg2"],"live":["session-2afb6793-fd77-4b5d-a345-8ec1a997d742","t112-before-current-mxte5jg2"]}
+message attempt 0 {"kind":"accepted","note":"The box has the message (placed)."}
+dock answer Running in the cloud on t112-proof-2105
+Open on WebBoxes
+×
+
+Following the run
+
+entry #7
+{"model":[{"role":"user","content":"Build an old page.","timestamp":1797622740708}],"kind":"pi.user","id":7,"conversationId":1}
+entry #10
+{"model":[{"role":"assistant","content":[{"type":"text","text":"Ready when you are."}],"api":"faux:1797622740692:87wuuso2q2e","provider":"faux","model":"faux-1","usage":{"input":0,"output":5,"cacheRead":0,"cacheWrite":6,"totalTokens":11,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":1797622740707,"thinkingLevel":"off"}],"kind":"pi.assistant","... (39 more characters)
+entry #15
+{"model":[{"role":"assistant","content":[{"type":"text","text":"CLOUD_OK"}],"api":"openai-completions","provider":"deepseek","model":"deepseek-flash","usage":{"input":201,"output":4,"cacheRead":2048,"cacheWrite":0,"totalTokens":2253,"cost":{"input":0.000060299999999999995,"output":0.0000048,"cacheRead":0.000012288,"cacheWrite":0,"total":0.000077388}},"stopReason":"stop","timestamp":1797622744810,"... (179 more characters)
+
+Sent the project folder /Users/musichen/_projects/p11_acr_agentcontextrelay/_testfield/t112-proof/cc-check: commit d413457e865d on import/t112-before-history-mxte5jg2.
+
+Message the box
+Send
+
+The box has the message (placed).
+
+Bring it back
+Close
+state after bring back {"records":[],"live":["session-2afb6793-fd77-4b5d-a345-8ec1a997d742","t112-before-current-mxte5jg2","t112-before-history-mxte5jg2"]}
+dark dialog text:
+Took t112-before-history-mxte5jg2 back: 1 new turn from the box added here (6 log lines).
+
+The box's copy is saved at /Users/musichen/_projects/p11_acr_agentcontextrelay/_testfield/t112-proof/home-before/acrylblends/session-move/t112-before-history-mxte5jg2/2026-12-18T19-39-06-298Z/t112-before-history-mxte5jg2.released.sqlite
+
+Close
+screenshot t112-before-dark.png
+toggled theme via Switch to light theme
+light dialog text:
+Took t112-before-history-mxte5jg2 back: 1 new turn from the box added here (6 log lines).
+
+The box's copy is saved at /Users/musichen/_projects/p11_acr_agentcontextrelay/_testfield/t112-proof/home-before/acrylblends/session-move/t112-before-history-mxte5jg2/2026-12-18T19-39-06-298Z/t112-before-history-mxte5jg2.released.sqlite
+
+Close
+screenshot t112-before-light.png
+
+===== AFTER =====
+
+T112 after proof; cold chat title CC old chat id t112-after-history-mxted4c6
+state before move {"live":["session-c5143050-fbcb-4ba0-9490-54ead82c346b","t112-after-current-mxted4c6"],"records":[]}
+history row {"row":{"x":1234.5,"y":251.4296875},"button":{"x":1413,"y":251.421875,"label":"Continue in the cloud"},"text":"CC old chat\nclosed · 20 min · opens as a tab"}
+history row action hover state {"opacity":"1","pointer":"auto"}
+dialog choose box Continue in the cloud
+
+The session stops on this computer and continues in the box you pick.
+
+Connected as Dysprosium Developer. Token level: full.
+
+Choose a box
+aion-box
+error
+https://webboxes.ai/das
+dock after move Running in the cloud on t112-proof-2105
+Open on WebBoxes
+×
+
+Following the run
+
+Waiting for events...
+
+Sent the project folder /Users/musichen/_projects/p11_acr_agentcontextrelay/_testfield/t112-proof/cc-check: commit d413457e865d on import/t112-after-history-mxted4c6.
+
+Message the box
+Send
+Bring it back
+Close
+state after move {"records":["t112-after-history-mxted4c6"],"live":["session-c5143050-fbcb-4ba0-9490-54ead82c346b","t112-after-current-mxted4c6"]}
+message attempt 0 {"kind":"accepted","note":"The box has the message (placed)."}
+dock answer Running in the cloud on t112-proof-2105
+Open on WebBoxes
+×
+
+Following the run
+
+entry #15
+{"model":[{"role":"assistant","content":[{"type":"text","text":"CLOUD_OK"}],"api":"openai-completions","provider":"deepseek","model":"deepseek-flash","usage":{"input":201,"output":4,"cacheRead":2048,"cacheWrite":0,"totalTokens":2253,"cost":{"input":0.000060299999999999995,"output":0.0000048,"cacheRead":0.000012288,"cacheWrite":0,"total":0.000077388}},"stopReason":"stop","timestamp":1797623084730,"... (178 more characters)
+
+Sent the project folder /Users/musichen/_projects/p11_acr_agentcontextrelay/_testfield/t112-proof/cc-check: commit d413457e865d on import/t112-after-history-mxted4c6.
+
+Message the box
+Send
+
+The box has the message (placed).
+
+Bring it back
+Close
+state after bring back {"records":[],"live":["session-c5143050-fbcb-4ba0-9490-54ead82c346b","t112-after-current-mxted4c6","t112-after-history-mxted4c6"]}
+dark dialog text:
+Took "CC old chat" back: 1 new turn from the box added here (6 log lines).
+
+Show the box's copy
+Close
+screenshot t112-after-dark.png
+toggled theme via Switch to light theme
+light dialog text:
+Took "CC old chat" back: 1 new turn from the box added here (6 log lines).
+
+Show the box's copy
+Close
+screenshot t112-after-light.png
+light dialog text after reveal:
+Took "CC old chat" back: 1 new turn from the box added here (6 log lines).
+
+Hide the box's copy
+The box's copy is saved at /Users/musichen/_projects/p11_acr_agentcontextrelay/_testfield/t112-proof/home-after/acrylblends/session-move/t112-after-history-mxted4c6/2026-12-18T19-44-45-683Z/t112-after-history-mxted4c6.released.sqlite
+Close
+screenshot t112-after-revealed-light.png
+dark dialog text after reveal:
+Took "CC old chat" back: 1 new turn from the box added here (6 log lines).
+
+Hide the box's copy
+The box's copy is saved at /Users/musichen/_projects/p11_acr_agentcontextrelay/_testfield/t112-proof/home-after/acrylblends/session-move/t112-after-history-mxted4c6/2026-12-18T19-44-45-683Z/t112-after-history-mxted4c6.released.sqlite
+Close
+screenshot t112-after-revealed-dark.png
