@@ -24,8 +24,8 @@ export interface IdeProfilePackage {
   readonly disables?: readonly string[]
   /** A row of a package the app already installs (the framework's own subpaths): in the overlay, not in `dependencies`. */
   readonly installed?: boolean
-  /** The row's `config:`, written into the overlay as given (strings only, each quoted). */
-  readonly config?: Readonly<Record<string, string>>
+  /** The row's `config:`, written into the overlay as given (strings are JSON-quoted, booleans written as YAML booleans). */
+  readonly config?: Readonly<Record<string, string | boolean>>
 }
 
 /**
@@ -76,6 +76,9 @@ export const FRAME_PACKAGES: readonly IdeProfilePackage[] = [
   // Continue in the cloud: the chat header button, the row action on the frame's cold chats, and the cloud dock in the chat.
   { name: '@acryldev/cloud-sessions', spec: '', row: '@acryldev/cloud-sessions' },
   { name: '@acryldev/plugin-admin', spec: '', row: 'acryl-plugin-admin' },
+  // Agent Control: the loopback MCP gateway with ACRYL's extension tools, so terminal agents (Claude Code, Codex, Pi, OpenCode) can drive
+  // the app through the same tools as the chat. `online` keeps the gateway on only for loopback callers presenting the run's secret.
+  { name: '@acryldev/agent-control', spec: '', row: 'acryl-agent-control', config: { online: true } },
   // The agent's prompt as ACRYL IDE's agent has it: the identity line first, every section a tagged block (pi.dev's shape), empties dropped.
   {
     name: '@acryldev/system-prompt',
@@ -849,7 +852,7 @@ function overlayOf(
       `    - id: ${yamlName(entry.row ?? entry.name)}`,
       `      name: ${yamlName(entry.name)}`,
     )
-    // JSON quoting is valid YAML and keeps a sentence with colons or quotes one string. A workbench-rooted product is the IDE, not a
+    // JSON quoting is valid YAML and keeps a sentence with colons or quotes one string; booleans stay YAML booleans. A workbench-rooted product is the IDE, not a
     // Blend: its agent keeps the prompt's own identity, never the frame's "inside an ACRYL Blends app" line.
     if (
       entry.config !== undefined &&
@@ -858,7 +861,7 @@ function overlayOf(
       lines.push(
         '      config:',
         ...Object.entries(entry.config).map(
-          ([key, value]) => `        ${key}: ${JSON.stringify(value)}`,
+          ([key, value]) => `        ${key}: ${typeof value === 'boolean' ? String(value) : JSON.stringify(value)}`,
         ),
       )
     // The app's page, which the frame shows in its centre.

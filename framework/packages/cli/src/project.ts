@@ -5,6 +5,7 @@ import {
   readdirSync,
   readFileSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
@@ -293,8 +294,9 @@ export function appendGitignore(appDir: string, lines: readonly string[] | undef
 }
 
 /**
- * The generated app's guide for a coding agent: the shared core, then the template's own part. `CLAUDE.md` is only an import of it. The skills
- * every app ships (`shared/skills/<name>/SKILL.md`) go to `.claude/skills/` (Claude Code) and `.agents/skills/` (the other agents), the same text in both.
+ * The generated app's guide for a coding agent: the shared core, then the template's own part. `AGENTS.md` is the one copy;
+ * `CLAUDE.md` is only an import of it. The skills every app ships (`shared/skills/<name>/SKILL.md`) live once under
+ * `.agents/skills/`; `.claude/skills` is a link to that folder (a directory junction on Windows) so the two never drift.
  */
 export function writeAgentFiles(
   sharedDir: string,
@@ -308,21 +310,26 @@ export function writeAgentFiles(
     : ''
   const defaults = readFileSync(join(sharedDir, 'DEFAULTS.md'), 'utf8')
   const text = `${core}${defaults}${own}`.replaceAll('__APP_NAME__', name)
-  // AGENTS.md and CLAUDE.md are the same text; the skills are written where each kind of agent looks for them.
   writeFileSync(join(target, 'AGENTS.md'), text)
-  writeFileSync(join(target, 'CLAUDE.md'), text)
+  writeFileSync(join(target, 'CLAUDE.md'), '@AGENTS.md\n')
   const written = ['AGENTS.md', 'CLAUDE.md']
   for (const skill of sharedSkills(sharedDir)) {
     const skillText = readFileSync(join(sharedDir, 'skills', skill, 'SKILL.md'), 'utf8').replaceAll(
       '__APP_NAME__',
       name,
     )
-    for (const scope of ['.claude/skills', '.agents/skills']) {
-      const folder = `${scope}/${skill}`
-      mkdirSync(join(target, folder), { recursive: true })
-      writeFileSync(join(target, folder, 'SKILL.md'), skillText)
-      written.push(`${folder}/SKILL.md`)
-    }
+    const folder = `.agents/skills/${skill}`
+    mkdirSync(join(target, folder), { recursive: true })
+    writeFileSync(join(target, folder, 'SKILL.md'), skillText)
+    written.push(`${folder}/SKILL.md`)
+  }
+  const agentsSkills = join(target, '.agents', 'skills')
+  const claudeSkills = join(target, '.claude', 'skills')
+  if (existsSync(agentsSkills) && !existsSync(claudeSkills)) {
+    mkdirSync(join(target, '.claude'), { recursive: true })
+    if (process.platform === 'win32') symlinkSync(agentsSkills, claudeSkills, 'junction')
+    else symlinkSync(join('..', '.agents', 'skills'), claudeSkills, 'dir')
+    written.push('.claude/skills')
   }
   return written
 }

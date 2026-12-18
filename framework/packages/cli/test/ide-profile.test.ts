@@ -420,6 +420,22 @@ test('an upgraded app installs a frame package once, under its new scope (spec 0
   assert.equal(deps['left-pad'], '1.0.0')
 })
 
+test("the frame mounts Agent Control's loopback MCP gateway with online on", () => {
+  const row = FRAME_PACKAGES.find((entry) => entry.name === '@acryldev/agent-control')
+  assert.ok(row, 'the frame package list includes @acryldev/agent-control')
+  assert.equal(row.row, 'acryl-agent-control')
+  assert.deepEqual(row.config, { online: true })
+  const plan = ideProfilePlan(input)
+  assert.match(
+    plan.overlay,
+    /- id: acryl-agent-control\n {6}name: '@acryldev\/agent-control'\n {6}config:\n {8}online: true/u,
+  )
+  assert.equal(
+    JSON.parse(plan.packageJson).dependencies['@acryldev/agent-control'],
+    SPECS['acryl-agent-control'],
+  )
+})
+
 test('the door drives the canvas page of a framed app, and the window itself of a workbench product (spec 051 T022)', () => {
   const doorRow = (overlay: string) =>
     (parse(overlay) as { insert?: { id: string; config?: Record<string, unknown> }[] }[])

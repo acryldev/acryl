@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -173,8 +174,11 @@ describe('a coding agent in a generated app', () => {
       expect(agents).toContain('docs/framework/README.md')
       expect(agents).not.toContain('__APP_NAME__')
       expect(agents).toContain(`## This app (${template})`)
-      expect(readFileSync(join(dir, 'CLAUDE.md'), 'utf8')).toBe(agents)
+      // CLAUDE.md is an import of AGENTS.md, never a second copy that can drift.
+      expect(readFileSync(join(dir, 'CLAUDE.md'), 'utf8')).toBe('@AGENTS.md\n')
       expect(agents).toContain('## Defaults you can swap')
+      // One skills folder, linked for Claude Code.
+      expect(lstatSync(join(dir, '.claude/skills')).isSymbolicLink()).toBe(true)
       const appSkill = readFileSync(join(dir, '.claude/skills/acryl-app/SKILL.md'), 'utf8')
       expect(readFileSync(join(dir, '.agents/skills/acryl-app/SKILL.md'), 'utf8')).toBe(appSkill)
       expect(appSkill).toContain(`Working in app-${template}`)
