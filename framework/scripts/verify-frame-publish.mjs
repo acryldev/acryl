@@ -314,7 +314,9 @@ function pack(key) {
   mkdirSync(stage, { recursive: true })
   const { manifest, version } = publishedManifest(folder, key)
   const files = manifest.files ?? ['lib']
-  const excluded = files.filter((entry) => entry.startsWith('!')).map((entry) => patternTest(entry.slice(1)))
+  const excluded = files
+    .filter((entry) => entry.startsWith('!'))
+    .map((entry) => patternTest(entry.slice(1)))
   const wanted = new Set(['package.json'])
   for (const entry of files) {
     if (entry.startsWith('!')) continue
