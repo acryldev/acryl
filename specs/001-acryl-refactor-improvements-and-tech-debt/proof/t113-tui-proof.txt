@@ -1,0 +1,23 @@
+T113 terminal agent live mid-task move (/cloud) proof (2026-12-18)
+
+Host: z370n (Ubuntu Linux), throwaway HOME/ACRYL/DSH root via acryl-terminal scripts/live-run.mjs tui --key-file ... --keep, isolated root /tmp/acryl-live-tui-qbA0r9, tmux session acryl-live-2824832 (portable tmux 3.6 in scratch, removed after).
+Build: acryl-terminal branch feat/t113-cloud-tui at a3d424d (harness-runtime 0.3.1 bump at 8aeb68b), built apps/acryl-cli/lib/bin.js on the published packages (restored from npm: @acryldev/harness-runtime 0.3.1, @acryldev/session-move 0.3.3).
+Box: sandbox t113-tui-233020 (3820072d-a7a3-4c7e-ba3e-09ded8c7a0eb), durable engine, deleted after (box_delete drop_data; boxes_list has no t113-tui* boxes).
+
+Steps observed in the live TUI pane:
+1. Started a blank session acryl-session-fe87ce04-faef-4057-8cef-abea9c874612 (deepseek-official/deepseek-flash). Sent the two-step task prompt; the tmux driver added a stray prefix line to the prompt text, and the agent still made the Step 1 bash call:
+     Bash: echo started >> progress.txt; sleep 180
+   (status running, 17 events).
+2. Typed /cloud; overlay opened: "Continue in the cloud / Move this session to a WebBoxes box and continue it there. It stops here first. / Box id".
+3. Entered the box id; the overlay showed:
+     Moved session acryl-session-fe87ce04-faef-4057-8cef-abea9c874612 to box 3820072d-a7a3-4c7e-ba3e-09ded8c7a0eb: 124.0 KB, imported yes, resumed yes...
+     The session moved, but the project folder /tmp/acryl-live-tui-qbA0r9/project was not sent: the project folder is not a git repository.
+     Open it: https://webboxes.ai/dashboard/webboxes (box 3820072d-a7a3-4c7e-ba3e-09ded8c7a0eb)
+     Message the box [This session was moved to a box while you were working. Continue where you left off.]
+4. Pressed Enter to send the continue text. Watch lines arrived: presence, entry #13 toolResult for the cut-off bash call (the synthetic outcome-unknown result: "The tool call was interrupted after it was recorded, but no result was durably recorded. Its outcome is unknown..."), entry #19 write_file {"path":"done.txt","content":"TASK_DONE"}, entry #21 Wrote done.txt (9 characters), entry #23 assistant text TASK_DONE. No bash call appeared after the move. Overlay note: "The box has the message (placed). Press ctrl+b to bring it back."
+5. Box files: done.txt = TASK_DONE (9 bytes); progress.txt is absent ("There is no file progress.txt in this box"), so the cut-off command was not run again in the box.
+6. Pressed ctrl+b: overlay showed "Took acryl-session-fe87ce04-faef-4057-8cef-abea9c874612 back: 1 new turn from the box added here (11 log lines). The box's copy is saved at /tmp/acryl-live-tui-qbA0r9/acryl-home/session-move/acryl-session-fe87ce04-faef-4057-8cef-abea9c874612/...". Esc closed the overlay.
+7. Local transcript after reopen: "ABORTED: AbortError / turn canceled / you: ACRYL: This session was moved to a box while you were working. Continue where you left off. / Wrote done.txt (9 characters). / TASK_DONE"; sent local follow-up "Reply with the single word LOCAL_BACK_OK."; assistant answered LOCAL_BACK_OK; status idle, 45 events.
+8. Stopped live-run: "live-run: stopped, port free, real homes untouched"; isolated root and scratch (including copied key and token) removed after.
+
+Final pane capture (last lines) is in final-pane.txt.

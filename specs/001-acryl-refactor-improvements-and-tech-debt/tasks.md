@@ -622,7 +622,7 @@ from another terminal mid-task cannot close the live TUI session (it would need 
 killing the TUI process and leaving an open turn). The Host chat path is covered by the `SessionController.close`
 pnpm patch and `plugins/cloud-sessions`; the terminal needs an in-process command instead.
 
-- [ ] T113 Live mid-task move in the terminal agent: a `/cloud` command inside the TUI process.
+- [x] T113 Live mid-task move in the terminal agent: a `/cloud` command inside the TUI process.
   - **Finding**: `createAcrylSessionBridge` (`runtime/harness-runtime/src/session-bridge.ts`) creates or resumes
     the Agent through `ctx.agents.create`/`resume` and keeps the handle in its `handles` map; a separate
     `acryl cloud send` process gets `SessionAlreadyOwnedError` (`plugins/session-move/src/prepare.ts:51-57`,
@@ -645,9 +645,16 @@ pnpm patch and `plugins/cloud-sessions`; the terminal needs an in-process comman
     refusal messages match `plugins/session-move`; a busy/no-op close and a failed prepare re-attach the
     session. Real proof on z370n with a throwaway HOME and sandbox box, using the built terminal runtime
     against this checkout.
-  - **Status (2026-12-18): Open.** Next: implement the bridge `close` and the `/cloud` TUI command overlay in
-    the terminal agent; needs an `acryl-terminal` change and a rebuilt terminal runtime. Not built in
-    `feat/t102-live-move`.
+  - **Status (2026-12-18): Done.** `AcrylSessionBridge.close(sessionId)` in `@acryldev/harness-runtime` 0.3.1
+    (ce528dc80; `session-bridge-close.spec.ts`: running turn aborted with cause disposed, writer lock released,
+    reopen works; uses DSH's core `AgentHandle.dispose`, no SessionController patch) and `/cloud` in
+    acryl-terminal main (`a3d424d`, on harness-runtime 0.3.1 and session-move 0.3.3; `a934332` warns before
+    sending when the project folder is not a git repository, so only the conversation moves). Proved on z370n
+    with `scripts/live-run.mjs tui` in a throwaway root against sandbox box `t113-tui-233020` (deleted): a
+    running `sleep 180` bash task moved mid-task, the box got the synthetic outcome-unknown result and wrote
+    `done.txt` TASK_DONE without repeating the cut-off call, bring-back merged 1 turn, local follow-up answered
+    LOCAL_BACK_OK (`proof/t113-tui-proof.txt`, `proof/t113-tui-final-pane.txt`). Terminal release 0.3.2 was
+    prepared on acryl-terminal branch `release/v0.3.2`.
 
 ## Remove the Control Center stopgap patch after upstream
 
