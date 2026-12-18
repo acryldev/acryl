@@ -89,11 +89,13 @@ packageExtensions:
 patchedDependencies:
   '@deepseek-ai/cordis-plugin-loader@1.0.5': patches/@deepseek-ai__cordis-plugin-loader@1.0.5.patch
   '@deepseek-ai/dsh-app-boot@0.2.0-rc.2': patches/@deepseek-ai__dsh-app-boot@0.2.0-rc.2.patch
+  '@deepseek-ai/dsh-api-session-controller@0.2.0-rc.2': patches/@deepseek-ai__dsh-api-session-controller@0.2.0-rc.2.patch
   '@deepseek-ai/dsh-client-ui-directory-picker-browse@0.2.0-rc.2': patches/@deepseek-ai__dsh-client-ui-directory-picker-browse@0.2.0-rc.2.patch
   '@deepseek-ai/dsh-client-ui-settings-models@0.2.0-rc.2': patches/@deepseek-ai__dsh-client-ui-settings-models@0.2.0-rc.2.patch
   '@deepseek-ai/dsh-client-ui-workspace@0.2.0-rc.2': patches/@deepseek-ai__dsh-client-ui-workspace@0.2.0-rc.2.patch
   '@deepseek-ai/dsh-llm-pi-ai@0.2.0-rc.2': patches/@deepseek-ai__dsh-llm-pi-ai@0.2.0-rc.2.patch
   '@deepseek-ai/dsh-subprocess-local@0.2.0-rc.2': patches/@deepseek-ai__dsh-subprocess-local@0.2.0-rc.2.patch
+  '@deepseek-ai/dsh-tool-cordis@0.2.0-rc.2': patches/@deepseek-ai__dsh-tool-cordis@0.2.0-rc.2.patch
   '@deepseek-ai/dsh-web-app@0.2.0-rc.2': patches/@deepseek-ai__dsh-web-app@0.2.0-rc.2.patch
   '@earendil-works/pi-ai@1.1.0': patches/@earendil-works__pi-ai@1.1.0.patch
   '@earendil-works/pi-tui@1.1.0': patches/@earendil-works__pi-tui@1.1.0.patch

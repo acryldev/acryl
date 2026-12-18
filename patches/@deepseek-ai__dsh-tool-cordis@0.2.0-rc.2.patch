@@ -1,0 +1,17 @@
+diff --git a/lib/types/api-catalog.js b/lib/types/api-catalog.js
+index 3bfd128..d9a878f 100644
+--- a/lib/types/api-catalog.js
++++ b/lib/types/api-catalog.js
+@@ -1845,6 +1845,12 @@ export const SERVICE_API = [
+                 parameters: [{ name: 'sessionId', description: 'Session identity whose Agent owns the operation.' }],
+                 returns: 'the live Agent or the stable Session-domain failure.',
+             },
++            {
++                signature: 'close(sessionId: SessionId): Promise<void>',
++                description: 'Close one ordinary Session\'s live Agent and release its writer.',
++                parameters: [{ name: 'sessionId', description: 'Session identity whose Agent is closed when this controller owns it.' }],
++                returns: 'after the Agent is disposed; a cold or absent Session is a no-op.',
++            },
+             {
+                 signature: 'inspect( sessionId: SessionId, signal?: AbortSignal, ): Promise<SessionInspection>',
+                 description: 'Inspect one attached or persisted Session without activating its Agent.',
