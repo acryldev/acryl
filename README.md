@@ -117,7 +117,7 @@ ACRYL builds on [Cordis](https://github.com/cordiverse/cordis), the meta-framewo
 
 ## Packages
 
-Every reusable package in this repository is published to [npmjs.com](https://www.npmjs.com/) under the `@acryldev` scope. Each package links to its npm page:
+Every reusable package in this repository is published to [npmjs.com](https://www.npmjs.com/) under the `@acryldev` scope. Each package links to its npm page (or its source folder when it is not yet published):
 
 | Package | What it does |
 | --- | --- |
@@ -194,7 +194,7 @@ Every reusable package in this repository is published to [npmjs.com](https://ww
 | [`@acryldev/versions`](https://www.npmjs.com/package/@acryldev/versions) | ACRYL Versions, one Cordis plugin with a Host and a client half: a version is a commit, save makes one, restore brings a version back as a new... |
 | [`@acryldev/web`](https://www.npmjs.com/package/@acryldev/web) | The acrylWeb service: where the carrier serves the page (DSH's webServer today), so ACRYL's plugins can check the loopback address without injecting... |
 | [`@acryldev/web-server`](https://www.npmjs.com/package/@acryldev/web-server) | The webServer port of a framework-hosted app: the node request and upgrade interface DSH's driver rows register on, backed by @acryldev/node-server's... |
-| [`@acryldev/webboxes-kit`](https://www.npmjs.com/package/@acryldev/webboxes-kit) | The WebBoxes.ai platform kit for Blends: boxes.call, events.publish, events.on and agents.ask, with a platform provider (a box on webboxes.ai) and a... |
+| [`@acryldev/webboxes-kit`](https://github.com/acryldev/acryl/tree/main/plugins/webboxes-kit) | The WebBoxes.ai platform kit for Blends: boxes.call, events.publish, events.on and agents.ask, with a platform provider (a box on webboxes.ai) and a... |
 | [`@acryldev/workspace`](https://www.npmjs.com/package/@acryldev/workspace) | ACRYL's first-party workspace shell (spec 040-agentic-multiplexer-ade): a worktree-aware sidebar, a tile-based main canvas... |
 
 The unscoped [`acryl`](https://www.npmjs.com/package/acryl) command is published on npmjs.com as well.

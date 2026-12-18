@@ -119,7 +119,7 @@ ACRYL 构建在 [Cordis](https://github.com/cordiverse/cordis)（可组合插件
 
 ## 软件包
 
-本仓库中的每个可复用包都以 `@acryldev` 作用域发布到 [npmjs.com](https://www.npmjs.com/)。每个包都链接到其 npm 页面：
+本仓库中的每个可复用包都以 `@acryldev` 作用域发布到 [npmjs.com](https://www.npmjs.com/)。每个包都链接到其 npm 页面（尚未发布的包则链接到源码目录）：
 
 | 包 | 作用 |
 | --- | --- |
@@ -196,7 +196,7 @@ ACRYL 构建在 [Cordis](https://github.com/cordiverse/cordis)（可组合插件
 | [`@acryldev/versions`](https://www.npmjs.com/package/@acryldev/versions) | ACRYL 版本，一个含 Host 与客户端部分的 Cordis 插件：版本即提交，save 创建版本，restore 以新提交恢复，share 是显式推送，均位于私有同源路由之后。 |
 | [`@acryldev/web`](https://www.npmjs.com/package/@acryldev/web) | acrylWeb 服务：承载页面的位置（目前为 DSH 的 webServer），让 ACRYL 插件无需注入 harness 服务即可检查回环地址。 |
 | [`@acryldev/web-server`](https://www.npmjs.com/package/@acryldev/web-server) | 框架托管应用的 webServer 端口：DSH 驱动行注册的 node 请求与升级接口，由 @acryldev/node-server 的原始路由支撑。 |
-| [`@acryldev/webboxes-kit`](https://www.npmjs.com/package/@acryldev/webboxes-kit) | 面向 Blends 的 WebBoxes.ai 平台工具包：boxes.call、events.publish、events.on 和 agents.ask，含平台提供者（webboxes.ai box）和本地提供者。 |
+| [`@acryldev/webboxes-kit`](https://github.com/acryldev/acryl/tree/main/plugins/webboxes-kit) | 面向 Blends 的 WebBoxes.ai 平台工具包：boxes.call、events.publish、events.on 和 agents.ask，含平台提供者（webboxes.ai box）和本地提供者。 |
 | [`@acryldev/workspace`](https://www.npmjs.com/package/@acryldev/workspace) | ACRYL 第一方工作区外壳（规格 040）：支持 worktree 的侧栏、基于平铺的主画布（聊天、终端、文件、浏览器、差异、看板、文档）以及感知 git 的详情面板。 |
 
 无作用域的 [`acryl`](https://www.npmjs.com/package/acryl) 命令也发布在 npmjs.com 上。
