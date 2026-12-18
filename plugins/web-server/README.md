@@ -10,6 +10,10 @@ our node server presents the web-server interface a DSH row expects.
 
 - `register({ kind: 'exact' | 'prefix', path, handler })`: the handler receives the platform's `IncomingMessage`/`ServerResponse`
   and owns the response; the router is not run for it. A path already served throws; the returned remover restores it.
+  A complete compressible response (`writeHead` + `end`, or headers set then `end`) is sent brotli- or gzip-compressed when
+  `Accept-Encoding` allows it, with `Vary: Accept-Encoding`; a streaming response (`write` or `flushHeaders` before `end`) is
+  passed through untouched. Compressed bodies of `immutable` responses (built assets and plugin bundles) are kept in a bounded
+  in-memory cache by URL and encoding, so each is compressed once per host, not once per page load.
 - `registerUpgrade({ path, handler })`: one exact path; the handler receives `(req, socket, head)` and owns the socket. The router's
   WebSocket handling never sees a claimed upgrade.
 - `tapIndex(transform)`: transforms the served index document while the caller lives (the door's page script uses this shape).

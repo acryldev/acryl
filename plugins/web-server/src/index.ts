@@ -12,6 +12,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { NodeServer, RawRoute, RawUpgradeRoute } from '@acryldev/node-server'
+import { CompressedCache, compressResponses } from './compress.ts'
 
 /** Stable Cordis plugin name, equal to the package name and the Loader row id. */
 export const name = 'acryl-web-server'
@@ -109,6 +110,8 @@ export function renderIndexRows(html: string, rows: readonly IndexRow[]): string
 /** The port, backed by `nodeServer`'s raw routes; every registration belongs to the plugin that made it. */
 export class WebServer extends Service implements WebServerService {
   private readonly taps: IndexTap[] = []
+  /** Compressed immutable responses (built assets and plugin bundles) shared by all routes of this host. */
+  private readonly compressed = new CompressedCache()
 
   constructor(ctx: Context) {
     super(ctx, 'webServer')
@@ -123,7 +126,11 @@ export class WebServer extends Service implements WebServerService {
   }
 
   register(route: WebServerRoute): () => void {
-    const remove = this.ctx.nodeServer.registerRaw(route as RawRoute)
+    const remove = this.ctx.nodeServer.registerRaw({
+      kind: route.kind,
+      path: route.path,
+      handler: compressResponses(route.handler, this.compressed),
+    } satisfies RawRoute)
     this.ctx.effect(() => () => { remove() }, `@acryldev/web-server: ${route.kind} ${route.path}`)
     return remove
   }

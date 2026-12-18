@@ -7,7 +7,7 @@
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { createRequire } from 'node:module'
-import { dirname, extname, join, normalize, sep } from 'node:path'
+import { basename, dirname, extname, join, normalize, sep } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@acryldev/web-server'
@@ -104,10 +104,12 @@ async function serveFile(root: string, target: string, response: ServerResponse,
   }
   try {
     const bytes = await readFile(path)
+    // The frontend build puts a content hash before the extension (`index-5SrrfWpU.js`): that URL's bytes never change, so cache it for good.
+    const hashed = /-[A-Za-z0-9_-]{8,}\.[A-Za-z0-9]+$/u.test(basename(path))
     response.writeHead(200, {
       'content-type': CONTENT_TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream',
       'content-length': String(bytes.byteLength),
-      'cache-control': 'no-cache',
+      'cache-control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache',
     })
     response.end(method === 'HEAD' ? undefined : bytes)
   } catch {

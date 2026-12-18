@@ -1,7 +1,9 @@
 /** The page over a real socket: our document with the taps, the built assets, and no way out of the asset folder. */
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { request as httpRequest, type IncomingHttpHeaders } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { brotliDecompressSync, gunzipSync } from 'node:zlib'
 import { Context } from '@deepseek-ai/cordis'
 import { apply as routerApply, name as routerName } from '@acryldev/router'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -22,6 +24,19 @@ async function boot(config: Partial<page.Config> = {}): Promise<Context> {
   await ctx.plugin(webServer)
   await ctx.plugin(page, { title: 'Test App', icon: join(tmpdir(), 'no-such-app', 'assets', 'icon.png'), ...config })
   return ctx
+}
+
+function rawGet(url: string, headers: Record<string, string> = {}): Promise<{ status: number | undefined; headers: IncomingHttpHeaders; body: Buffer }> {
+  return new Promise((resolve, reject) => {
+    const socket = new URL(url)
+    const req = httpRequest({ hostname: socket.hostname, port: socket.port, path: socket.pathname + socket.search, headers }, (res) => {
+      const chunks: Buffer[] = []
+      res.on('data', (chunk: Buffer) => { chunks.push(chunk) })
+      res.on('end', () => { resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }) })
+    })
+    req.on('error', reject)
+    req.end()
+  })
 }
 
 describe('@acryldev/page', () => {
@@ -110,6 +125,47 @@ describe('@acryldev/page', () => {
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toContain('javascript')
     expect((await response.text()).length).toBeGreaterThan(0)
+  })
+
+  it('caches hashed built assets for good, keeps the document no-store, and serves both compressed', async () => {
+    const ctx = await boot()
+    const dir = join(page.frontendDist(), 'assets')
+    const asset = readdirSync(dir).find((name) => /-[A-Za-z0-9_-]{8,}\.js$/u.test(name))
+    expect(asset).toBeDefined()
+    const bytes = readFileSync(join(dir, asset ?? ''))
+    const url = `${ctx.nodeServer.url}/assets/${asset ?? ''}`
+
+    const br = await rawGet(url, { 'accept-encoding': 'gzip, br' })
+    expect(br.status).toBe(200)
+    expect(br.headers['content-encoding']).toBe('br')
+    expect(br.headers['cache-control']).toBe('public, max-age=31536000, immutable')
+    expect(br.headers.vary).toBe('Accept-Encoding')
+    expect(br.body.length).toBeLessThan(bytes.length)
+    expect(brotliDecompressSync(br.body).equals(bytes)).toBe(true)
+
+    const gz = await rawGet(url, { 'accept-encoding': 'gzip' })
+    expect(gz.headers['content-encoding']).toBe('gzip')
+    expect(gz.headers['cache-control']).toBe('public, max-age=31536000, immutable')
+    expect(gunzipSync(gz.body).equals(bytes)).toBe(true)
+
+    const identity = await rawGet(url, { 'accept-encoding': 'identity' })
+    expect(identity.headers['content-encoding']).toBeUndefined()
+    expect(identity.headers['cache-control']).toBe('public, max-age=31536000, immutable')
+    expect(identity.body.equals(bytes)).toBe(true)
+
+    const fonts = join(dir, 'fonts')
+    const plain = readdirSync(fonts).find((name) => !/-[A-Za-z0-9_-]{8,}\.[A-Za-z0-9]+$/u.test(name))
+    expect(plain).toBeDefined()
+    const plainAsset = await rawGet(`${ctx.nodeServer.url}/assets/fonts/${plain ?? ''}`)
+    expect(plainAsset.status).toBe(200)
+    expect(plainAsset.headers['cache-control']).toBe('no-cache')
+
+    ctx.webServer.tapIndex(document => `${document}<!-- ${'the document stays dynamic '.repeat(80)} -->`)
+    const html = await rawGet(ctx.nodeServer.url, { 'accept-encoding': 'br' })
+    expect(html.status).toBe(200)
+    expect(html.headers['cache-control']).toBe('no-store')
+    expect(html.headers['content-encoding']).toBe('br')
+    expect(brotliDecompressSync(html.body).toString('utf8')).toContain('<div id="root"></div>')
   })
 
   it('answers 404 for a missing asset and for a path outside the asset folder', async () => {

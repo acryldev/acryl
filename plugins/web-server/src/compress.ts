@@ -1,0 +1,313 @@
+/**
+ * Brotli/gzip compression for the raw node handlers DSH rows register through `webServer`.
+ * A handler that writes one complete body (`writeHead` + `end`, or `setHeader` + `end`) is compressed when the
+ * client accepts it; a handler that streams (`write` or `flushHeaders` before `end`, such as an event stream) passes
+ * through untouched. Compressed immutable responses are kept in a bounded in-memory cache by URL and encoding, so
+ * the 8 MB plugin bundle is compressed once per process, not once per page load.
+ */
+import type { IncomingMessage, OutgoingHttpHeaders, OutgoingHttpHeader, ServerResponse } from 'node:http'
+import { brotliCompress, constants as zlibConstants, gzip } from 'node:zlib'
+
+export type RawHandler = (req: IncomingMessage, res: ServerResponse) => void | Promise<void>
+
+type HeaderValue = string | number | string[]
+type Encoding = 'br' | 'gzip'
+
+interface CapturedHead {
+  statusCode: number
+  statusMessage: string | undefined
+  headers: OutgoingHttpHeaders | OutgoingHttpHeader[] | undefined
+}
+
+const MIN_COMPRESS_BYTES = 1024
+const DEFAULT_CACHE_BYTES = 32 * 1024 * 1024
+const BROTLI_QUALITY = 4
+const GZIP_LEVEL = 6
+
+/** Bounded LRU of compressed bodies, keyed by request URL and encoding. */
+export class CompressedCache {
+  private readonly entries = new Map<string, Buffer>()
+  private readonly limit: number
+  private bytes = 0
+
+  constructor(limit: number = DEFAULT_CACHE_BYTES) {
+    this.limit = limit
+  }
+
+  get(key: string): Buffer | undefined {
+    const found = this.entries.get(key)
+    if (found === undefined) return undefined
+    this.entries.delete(key)
+    this.entries.set(key, found)
+    return found
+  }
+
+  set(key: string, body: Buffer): void {
+    if (body.length > this.limit) return
+    const previous = this.entries.get(key)
+    if (previous !== undefined) {
+      this.bytes -= previous.length
+      this.entries.delete(key)
+    }
+    this.entries.set(key, body)
+    this.bytes += body.length
+    for (const [oldKey, old] of this.entries) {
+      if (this.bytes <= this.limit) break
+      this.entries.delete(oldKey)
+      this.bytes -= old.length
+    }
+  }
+}
+
+/** The response encoding to use for an `Accept-Encoding` request header, preferring brotli when both are equally accepted. */
+export function preferredEncoding(header: string | undefined): Encoding | undefined {
+  if (header === undefined || header.trim() === '') return undefined
+  const qualities = new Map<string, number>()
+  for (const part of header.split(',')) {
+    const [rawName, ...params] = part.split(';')
+    const name = rawName?.trim().toLowerCase() ?? ''
+    if (name === '') continue
+    let quality = 1
+    for (const param of params) {
+      const [rawKey, rawValue] = param.split('=')
+      if (rawKey?.trim().toLowerCase() !== 'q') continue
+      const parsed = Number(rawValue?.trim())
+      if (!Number.isNaN(parsed)) quality = parsed
+    }
+    qualities.set(name, Math.min(1, Math.max(0, quality)))
+  }
+  const wildcard = qualities.get('*')
+  const br = qualities.has('br') ? qualities.get('br') ?? 0 : wildcard ?? 0
+  const gzipQuality = Math.max(
+    qualities.has('gzip') ? qualities.get('gzip') ?? 0 : wildcard ?? 0,
+    qualities.has('x-gzip') ? qualities.get('x-gzip') ?? 0 : wildcard ?? 0,
+  )
+  if (br > 0 && br >= gzipQuality) return 'br'
+  if (gzipQuality > 0) return 'gzip'
+  if (br > 0) return 'br'
+  return undefined
+}
+
+function compressible(contentType: string | undefined): boolean {
+  if (contentType === undefined) return false
+  const type = contentType.split(';', 1)[0]?.trim().toLowerCase() ?? ''
+  if (type.startsWith('text/')) return type !== 'text/event-stream'
+  return (
+    type === 'application/json' ||
+    type === 'application/javascript' ||
+    type === 'application/manifest+json' ||
+    type === 'application/xml' ||
+    type === 'image/svg+xml'
+  )
+}
+
+function headerText(value: HeaderValue | undefined): string | undefined {
+  if (value === undefined) return undefined
+  return Array.isArray(value) ? value.join(', ') : String(value)
+}
+
+function withVary(value: HeaderValue | undefined): string {
+  const text = headerText(value) ?? ''
+  const listed = text
+    .split(',')
+    .map((part) => part.trim().toLowerCase())
+    .filter((part) => part !== '')
+  if (listed.includes('accept-encoding')) return text
+  return text === '' ? 'Accept-Encoding' : `${text}, Accept-Encoding`
+}
+
+function acceptsEncoding(req: IncomingMessage): string | undefined {
+  const value = req.headers['accept-encoding']
+  return Array.isArray(value) ? value.join(', ') : value
+}
+
+function encode(body: Buffer, encoding: Encoding): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const done = (error: Error | null, result: Buffer): void => {
+      if (error !== null) reject(error)
+      else resolve(result)
+    }
+    if (encoding === 'br') brotliCompress(body, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY } }, done)
+    else gzip(body, { level: GZIP_LEVEL }, done)
+  })
+}
+
+function toBuffer(chunk: unknown, encoding: unknown): Buffer | undefined {
+  if (typeof chunk === 'string') return Buffer.from(chunk, typeof encoding === 'string' ? (encoding as BufferEncoding) : 'utf8')
+  if (Buffer.isBuffer(chunk)) return chunk
+  if (chunk instanceof Uint8Array) return Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength)
+  return undefined
+}
+
+function parseEndArgs(args: unknown[]): { chunk: unknown; encoding: unknown; callback: (() => void) | undefined } {
+  const first = args[0]
+  if (typeof first === 'function') return { chunk: undefined, encoding: undefined, callback: first as () => void }
+  if (first === undefined || first === null) return { chunk: undefined, encoding: undefined, callback: typeof args[1] === 'function' ? (args[1] as () => void) : undefined }
+  if (typeof args[1] === 'string') return { chunk: first, encoding: args[1], callback: typeof args[2] === 'function' ? (args[2] as () => void) : undefined }
+  return { chunk: first, encoding: undefined, callback: typeof args[1] === 'function' ? (args[1] as () => void) : undefined }
+}
+
+function readHeadArgs(args: unknown[]): CapturedHead {
+  const statusCode = Number(args[0])
+  const second = args[1]
+  if (typeof second === 'string') {
+    return { statusCode, statusMessage: second, headers: args[2] as CapturedHead['headers'] }
+  }
+  return { statusCode, statusMessage: undefined, headers: second as CapturedHead['headers'] }
+}
+
+/** Wrap a raw handler so complete compressible responses are sent with brotli or gzip. */
+export function compressResponses(handler: RawHandler, cache: CompressedCache = new CompressedCache()): RawHandler {
+  return (req: IncomingMessage, res: ServerResponse) => {
+    const method = (req.method ?? 'GET').toUpperCase()
+    const target = res
+    let head: CapturedHead | undefined
+    let streaming = false
+    const originalWriteHead = target.writeHead.bind(target)
+    const originalWrite = target.write.bind(target)
+    const originalEnd = target.end.bind(target)
+    const originalFlushHeaders = target.flushHeaders.bind(target)
+
+    const writeCapturedRaw = (): void => {
+      const captured = head
+      head = undefined
+      if (captured === undefined) return
+      const { statusCode, statusMessage, headers } = captured
+      if (headers === undefined) {
+        if (statusMessage !== undefined) originalWriteHead(statusCode, statusMessage)
+        else originalWriteHead(statusCode)
+      } else if (statusMessage !== undefined) originalWriteHead(statusCode, statusMessage, headers)
+      else originalWriteHead(statusCode, headers)
+    }
+
+    const send = (statusCode: number, statusMessage: string | undefined, headers: Record<string, HeaderValue>, body: Buffer | undefined, args: unknown[]): void => {
+      head = undefined
+      for (const name of target.getHeaderNames()) target.removeHeader(name)
+      if (statusMessage !== undefined) originalWriteHead(statusCode, statusMessage, headers as OutgoingHttpHeaders)
+      else originalWriteHead(statusCode, headers as OutgoingHttpHeaders)
+      if (body === undefined) {
+        ;(originalEnd as (...values: unknown[]) => unknown)(...args)
+        return
+      }
+      const { callback } = parseEndArgs(args)
+      if (callback !== undefined) originalEnd(body, callback)
+      else originalEnd(body)
+    }
+
+    const sendCompressed = async (captured: CapturedHead | undefined, args: unknown[]): Promise<void> => {
+      const parsed = parseEndArgs(args)
+      const body = toBuffer(parsed.chunk, parsed.encoding)
+      if (body === undefined || body.length < MIN_COMPRESS_BYTES || method === 'HEAD') {
+        writeCapturedRaw()
+        originalEnd(...(args as [Buffer]))
+        return
+      }
+      if (captured !== undefined && captured.headers !== undefined && Array.isArray(captured.headers)) {
+        writeCapturedRaw()
+        originalEnd(...(args as [Buffer]))
+        return
+      }
+      const statusCode = captured?.statusCode ?? target.statusCode
+      if (statusCode === 204 || statusCode === 304) {
+        writeCapturedRaw()
+        originalEnd(...(args as [Buffer]))
+        return
+      }
+      const merged: Record<string, HeaderValue> = {}
+      for (const [name, value] of Object.entries(target.getHeaders())) {
+        if (value !== undefined) merged[name.toLowerCase()] = value as HeaderValue
+      }
+      if (captured?.headers !== undefined && !Array.isArray(captured.headers)) {
+        for (const [name, value] of Object.entries(captured.headers)) {
+          if (value !== undefined) merged[name.toLowerCase()] = value as HeaderValue
+        }
+      }
+      const transformable =
+        merged['content-encoding'] === undefined &&
+        merged['content-range'] === undefined &&
+        compressible(headerText(merged['content-type']))
+      if (!transformable) {
+        writeCapturedRaw()
+        originalEnd(...(args as [Buffer]))
+        return
+      }
+      merged.vary = withVary(merged.vary)
+      const encoding = preferredEncoding(acceptsEncoding(req))
+      if (encoding === undefined) {
+        send(statusCode, captured?.statusMessage, merged, body, args)
+        return
+      }
+      const immutable = statusCode === 200 && (headerText(merged['cache-control']) ?? '').toLowerCase().includes('immutable')
+      const cacheKey = `${encoding}\0${req.url ?? ''}\0${String(body.length)}`
+      let encoded = immutable ? cache.get(cacheKey) : undefined
+      if (encoded === undefined) {
+        try {
+          encoded = await encode(body, encoding)
+        } catch {
+          writeCapturedRaw()
+          originalEnd(...(args as [Buffer]))
+          return
+        }
+        if (immutable) cache.set(cacheKey, encoded)
+      }
+      delete merged.etag
+      merged['content-encoding'] = encoding
+      merged['content-length'] = String(encoded.length)
+      send(statusCode, captured?.statusMessage, merged, encoded, args)
+    }
+
+    const proxy = new Proxy(target, {
+      get(object, property) {
+        if (property === 'writeHead') {
+          return (...args: unknown[]): ServerResponse => {
+            if (streaming || head !== undefined) {
+              return (originalWriteHead as (...values: unknown[]) => ServerResponse)(...args)
+            }
+            const captured = readHeadArgs(args)
+            head = captured
+            target.statusCode = captured.statusCode
+            if (captured.statusMessage !== undefined) target.statusMessage = captured.statusMessage
+            return proxy as ServerResponse
+          }
+        }
+        if (property === 'write') {
+          return (...args: unknown[]): boolean => {
+            if (!streaming) {
+              streaming = true
+              writeCapturedRaw()
+            }
+            return (originalWrite as (...values: unknown[]) => boolean)(...args)
+          }
+        }
+        if (property === 'flushHeaders') {
+          return (): void => {
+            if (!streaming) {
+              streaming = true
+              writeCapturedRaw()
+            }
+            originalFlushHeaders()
+          }
+        }
+        if (property === 'end') {
+          return (...args: unknown[]): ServerResponse => {
+            if (streaming) {
+              ;(originalEnd as (...values: unknown[]) => unknown)(...args)
+              return proxy as ServerResponse
+            }
+            const captured = head
+            void sendCompressed(captured, args)
+            return proxy as ServerResponse
+          }
+        }
+        const value: unknown = Reflect.get(object, property, object)
+        if (typeof value === 'function') return (value as (...args: unknown[]) => unknown).bind(object)
+        return value
+      },
+      set(object, property, value) {
+        return Reflect.set(object, property, value)
+      },
+    })
+
+    return handler(req, proxy as ServerResponse)
+  }
+}
