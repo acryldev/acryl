@@ -1,0 +1,97 @@
+session chosen session-dadd07d6-c3ad-45c5-91d1-09eda1d06853
+state before task {"live":["session-dadd07d6-c3ad-45c5-91d1-09eda1d06853"],"records":[],"token":{"configured":true,"source":"file"}}
+local session before task {"id":"session-dadd07d6-c3ad-45c5-91d1-09eda1d06853","events":3,"lastSeq":2}
+sent local prompt
+local tool call recorded {"seq":16,"type":"tool/call","data":{"turn":1,"step":1,"callId":"call_00_2EA2MAVQMOvP2SCtRH1r4905","name":"bash","arguments":"{\"command\": \"echo started >> progress.txt; sleep 180\", \"description\": \"Append started and sleep 180 seconds\", \"timeoutMs\": 300000}"}}
+events after tool call at capture []
+screenshot t102-live-move-task-running.png
+host inspect while running {"live":false,"inspection":{"ok":true,"findings":[],"continueText":"This session was moved to a box while you were working. Continue where you left off."}}
+dialog opened Continue in the cloud
+
+The session stops on this computer and continues in the box you pick.
+
+Connected as Dysprosium Developer. Token level: full.
+
+Choose a box
+aion-box
+error
+https://webboxes.ai/dashboard/webboxes/aion-box
+aion-box-2
+stopped
+https://webboxes.ai/dashboard/webboxes/aion-box-2
+aion-box-3
+stopped
+https://webboxes.ai/dashboard/webboxes/aion-box-3
+aion-box-4
+running
+https://webboxes.a
+box selected true
+screenshot t102-live-move-dialog.png
+dock after live move Running in the cloud on t102-live-final-174814
+Open on WebBoxes
+
+Following the run
+
+Waiting for events...
+
+Sent the project folder /Users/musichen/_testfield/t102-live-move/cc: commit 1e9ee8260b87 on import/session-dadd07d6-c3ad-45c5-91d1-09eda1d06853.
+
+The session stopped mid-work. Send the message below to continue it in the box.
+
+Message the box
+Send
+Bring it back
+screenshot t102-live-move-moved.png
+closed move dialog for the inline dock true
+state after live move {"live":[],"records":["session-dadd07d6-c3ad-45c5-91d1-09eda1d06853"]}
+local events after move [{"seq":3,"type":"agent/inbox/spliced"},{"seq":4,"type":"turn/start"},{"seq":5,"type":"agent/inbox/spliced"},{"seq":6,"type":"step/start"},{"seq":7,"type":"system/message"},{"seq":8,"type":"user/message"},{"seq":9,"type":"user/message"},{"seq":10,"type":"user/message"},{"seq":11,"type":"user/message"},{"seq":12,"type":"request/header"},{"seq":13,"type":"request/context"},{"seq":14,"type":"session/title"},{"seq":15,"type":"assistant/message"},{"seq":16,"type":"tool/call"},{"seq":17,"type":"tool/result"},{"seq":18,"type":"step/end"},{"seq":19,"type":"turn/end","reason":{"kind":"aborted","reason":{"kind":"disposed"}}}]
+local tool result for cut-off call {"type":"tool/result","seq":17,"time":1797612521398,"data":{"turn":1,"step":1,"message":{"role":"tool","source":{"kind":"tool","callId":"call_00_2EA2MAVQMOvP2SCtRH1r4905"},"toolCallId":"call_00_2EA2MAVQMOvP2SCtRH1r4905","content":[{"type":"text","text":"Error: tool call aborted"}],"isError":true,"id":"7b89acf0-acdd-457d-809b-1f587053cae8"},"error":{"name":"AbortError","code":"ABORTED"}},"sourceEventSeqs":[16],"surfaceOp":"append"}
+local last turn/end {"turn":1,"reason":{"kind":"aborted","reason":{"kind":"disposed"}}}
+dock draft after move This session was moved to a box while you were working. Continue where you left off.
+screenshot t102-live-move-dock-before-send.png
+message attempt 0 {"kind":"accepted","note":"The box has the message (placed)."}
+box answer entry {"event":"entry","id":"23","summary":"{\"model\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"TASK_DONE\"}],\"api\":\"openai-completions\",\"provider\":\"deepseek\",\"model\":\"deepseek-flash\",\"usage\":{\"input\":182,\"output\":4,\"cacheRead\":2432,\"cacheWrite\":0,\"totalTokens\":2618,\"cost\":{\"input\":0.0000546,\"output\":0.0000048,\"cacheRead\":0.000014592,\"cacheWrite\":0,\"total\":0.000073992}},\"stopReason\":\"stop\",\"timestamp\":1797612527006,\"responseId\":\"... (166 more characters)","at":1797612528463}
+box replay entry with synthetic outcome {"event":"entry","id":"13","summary":"{\"model\":[{\"role\":\"toolResult\",\"toolCallId\":\"call_00_2EA2MAVQMOvP2SCtRH1r4905\",\"toolName\":\"bash\",\"content\":[{\"type\":\"text\",\"text\":\"The tool call was interrupted after it was recorded, but no result was durably recorded. Its outcome is unknown. Decide whether to retry from the tool semantics: retry only if the operation is read-only or idempotent; if it may have side effects, first verify external ... (197 more characters)","at":1797612524731}
+dock after box finished Running in the cloud on t102-live-final-174814
+Open on WebBoxes
+
+Following the run
+
+entry #7
+{"model":[{"role":"user","content":"Do this task in two steps using tools. Step 1: call the bash tool once with this exact command: echo started >> progress.txt; sleep 180 . Step 2: after Step 1 returns, use the write tool to create done.txt with exactly TASK_DONE, then reply with exactly TASK_DONE. Never run the Step 1 command more than once. If this session is interrupted or resumed during Step ... (215 more characters)
+entry #10
+{"model":[{"role":"system","content":"","toolsAdded":[{"name":"bash","description":"bash (recorded in the session that moved here)","parameters":{"type":"object","additionalProperties":true}}],"timestamp":1797612521426}],"kind":"pi.system","id":10,"conversationId":1,"byTaskId":9}
+entry #11
+{"model":[{"role":"assistant","content":[{"type":"thinking","thinking":"The user wants me to do a two-step task. Step 1: call bash with `echo started >> progress.txt; sleep 180`. This will take 180 seconds. I need to run this once, wait for it to return, then write done.txt with TASK_DONE and reply TASK_DONE.\n\nLet me check if the session was interrupted — no evidence of prior steps. This is a fr... (1094 more characters)
+entry #13
+{"model":[{"role":"toolResult","toolCallId":"call_00_2EA2MAVQMOvP2SCtRH1r4905","toolName":"bash","content":[{"type":"text","text":"The tool call was interrupted after it was recorded, but no result was durably recorded. Its outcome is unknown. Decide whether to retry from the tool semantics: retry only if the operation is read-only or idempotent; if it may have side effects, first verify external ... (197 more characters)
+entry #19
+{"model":[{"role":"assistant","content":[{"type":"toolCall","id":"call_00_kk1bBqzqAKvgS0cNkSLN2527","name":"write_file","arguments":{"path":"done.txt","content":"TASK_DONE"}}],"api":"openai-completions","provider":"deepseek","model":"deepseek-flash","usage":{"input":361,"output":57,"cacheRead":2176,"cacheWrite":0,"totalTokens":2594,"cost":{"input":0.0001083,"output":0.0000684,"cacheRead":0.0000130... (297 more characters)
+entry #21
+{"model":[{"role":"toolResult","toolCallId":"call_00_kk1bBqzqAKvgS0cNkSLN2527","toolName":"write_file","content":[{"type":"text","text":"Wrote done.txt (9 characters)."}],"isError":false,"durationMs":27,"timestamp":1797612526993}],"data":{"diagnostics":[]},"kind":"pi.tool-result","id":21,"conversationId":1,"byTaskId":20}
+entry #23
+{"model":[{"role":"assistant","content":[{"type":"text","text":"TASK_DONE"}],"api":"openai-completions","provider":"deepseek","model":"deepseek-flash","usage":{"input":182,"output":4,"cacheRead":2432,"cacheWrite":0,"totalTokens":2618,"cost":{"input":0.0000546,"output":0.0000048,"cacheRead":0.000014592,"cacheWrite":0,"total":0.000073992}},"stopReason":"stop","timestamp":1797612527006,"responseId":"... (166 more characters)
+
+Sent the project folder /Users/musichen/_testfield/t102-live-move/cc: commit 1e9ee8260b87 on import/session-dadd07d6-c3ad-45c5-91d1-09eda1d06853.
+
+Message the box
+Send
+
+The box has the message (placed).
+
+Bring it back
+screenshot t102-live-move-box-finished.png
+state after box finished {"records":["session-dadd07d6-c3ad-45c5-91d1-09eda1d06853"],"live":[],"entries":[{"event":"entry","id":"13","summary":"{\"model\":[{\"role\":\"toolResult\",\"toolCallId\":\"call_00_2EA2MAVQMOvP2SCtRH1r4905\",\"toolName\":\"bash\",\"content\":[{\"type\":\"text\",\"text\":\"The tool call was interrupted after it was recorded, but no result was durably recorded. Its outcome is unknown. Decide whether to retry from the tool semantics: retry only if the operation is read-only or idempotent; if it may have side effects, first verify external ... (197 more characters)","at":1797612524731},{"event":"entry","id":"19","summary":"{\"model\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"toolCall\",\"id\":\"call_00_kk1bBqzqAKvgS0cNkSLN2527\",\"name\":\"write_file\",\"arguments\":{\"path\":\"done.txt\",\"content\":\"TASK_DONE\"}}],\"api\":\"openai-completions\",\"provider\":\"deepseek\",\"model\":\"deepseek-flash\",\"usage\":{\"input\":361,\"output\":57,\"cacheRead\":2176,\"cacheWrite\":0,\"totalTokens\":2594,\"cost\":{\"input\":0.0001083,\"output\":0.0000684,\"cacheRead\":0.0000130... (297 more characters)","at":1797612526987},{"event":"entry","id":"21","summary":"{\"model\":[{\"role\":\"toolResult\",\"toolCallId\":\"call_00_kk1bBqzqAKvgS0cNkSLN2527\",\"toolName\":\"write_file\",\"content\":[{\"type\":\"text\",\"text\":\"Wrote done.txt (9 characters).\"}],\"isError\":false,\"durationMs\":27,\"timestamp\":1797612526993}],\"data\":{\"diagnostics\":[]},\"kind\":\"pi.tool-result\",\"id\":21,\"conversationId\":1,\"byTaskId\":20}","at":1797612527005},{"event":"entry","id":"23","summary":"{\"model\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"TASK_DONE\"}],\"api\":\"openai-completions\",\"provider\":\"deepseek\",\"model\":\"deepseek-flash\",\"usage\":{\"input\":182,\"output\":4,\"cacheRead\":2432,\"cacheWrite\":0,\"totalTokens\":2618,\"cost\":{\"input\":0.0000546,\"output\":0.0000048,\"cacheRead\":0.000014592,\"cacheWrite\":0,\"total\":0.000073992}},\"stopReason\":\"stop\",\"timestamp\":1797612527006,\"responseId\":\"... (166 more characters)","at":1797612528463}]}
+box done.txt {"path":"done.txt","bytes":9,"content":"TASK_DONE"}
+state after bring back {"records":[],"live":["session-dadd07d6-c3ad-45c5-91d1-09eda1d06853"]}
+dock after bring back Took session-dadd07d6-c3ad-45c5-91d1-09eda1d06853 back: 1 new turn from the box added here (11 log lines).
+
+The box's copy is saved at /Users/musichen/_testfield/t102-live-move/dsh/session-move/session-dadd07d6-c3ad-45c5-91d1-09eda1d06853/2026-12-18T16-48-51-824Z/session-dadd07d6-c3ad-45c5-91d1-09eda1d06853.released.sqlite
+screenshot t102-live-move-brought-back.png
+local events after bring back [{"seq":20,"type":"turn/start"},{"seq":21,"type":"step/start"},{"seq":22,"type":"user/message"},{"seq":23,"type":"assistant/message"},{"seq":24,"type":"tool/call"},{"seq":25,"type":"tool/result"},{"seq":26,"type":"step/end"},{"seq":27,"type":"step/start"},{"seq":28,"type":"assistant/message"},{"seq":29,"type":"step/end"},{"seq":30,"type":"turn/end","reason":{"kind":"completed"}},{"seq":31,"type":"session/end-seed"}]
+box tool calls repeating the cut-off command []
+box tool calls after move [{"seq":24,"name":"write_file","arguments":"{\"path\":\"done.txt\",\"content\":\"TASK_DONE\"}"}]
+box assistant TASK_DONE events [23,28]
+local answer after bring back contains LOCAL_BACK_OK
+screenshot t102-live-move-local-after.png
+PASS
