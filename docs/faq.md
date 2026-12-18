@@ -2,7 +2,7 @@
 
 [English](faq.en.md)
 
-本页回答当前正式版本最常见的安装、平台、运行环境和插件问题。功能范围以 [ACRYL v0.1.0 release](https://github.com/acryldev/acryl/releases/tag/v0.1.0) 和[用户指南](user-guide.md)为准。
+本页回答当前正式版本最常见的安装、平台、运行环境和插件问题。功能范围以 [最新 ACRYL Control Center release](https://github.com/acrylblends/63-acryl-control-center/releases/latest) 和[用户指南](user-guide.md)为准。
 
 ## DSH Desktop 是什么？
 
@@ -14,7 +14,7 @@ DSH Desktop 是面向 Windows 和 macOS 的开源 DeepSeek Harness 桌面客户�
 
 ## 支持哪些操作系统？
 
-ACRYL v0.1.0 提供 macOS Apple Silicon 和 Intel DMG、Windows x64 安装程序，以及 Linux x64 和 arm64 Debian 包。所有安装包均在 [release 页面](https://github.com/acryldev/acryl/releases/tag/v0.1.0) 下载。
+ACRYL Control Center 提供 macOS Apple Silicon 和 Intel DMG、Windows x64 安装程序，以及 Linux x64 和 arm64 Debian 包。所有安装包均在 [release 页面](https://github.com/acrylblends/63-acryl-control-center/releases/latest) 下载。
 
 ## 需要安装 Node.js、pnpm 或 DSH 吗？
 
@@ -46,4 +46,4 @@ Desktop Host、profile 和 DSH home 位于本机。是否向外部服务发送�
 
 ## 在哪里下载和报告问题？
 
-从 [ACRYL v0.1.0 release](https://github.com/acryldev/acryl/releases/tag/v0.1.0) 下载安装包，或通过 [`npm install -g acryldev`](https://www.npmjs.com/package/acryldev) 安装终端包。遇到问题时先查看[用户指南的排查部分](user-guide.md#排查)，仍无法解决再提交 [GitHub Issue](https://github.com/acryldev/acryl/issues/new/choose)，并附上操作系统、应用版本、复现步骤和错误信息。
+从 [最新 ACRYL Control Center release](https://github.com/acrylblends/63-acryl-control-center/releases/latest) 下载安装包，或通过 [`npm install -g acryl`](https://www.npmjs.com/package/acryl) 安装终端包。遇到问题时先查看[用户指南的排查部分](user-guide.md#排查)，仍无法解决再提交 [GitHub Issue](https://github.com/acryldev/acryl/issues/new/choose)，并附上操作系统、应用版本、复现步骤和错误信息。
