@@ -64,6 +64,12 @@ export interface AcrylSessionBridge {
    */
   selectModel(input: { readonly sessionId: string; readonly provider: string; readonly model: string }): Promise<void>
   cancel(sessionId: string): Promise<void>
+  /**
+   * Close the active Agent handle of one session without waiting for its turn to finish: a running turn is aborted with cause `disposed`
+   * (DSH writes the aborted `turn/end`), the session is flushed and its writer lock released. A cold or already closed session is a no-op.
+   * The bridge stays usable: `open(sessionId)` resumes the same session afterwards.
+   */
+  close(sessionId: string): Promise<void>
   dispose(): Promise<void>
 }
 
@@ -313,6 +319,19 @@ export function createAcrylSessionBridge(
     },
     async cancel(sessionId: string): Promise<void> {
       agentFor(sessionId).cancel({ kind: 'user' })
+    },
+    async close(sessionId: string): Promise<void> {
+      if (disposed) return
+      const handle = handles.get(sessionId)
+      if (handle === undefined) return
+      handles.delete(sessionId)
+      const disposeSelection = modelSelectionDisposers.get(sessionId)
+      modelSelectionDisposers.delete(sessionId)
+      modelSelections.delete(sessionId)
+      disposeSelection?.()
+      // Unlike dispose(), this does not wait for agent.whenIdle(): disposing the handle aborts a running turn (cause disposed),
+      // writes the aborted turn/end, flushes the log and releases the writer lock.
+      await handle.dispose()
     },
     async dispose(): Promise<void> {
       if (disposed) return
