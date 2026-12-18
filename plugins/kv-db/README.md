@@ -16,5 +16,5 @@ The [`kv` port](../kv/README.md) over the [`db` port](../db/README.md), one Cord
 Plain code uses `kvOnDb(db, { table? })` from `@acryldev/kv-db/open` on the `db` that `openDb` returned. It owns no connection.
 
 - The table is created on first use (`CREATE TABLE IF NOT EXISTS`), so it needs no migration.
-- `update` reads and writes in one `db.transaction`. On Postgres the same guarantee needs `SELECT ... FOR UPDATE`, which comes with that provider.
+- `update` reads and writes in one `db.transaction`. On Postgres (and PGlite) it locks the key's row with `SELECT ... FOR UPDATE`, so two connections updating one key at once both land; SQLite's single-writer transaction needs no row lock.
 - `list` selects with `substr(key, 1, n) = ?`, not `LIKE`, so `%`, `_` and letter case need no escaping, and sorts by code point.
