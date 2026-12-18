@@ -243,6 +243,20 @@ describe('boxes.offer', () => {
   })
 })
 
+describe('/webboxes/agent on the platform provider', () => {
+  it('is refused with 404 with a bare envelope header or even valid signed call headers: the platform reaches agents over A2A', async () => {
+    const body = JSON.stringify({ message: 'hi', from: 'box-1' })
+    const bare = await kit.handle(new Request('http://box/webboxes/agent', { method: 'POST', headers: { 'webboxes-org': 'org1' }, body }))
+    expect(bare?.status).toBe(404)
+    expect(await bare?.json()).toEqual({ error: 'This box has no agent here.' })
+    const signed = await kit.handle(
+      new Request('http://box/webboxes/agent', { method: 'POST', headers: signedCall('/webboxes/agent', body, { org: 'org1' }), body }),
+    )
+    expect(signed?.status).toBe(404)
+    expect(await signed?.json()).toEqual({ error: 'This box has no agent here.' })
+  })
+})
+
 describe('agents.ask', () => {
   const task = (state: string, text = '', id = 'task1') => ({
     jsonrpc: '2.0',
