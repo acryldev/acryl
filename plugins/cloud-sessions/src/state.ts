@@ -12,6 +12,7 @@ import {
   DEFAULT_BOX_MODEL,
   DshSessionError,
   inspectMoveToBox,
+  KEY_SHAPES,
   mergeBoxTurns,
   messageInBox,
   prepareMoveToBox,
@@ -129,6 +130,40 @@ const isNotFound = (error: unknown): boolean =>
   /not.?found|does not exist|no such/i.test(`${error.name} ${error.message}`)
 const isTokenProblem = (message: string): boolean =>
   message === 'A valid WebBoxes access token is needed.'
+
+/** The chat's title from its session log: the last `session/title` event, with anything key-shaped removed. */
+const titleOfEvents = (
+  events: ReadonlyArray<{ readonly type: string; readonly data: Readonly<Record<string, unknown>> }>,
+): string | undefined => {
+  let given: string | undefined
+  for (const event of events) {
+    if (event.type !== 'session/title') continue
+    const title = event.data?.title
+    if (typeof title === 'string' && title.trim() !== '') given = title.trim()
+  }
+  if (given === undefined) return undefined
+  let clean = given
+  for (const [shape, what] of KEY_SHAPES) clean = clean.replace(shape, `[removed: ${what}]`)
+  const trimmed = clean.trim()
+  return trimmed === '' ? undefined : trimmed
+}
+
+/** The session's title when its log can be read, never throwing. */
+async function readSessionTitle(ctx: Context, sessionId: string): Promise<string | undefined> {
+  const persistence = serviceOf<ReadOnlyOwnerLike>(ctx, 'sessionPersistence')
+  if (persistence === undefined) return undefined
+  try {
+    const handle = await persistence.open(sessionId as never, 'read')
+    try {
+      const { events } = await handle.read()
+      return titleOfEvents(events)
+    } finally {
+      await handle.close()
+    }
+  } catch {
+    return undefined
+  }
+}
 
 const tokenStatus = (env: Readonly<Record<string, string | undefined>>): TokenStatus => {
   if (env.WEBBOXES_TOKEN?.trim()) return { configured: true, source: 'env' }
@@ -688,10 +723,12 @@ export class CloudSessions {
       }
       this.discardPrepared(sessionId)
       this.pending.delete(sessionId)
+      const title = await readSessionTitle(this.ctx, sessionId)
       const record: CloudRecordView = {
         version: 1,
         sessionId,
         thread: sessionId,
+        ...(title === undefined ? {} : { title }),
         box,
         base: creds.base,
         since: new Date().toISOString(),

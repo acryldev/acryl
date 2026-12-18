@@ -126,6 +126,8 @@ export interface CloudRecordView {
   readonly version: 1
   readonly sessionId: string
   readonly thread: string
+  /** The chat's title read from its session log when it moved; absent when the log had none. */
+  readonly title?: string
   readonly box: { readonly id: string; readonly name: string; readonly url: string }
   readonly base: string
   readonly since: string

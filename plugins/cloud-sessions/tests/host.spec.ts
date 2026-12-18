@@ -345,9 +345,20 @@ function makeCtx(
     close?: (id: string) => Promise<void>
     flush?: (id: string) => Promise<void> | void
     stillLocked?: boolean
+    title?: string
   } = {},
 ) {
   let stored = events('Build a page', options.keyed)
+  if (options.title !== undefined) {
+    stored = [
+      ...stored,
+      {
+        type: 'session/title',
+        seq: 6,
+        data: { title: options.title, messageSeqs: [], source: { kind: 'user' } },
+      },
+    ]
+  }
   const resolved: string[] = []
   const closed: string[] = []
   const flushed: string[] = []
@@ -631,6 +642,31 @@ describe('CloudSessions Host move flow', () => {
       throw new Error('expected damaged')
     expect(existsSync(damaged.file)).toBe(true)
     expect(state.view().records['s-bring']).toMatchObject({ lease: 'local', status: 'damaged' })
+  })
+
+  it("records the chat's title from its session log when the session moves", async () => {
+    const box = await startFakeBox()
+    const home = mkdtempSync(join(tmpdir(), 'cloud-host-home-'))
+    cleanup.push(() => {
+      rmSync(home, { recursive: true, force: true })
+    })
+    const cwd = projectFolder()
+    const { ctx } = makeCtx(home, cwd, { title: 'CC old chat' })
+    const restore = envFor(box.origin)
+    cleanup.push(restore)
+    const state = new CloudSessions(ctx)
+    state.start()
+    cleanup.push(() => state.dispose())
+
+    expect(await state.prepare('s-title', BOX_ID)).toMatchObject({ ok: true })
+    const sent = await state.send('s-title', BOX_ID, true)
+    expect(sent.ok).toBe(true)
+    if (!sent.ok) throw new Error('send failed')
+    expect(sent.record.title).toBe('CC old chat')
+    expect(state.view().records['s-title']?.title).toBe('CC old chat')
+    expect(JSON.parse(readFileSync(join(home, 'cloud-sessions', 's-title.json'), 'utf8'))).toMatchObject({
+      title: 'CC old chat',
+    })
   })
 
   it('rechecks a live session without opening persistence', async () => {

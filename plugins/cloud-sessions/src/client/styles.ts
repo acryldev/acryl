@@ -56,6 +56,10 @@ const CSS = `
 .dshCloudDockMessageNote, .dshCloudDockNote { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0; font-size: 12px; }
 .dshCloudDockMessageNote p, .dshCloudDockNote p { margin: 0; }
 .dshCloudDockError { color: #f87171; }
+.dshCloudSavedCopy { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 12px; }
+.dshCloudSavedCopyLink { appearance: none; padding: 0; border: 0; background: transparent; color: #4d6bfe; font: inherit; cursor: pointer; }
+.dshCloudSavedCopyLink:hover, .dshCloudSavedCopyLink:focus-visible { text-decoration: underline; }
+.dshCloudSavedCopyPath { font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dsw-alias-label-secondary, inherit); overflow-wrap: anywhere; }
 .dshCloudDockActions { display: flex; justify-content: flex-end; gap: 8px; }
 `
 

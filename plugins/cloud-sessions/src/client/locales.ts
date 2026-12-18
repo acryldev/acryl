@@ -64,6 +64,8 @@ export type CloudLocaleKey =
   | 'turnRunningHint'
   | 'retryMerge'
   | 'savedCopy'
+  | 'showSavedCopy'
+  | 'hideSavedCopy'
   | 'tookBack'
   | 'workspaceNone'
   | 'workspaceSent'
@@ -140,8 +142,10 @@ export const en: Record<CloudLocaleKey, string> = {
   turnRunningHint: 'Follow the turn here, then press Bring it back when it finishes.',
   retryMerge: 'Try adding the turns again',
   savedCopy: "The box's copy is saved at {file}",
+  showSavedCopy: "Show the box's copy",
+  hideSavedCopy: "Hide the box's copy",
   tookBack:
-    'Took {thread} back: {turns} new {turnWord} from the box added here ({appended} log lines).',
+    'Took "{chat}" back: {turns} new {turnWord} from the box added here ({appended} log lines).',
   workspaceNone:
     'No project folder was sent: the session has no folder that exists on this computer.',
   workspaceSent: 'Sent the project folder {project}: commit {commit} on {branch}.',
@@ -218,7 +222,9 @@ export const zh: Record<CloudLocaleKey, string> = {
   turnRunningHint: '在这里跟随这一轮，结束后再按“带回来”。',
   retryMerge: '再次尝试添加这些轮次',
   savedCopy: 'box 的副本保存在 {file}',
-  tookBack: '已将 {thread} 带回：从 box 添加了 {turns} 个新轮次（{appended} 行日志）。',
+  showSavedCopy: '显示 box 的副本',
+  hideSavedCopy: '隐藏 box 的副本',
+  tookBack: '已将 “{chat}” 带回：从 box 添加了 {turns} 个新轮次（{appended} 行日志）。',
   workspaceNone: '没有发送项目文件夹：这个会话在这台电脑上没有存在的文件夹。',
   workspaceSent: '已发送项目文件夹 {project}：提交 {commit}，分支 {branch}。',
   newerCopy: 'box 已释放这个会话的更新副本，但这里还没有：请先把它带回来。',

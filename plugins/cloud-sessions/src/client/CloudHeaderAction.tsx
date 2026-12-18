@@ -4,17 +4,9 @@ import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { CloudActions, CloudStore } from './api.ts'
 import { CloudDialog } from './CloudDialog.tsx'
 import type { CloudLocaleKey } from './locales.ts'
+import { noSessions, type UseSessionsLike } from './sessions.ts'
 
-interface SessionRowLike {
-  readonly subagent?: unknown
-  readonly blank?: boolean | undefined
-}
-
-interface SessionListLike {
-  readonly byId: Readonly<Record<string, SessionRowLike | undefined>>
-}
-
-export type UseHeaderSessionsLike = <T>(selector: (state: SessionListLike) => T) => T
+export type UseHeaderSessionsLike = UseSessionsLike
 
 export interface CloudHeaderActionProps {
   readonly sessionId: string
@@ -23,9 +15,6 @@ export interface CloudHeaderActionProps {
   readonly store: CloudStore
   readonly useSessions?: UseHeaderSessionsLike | undefined
 }
-
-const noSessions: UseHeaderSessionsLike = <T,>(_selector: (state: SessionListLike) => T): T =>
-  undefined as T
 
 export function CloudHeaderAction({
   sessionId,
@@ -76,6 +65,7 @@ export function CloudHeaderAction({
           api={api}
           store={store}
           t={t}
+          useSessions={useSessions}
           onClose={() => {
             setOpen(false)
           }}

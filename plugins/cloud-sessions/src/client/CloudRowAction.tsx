@@ -4,16 +4,9 @@ import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { CloudActions, CloudStore } from './api.ts'
 import { CloudDialog } from './CloudDialog.tsx'
 import type { CloudLocaleKey } from './locales.ts'
+import { noSessions, type UseSessionsLike } from './sessions.ts'
 
-interface SessionRowLike {
-  readonly retainedBy?: { readonly mainView?: number } | undefined
-}
-
-interface SessionListLike {
-  readonly byId: Readonly<Record<string, SessionRowLike | undefined>>
-}
-
-export type UseSessionsLike = <T>(selector: (state: SessionListLike) => T) => T
+export type { UseSessionsLike } from './sessions.ts'
 
 export interface CloudRowActionProps {
   readonly sessionId: string
@@ -22,9 +15,6 @@ export interface CloudRowActionProps {
   readonly store: CloudStore
   readonly useSessions?: UseSessionsLike | undefined
 }
-
-const noSessions: UseSessionsLike = <T,>(_selector: (state: SessionListLike) => T): T =>
-  undefined as T
 
 function CloudIcon() {
   return (
@@ -81,6 +71,7 @@ export function CloudRowAction({
           api={api}
           store={store}
           t={t}
+          useSessions={useSessions}
           onClose={() => {
             setDialogOpen(false)
           }}

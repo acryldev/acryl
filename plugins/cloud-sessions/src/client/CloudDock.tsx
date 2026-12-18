@@ -5,6 +5,7 @@ import type { CloudRecordView, WorkspaceResultView } from '../shared.ts'
 import type { CloudActions, CloudStore } from './api.ts'
 import { errorMessage, fill, type Translate } from './format.ts'
 import type { CloudLocaleKey } from './locales.ts'
+import { noSessions, type UseSessionsLike } from './sessions.ts'
 
 export interface CloudDockProps {
   readonly sessionId: string
@@ -13,14 +14,42 @@ export interface CloudDockProps {
   readonly store: CloudStore
   readonly initialRecord?: CloudRecordView | undefined
   readonly onClose?: (() => void) | undefined
+  readonly useSessions?: UseSessionsLike | undefined
 }
 
 interface DockNote {
   readonly text: string
   readonly hint?: string
+  /** A saved copy whose path stays hidden behind the small "Show the box's copy" link. */
+  readonly file?: string
   readonly canRetry?: boolean
   readonly uncertain?: boolean
   readonly error?: boolean
+}
+
+interface Completion {
+  readonly text: string
+  readonly file?: string
+}
+
+/** A small link that reveals the saved copy's path; the main message stays short. */
+function SavedCopy({ file, t }: { readonly file: string; readonly t: Translate }): ReactNode {
+  const [shown, setShown] = useState(false)
+  return (
+    <span className="dshCloudSavedCopy">
+      <button
+        type="button"
+        className="dshCloudSavedCopyLink"
+        aria-expanded={shown}
+        onClick={() => {
+          setShown((value) => !value)
+        }}
+      >
+        {t(shown ? 'hideSavedCopy' : 'showSavedCopy')}
+      </button>
+      {shown && <code className="dshCloudSavedCopyPath">{fill(t('savedCopy'), { file })}</code>}
+    </span>
+  )
 }
 
 const workspaceNote = (
@@ -46,6 +75,7 @@ export function CloudDock({
   store,
   initialRecord,
   onClose,
+  useSessions,
 }: CloudDockProps): ReactNode {
   const view = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const record = view?.records[sessionId] ?? initialRecord
@@ -57,20 +87,30 @@ export function CloudDock({
   const [messageNote, setMessageNote] = useState<DockNote | null>(null)
   const [retryMessageId, setRetryMessageId] = useState<string | undefined>(undefined)
   const [dockNote, setDockNote] = useState<DockNote | null>(null)
-  const [completion, setCompletion] = useState<readonly string[] | null>(null)
+  const [completion, setCompletion] = useState<Completion | null>(null)
 
   useEffect(() => {
     if (record?.continueText !== undefined && !touchedDraft.current) setDraft(record.continueText)
   }, [record?.continueText])
 
+  const sessionsHook = useSessions ?? noSessions
+  const storedTitle = sessionsHook((state) => state.byId[sessionId]?.title)
+  const recordTitle = record?.title
+  // The chat's own title, from the sessions list or the record read from its log; the session id only when neither has one.
+  const chatName =
+    typeof storedTitle === 'string' && storedTitle.trim() !== ''
+      ? storedTitle.trim()
+      : typeof recordTitle === 'string' && recordTitle.trim() !== ''
+        ? recordTitle.trim()
+        : (record?.thread ?? sessionId)
+
   if (completion !== null) {
     return (
       <div className="dshCloudDock">
-        {completion.map((line, index) => (
-          <p key={index} className="dshCloudDockNote">
-            {line}
-          </p>
-        ))}
+        <div className="dshCloudDockNote">
+          <p>{completion.text}</p>
+          {completion.file !== undefined && <SavedCopy file={completion.file} t={t} />}
+        </div>
         {onClose !== undefined && (
           <div className="dshCloudDockActions">
             <button type="button" className="dshCloudButton" onClick={onClose}>
@@ -137,15 +177,15 @@ export function CloudDock({
     try {
       const result = await api.bringBack(sessionId)
       if (result.ok) {
-        setCompletion([
-          fill(t('tookBack'), {
-            thread: record.thread,
+        setCompletion({
+          text: fill(t('tookBack'), {
+            chat: chatName,
             turns: result.newTurns,
             turnWord: result.newTurns === 1 ? 'turn' : 'turns',
             appended: result.appended,
           }),
-          fill(t('savedCopy'), { file: result.file }),
-        ])
+          file: result.file,
+        })
         void store.refresh?.()
       } else if (result.reason === 'newer-copy') {
         setDockNote({ text: t('newerCopy'), error: true })
@@ -158,7 +198,7 @@ export function CloudDock({
       } else if (result.reason === 'not-merged') {
         setDockNote({
           text: result.message,
-          hint: fill(t('savedCopy'), { file: result.file }),
+          file: result.file,
           canRetry: true,
           error: true,
         })
@@ -181,24 +221,20 @@ export function CloudDock({
       const result = await api.retryMerge(sessionId)
       if (result.ok) {
         setDockNote(null)
-        setCompletion([
-          fill(t('tookBack'), {
-            thread: record.thread,
+        setCompletion({
+          text: fill(t('tookBack'), {
+            chat: chatName,
             turns: result.newTurns,
             turnWord: result.newTurns === 1 ? 'turn' : 'turns',
             appended: result.appended,
           }),
-          ...(record.release === undefined
-            ? []
-            : [fill(t('savedCopy'), { file: record.release.file })]),
-        ])
+          ...(record.release === undefined ? {} : { file: record.release.file }),
+        })
         void store.refresh?.()
       } else {
         setDockNote({
           text: result.message,
-          ...(record.release === undefined
-            ? {}
-            : { hint: fill(t('savedCopy'), { file: record.release.file }) }),
+          ...(record.release === undefined ? {} : { file: record.release.file }),
           canRetry: true,
           error: true,
         })
@@ -219,7 +255,7 @@ export function CloudDock({
       : {
           text: record.release.message,
           ...(record.status === 'released-unmerged'
-            ? { hint: fill(t('savedCopy'), { file: record.release.file }), canRetry: true }
+            ? { file: record.release.file, canRetry: true }
             : {}),
           error: true,
         }
@@ -341,6 +377,7 @@ export function CloudDock({
         >
           <p>{shownDockNote.text}</p>
           {shownDockNote.hint !== undefined && <p>{shownDockNote.hint}</p>}
+          {shownDockNote.file !== undefined && <SavedCopy file={shownDockNote.file} t={t} />}
           {shownDockNote.canRetry === true && (
             <button
               type="button"

@@ -14,12 +14,14 @@ import type {
 import type { CloudActions, CloudStore } from './api.ts'
 import { CloudDock } from './CloudDock.tsx'
 import { errorMessage, fill, type Translate } from './format.ts'
+import type { UseSessionsLike } from './sessions.ts'
 
 export interface CloudDialogProps {
   readonly sessionId: string
   readonly api: CloudActions
   readonly store?: CloudStore | undefined
   readonly t: Translate
+  readonly useSessions?: UseSessionsLike | undefined
   readonly onClose: () => void
 }
 
@@ -355,7 +357,7 @@ function BoxPicker({
   )
 }
 
-export function CloudDialog({ sessionId, api, store, t, onClose }: CloudDialogProps): ReactNode {
+export function CloudDialog({ sessionId, api, store, t, onClose, useSessions }: CloudDialogProps): ReactNode {
   const view =
     store === undefined ? undefined : useSyncExternalStore(store.subscribe, store.getSnapshot)
   const [phase, setPhase] = useState<Phase>(() =>
@@ -520,6 +522,7 @@ export function CloudDialog({ sessionId, api, store, t, onClose }: CloudDialogPr
             api={api}
             store={store ?? { getSnapshot: () => undefined, subscribe: () => () => {} }}
             initialRecord={phase.record}
+            useSessions={useSessions}
             onClose={onClose}
           />
         </div>

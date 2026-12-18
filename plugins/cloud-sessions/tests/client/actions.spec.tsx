@@ -151,13 +151,21 @@ function fakeApi(
 }
 
 const sessionsHook =
-  (openIds: readonly string[]): UseSessionsLike =>
+  (openIds: readonly string[], titles: Readonly<Record<string, string>> = {}): UseSessionsLike =>
   <T,>(
-    selector: (state: { byId: Record<string, { retainedBy?: { mainView?: number } }> }) => T,
+    selector: (
+      state: { byId: Readonly<Record<string, { retainedBy?: { mainView?: number }; title?: string }>> },
+    ) => T,
   ): T =>
     selector({
       byId: Object.fromEntries(
-        ['s1', 's2'].map((id) => [id, { retainedBy: openIds.includes(id) ? { mainView: 1 } : {} }]),
+        ['s1', 's2'].map((id) => [
+          id,
+          {
+            retainedBy: openIds.includes(id) ? { mainView: 1 } : {},
+            ...(titles[id] === undefined ? {} : { title: titles[id] }),
+          },
+        ]),
       ),
     })
 
@@ -363,6 +371,41 @@ describe('the chat-row Continue in the cloud action', () => {
     )
     const openCloud = screen.getByRole('button', { name: 'Open the cloud session' })
     expect(openCloud.getAttribute('title')).toBe('Open the cloud session')
+  })
+
+  it('opens the cloud panel in the dialog and names the chat by its title there too', async () => {
+    const api = fakeApi({
+      bringBack: {
+        ok: true,
+        file: '/home/session-move/s2/released.sqlite',
+        newTurns: 1,
+        appended: 6,
+      },
+    })
+    render(
+      <CloudRowAction
+        sessionId="s2"
+        t={t}
+        api={api}
+        store={new Store({ ...VIEW, records: { s2: makeRecord() } })}
+        useSessions={sessionsHook([], { s2: 'CC old chat' })}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Open the cloud session' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bring it back' }))
+    expect(
+      await within(dialog).findByText(
+        'Took "CC old chat" back: 1 new turn from the box added here (6 log lines).',
+      ),
+    ).toBeTruthy()
+    expect(
+      within(dialog).queryByText(/The box's copy is saved at \/home\/session-move\/s2\/released\.sqlite/),
+    ).toBeNull()
+    fireEvent.click(within(dialog).getByRole('button', { name: "Show the box's copy" }))
+    expect(
+      within(dialog).getByText("The box's copy is saved at /home/session-move/s2/released.sqlite"),
+    ).toBeTruthy()
   })
 
   it('shows refused reasons and a failed preflight check', async () => {
@@ -623,9 +666,21 @@ describe('the cloud dialog: token, boxes and move', () => {
 })
 
 describe('the cloud dock', () => {
-  const renderDock = (api: CloudActions, record: CloudRecordView = makeRecord()) => {
+  const renderDock = (
+    api: CloudActions,
+    record: CloudRecordView = makeRecord(),
+    useSessions?: UseSessionsLike,
+  ) => {
     const store = new Store({ ...VIEW, records: { s2: record } })
-    render(<CloudDock sessionId="s2" t={t} api={api} store={store} />)
+    render(
+      <CloudDock
+        sessionId="s2"
+        t={t}
+        api={api}
+        store={store}
+        {...(useSessions === undefined ? {} : { useSessions })}
+      />,
+    )
     return store
   }
 
@@ -687,7 +742,7 @@ describe('the cloud dock', () => {
     expect(api.messages).toEqual([])
   })
 
-  it('brings the session back and shows the new turns line', async () => {
+  it('brings the session back, falls back to the session id and hides the saved copy behind the link', async () => {
     const api = fakeApi({
       bringBack: {
         ok: true,
@@ -699,10 +754,58 @@ describe('the cloud dock', () => {
     renderDock(api)
     fireEvent.click(screen.getByRole('button', { name: 'Bring it back' }))
     expect(
-      await screen.findByText('Took s2 back: 1 new turn from the box added here (6 log lines).'),
+      await screen.findByText('Took "s2" back: 1 new turn from the box added here (6 log lines).'),
     ).toBeTruthy()
+    const savedCopy = "The box's copy is saved at /home/session-move/s2/released.sqlite"
+    expect(screen.queryByText(savedCopy)).toBeNull()
+    const show = screen.getByRole('button', { name: "Show the box's copy" })
+    expect(show.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(show)
+    expect(show.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText(savedCopy)).toBeTruthy()
+    const hide = screen.getByRole('button', { name: "Hide the box's copy" })
+    fireEvent.click(hide)
+    expect(screen.queryByText(savedCopy)).toBeNull()
+  })
+
+  it("names the chat by its title in the brought-back line, not by its session id", async () => {
+    const api = fakeApi({
+      bringBack: {
+        ok: true,
+        file: '/home/session-move/s2/released.sqlite',
+        newTurns: 1,
+        appended: 6,
+      },
+    })
+    renderDock(api, makeRecord(), sessionsHook([], { s2: 'CC 0.2.38 old chat' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Bring it back' }))
     expect(
-      screen.getByText("The box's copy is saved at /home/session-move/s2/released.sqlite"),
+      await screen.findByText(
+        'Took "CC 0.2.38 old chat" back: 1 new turn from the box added here (6 log lines).',
+      ),
+    ).toBeTruthy()
+    expect(screen.queryByText(/\bTook s2 back\b/)).toBeNull()
+  })
+
+  it('uses the title recorded when the chat moved when the sessions list has none', async () => {
+    const api = fakeApi({
+      bringBack: { ok: true, file: '/home/session-move/s2/released.sqlite', newTurns: 1, appended: 6 },
+    })
+    renderDock(api, makeRecord({ title: 'CC old chat' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Bring it back' }))
+    expect(
+      await screen.findByText('Took "CC old chat" back: 1 new turn from the box added here (6 log lines).'),
+    ).toBeTruthy()
+  })
+
+  it('uses the session id when the chat title is blank', async () => {
+    const api = fakeApi({
+      bringBack: { ok: true, file: '/home/session-move/s2/released.sqlite', newTurns: 2, appended: 9 },
+    })
+    renderDock(api, makeRecord(), sessionsHook([], { s2: '   ' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Bring it back' }))
+    expect(
+      await screen.findByText('Took "s2" back: 2 new turns from the box added here (9 log lines).'),
     ).toBeTruthy()
   })
 
@@ -757,10 +860,17 @@ describe('the cloud dock', () => {
       }),
     )
     expect(screen.getByText(en.retryMerge) !== null).toBe(true)
+    const savedCopy = "The box's copy is saved at /home/session-move/s2/released.sqlite"
+    expect(screen.queryByText(savedCopy)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: "Show the box's copy" }))
+    expect(screen.getByText(savedCopy)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Try adding the turns again' }))
     expect(
-      await screen.findByText('Took s2 back: 1 new turn from the box added here (6 log lines).'),
+      await screen.findByText('Took "s2" back: 1 new turn from the box added here (6 log lines).'),
     ).toBeTruthy()
+    expect(screen.queryByText(savedCopy)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: "Show the box's copy" }))
+    expect(screen.getByText(savedCopy)).toBeTruthy()
   })
 })
 
