@@ -1,5 +1,6 @@
-import { createHmac } from 'node:crypto'
+import { createHmac, randomUUID } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
+import { type CallEnvelope, signCall } from '../src/call-signature.ts'
 
 export const BOX = '11111111-1111-4111-8111-111111111111'
 export const OTHER = '22222222-2222-4222-8222-222222222222'
@@ -46,4 +47,29 @@ export function signed(body: string, secret = SECRET, timestamp = Math.floor(Dat
   const id = `msg_${Math.random().toString(16).slice(2)}`
   const signature = createHmac('sha256', secret).update(`${id}.${timestamp}.${body}`).digest('base64')
   return { 'webhook-id': id, 'webhook-timestamp': String(timestamp), 'webhook-signature': `v1,${signature}` }
+}
+
+/** The headers the platform signs an operation call with (spec 001 TD-013), plus the envelope headers. */
+export function signedCall(
+  path: string,
+  body: string,
+  envelope: CallEnvelope,
+  options: { secret?: Buffer; timestamp?: number; callId?: string; method?: string } = {},
+) {
+  const signature = signCall({
+    secret: options.secret ?? SECRET,
+    callId: options.callId ?? `call-${randomUUID()}`,
+    timestamp: options.timestamp ?? Math.floor(Date.now() / 1000),
+    method: options.method ?? 'POST',
+    path,
+    body,
+    envelope,
+  })
+  return {
+    'webboxes-org': envelope.org,
+    ...(envelope.callerBox ? { 'webboxes-caller-box': envelope.callerBox } : {}),
+    ...(envelope.person ? { 'webboxes-person': envelope.person } : {}),
+    ...(envelope.rule ? { 'webboxes-rule': envelope.rule } : {}),
+    ...signature,
+  }
 }

@@ -43,7 +43,10 @@ export function platformKit(env: PlatformEnv, fetchImpl: typeof fetch = fetch): 
   if (!ownId) throw new KitError('unauthorized', 'WEBBOXES_BOX_TOKEN is not a box credential. A box is given one when it is made.')
 
   const secret = Buffer.from(env.webhookSecret ?? '', 'base64')
-  const receiver = createReceiver({ verify: (headers, body) => verifiesDelivery(secret, headers, body) })
+  const receiver = createReceiver({
+    verify: (headers, body) => verifiesDelivery(secret, headers, body),
+    verifyCalls: { secret: env.webhookSecret ?? '' },
+  })
   const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${env.boxToken}` }
   let rpcId = 0
   let names: { at: number; byName: Map<string, string> } | undefined
@@ -113,7 +116,17 @@ export function platformKit(env: PlatformEnv, fetchImpl: typeof fetch = fetch): 
     const id = await resolve(box, options)
     const timeout = AbortSignal.timeout(options.timeoutMs ?? 120_000)
     const limits: CallOptions = { signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout, timeoutMs: 60_000 }
-    const rpc = (method: string, params: unknown) => post(`${id}/a2a`, { jsonrpc: '2.0', id: ++rpcId, method, params }, limits, what)
+    let currentTaskId: string | undefined
+    const rpc = async (method: string, params: unknown) => {
+      try {
+        return await post(`${id}/a2a`, { jsonrpc: '2.0', id: ++rpcId, method, params }, limits, what)
+      } catch (error) {
+        // the overall timeout fired during this request: exchange saw its signal aborted, but the caller asked for a timeout, not a cancellation
+        if (timeout.aborted && options.signal?.aborted !== true)
+          throw new KitError('timeout', `${what} did not finish in time.${currentTaskId ? ` Its task ${currentTaskId} may still be running.` : ''}`)
+        throw error
+      }
+    }
     let task = taskOf(
       await rpc('message/send', {
         message: { kind: 'message', role: 'user', messageId: crypto.randomUUID(), parts: [{ kind: 'text', text: message }], ...(options.contextId ? { contextId: options.contextId } : {}) },
@@ -121,6 +134,7 @@ export function platformKit(env: PlatformEnv, fetchImpl: typeof fetch = fetch): 
       }),
       what,
     )
+    currentTaskId = task.id
     // a blocking send waits a while on the platform; a longer task is looked at again until it ends or the time is up
     while (task.state === 'submitted' || task.state === 'working') {
       await sleep(options.pollMs ?? 1000, limits.signal).catch(() => {

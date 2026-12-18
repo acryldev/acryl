@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createKit, KitError, localKit } from '../src/index.ts'
-import { BOX, fakeBroker, gave, OTHER, SECRET, signed, TOKEN, toolResult } from './fake-broker.ts'
+import { BOX, fakeBroker, gave, OTHER, SECRET, signed, signedCall, TOKEN, toolResult } from './fake-broker.ts'
 
 const freePort = () =>
   new Promise<number>((resolve) => {
@@ -100,11 +100,12 @@ describe('SC-004: the same Blend, unchanged, in a box (platform provider)', () =
       WEBBOXES_WEBHOOK_SECRET: SECRET.toString('base64'),
     })
     try {
-      // the platform calls an operation of the box, with its envelope
+      // the platform calls an operation of the box, signed, with its envelope
+      const callBody = JSON.stringify({ n: 3 })
       const call = await fetch(`http://127.0.0.1:${box.port}/operations/echo.say`, {
         method: 'POST',
-        headers: { 'webboxes-org': 'org1', 'webboxes-person': 'u1', 'webboxes-caller-box': OTHER },
-        body: JSON.stringify({ n: 3 }),
+        headers: signedCall('/operations/echo.say', callBody, { org: 'org1', person: 'u1', callerBox: OTHER }),
+        body: callBody,
       })
       expect(await call.json()).toEqual({ said: { n: 3 }, by: 'accounting', from: OTHER, person: 'u1' })
 
@@ -112,7 +113,7 @@ describe('SC-004: the same Blend, unchanged, in a box (platform provider)', () =
       const body = JSON.stringify({ specversion: '1.0', id: 'evt_9', type: 'echo.ping', source: OTHER, time: 'now', data: { n: 4 } })
       const delivered = await fetch(`http://127.0.0.1:${box.port}/webboxes/events`, { method: 'POST', headers: signed(body), body })
       expect(delivered.status).toBe(200)
-      const seen = await fetch(`http://127.0.0.1:${box.port}/operations/echo.seen`, { method: 'POST', headers: { 'webboxes-org': 'org1' } })
+      const seen = await fetch(`http://127.0.0.1:${box.port}/operations/echo.seen`, { method: 'POST', headers: signedCall('/operations/echo.seen', '', { org: 'org1' }) })
       expect(await seen.json()).toEqual({ seen: [{ type: 'echo.ping', source: OTHER, data: { n: 4 } }] })
 
       // the box's own call goes out to the broker with the box credential
@@ -126,6 +127,25 @@ describe('SC-004: the same Blend, unchanged, in a box (platform provider)', () =
     } finally {
       await box.stop()
       await broker.close()
+    }
+  })
+})
+
+describe('local provider: no signatures', () => {
+  it('answers an unsigned call that carries the envelope and refuses a request without it, as before', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'webboxes-kit-'))
+    const kit = localKit({ name: 'solo', url: 'http://127.0.0.1:1', dir })
+    kit.boxes.offer('echo.say', (input, caller) => ({ input, caller }))
+    try {
+      const answer = await kit.handle(
+        new Request('http://box/operations/echo.say', { method: 'POST', headers: { 'webboxes-org': 'local', 'webboxes-caller-box': 'ledger' }, body: '{"n":1}' }),
+      )
+      expect(answer?.status).toBe(200)
+      expect(await answer?.json()).toEqual({ input: { n: 1 }, caller: { org: 'local', box: 'ledger' } })
+      expect((await kit.handle(new Request('http://box/operations/echo.say', { method: 'POST', body: '{}' })))?.status).toBe(404)
+    } finally {
+      await kit.close()
+      rmSync(dir, { recursive: true, force: true })
     }
   })
 })

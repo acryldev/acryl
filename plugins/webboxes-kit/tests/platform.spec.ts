@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { KitError, platformKit, type Kit } from '../src/index.ts'
-import { BOX, fakeBroker, gave, OTHER, said, SECRET, signed, TOKEN, toolResult } from './fake-broker.ts'
+import { BOX, fakeBroker, gave, OTHER, said, SECRET, signed, signedCall, TOKEN, toolResult } from './fake-broker.ts'
 
 let broker: Awaited<ReturnType<typeof fakeBroker>>
 let kit: Kit
@@ -167,18 +167,75 @@ describe('events.on', () => {
 })
 
 describe('boxes.offer', () => {
-  const callIn = (name: string, headers: Record<string, string>, body: unknown = { a: 1 }) =>
-    kit.handle(new Request(`http://box/operations/${name}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }))
+  const callIn = (name: string, headers: Record<string, string>, body: string | unknown = { a: 1 }) => {
+    const text = typeof body === 'string' ? body : JSON.stringify(body)
+    return kit.handle(new Request(`http://box/operations/${name}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: text }))
+  }
+  const PATH_ = '/operations/crm.deals.list'
+  const TEXT = JSON.stringify({ a: 1 })
+  const ENVELOPE = { org: 'org1', callerBox: OTHER, person: 'u1', rule: 'r1' }
 
-  it('answers a call that carries the broker\'s envelope, and tells the handler who it is for', async () => {
+  it('accepts a signed call and hands the handler the envelope the verifier returned', async () => {
     kit.boxes.offer('crm.deals.list', (input, caller) => ({ input, caller }))
-    const answer = await callIn('crm.deals.list', { 'webboxes-org': 'org1', 'webboxes-caller-box': OTHER, 'webboxes-person': 'u1', 'webboxes-rule': 'r1', traceparent: '00-a-b-01' })
-    expect(await answer?.json()).toEqual({ input: { a: 1 }, caller: { org: 'org1', box: OTHER, person: 'u1', rule: 'r1', traceparent: '00-a-b-01' } })
+    const headers = { ...signedCall(PATH_, TEXT, ENVELOPE), traceparent: '00-a-b-01' }
+    const answer = await callIn('crm.deals.list', headers, TEXT)
+    expect(answer?.status).toBe(200)
+    expect(await answer?.json()).toEqual({
+      input: { a: 1 },
+      caller: { org: 'org1', box: OTHER, person: 'u1', rule: 'r1', traceparent: '00-a-b-01' },
+    })
   })
 
-  it('does not answer a request that did not come through the broker', async () => {
-    kit.boxes.offer('crm.deals.list', () => ({}))
-    expect((await callIn('crm.deals.list', {}))?.status).toBe(404)
+  it('refuses a forged envelope, an old timestamp, a changed body, an unsigned call and a replay with one generic 401, never running the handler', async () => {
+    let calls = 0
+    kit.boxes.offer('crm.deals.list', () => {
+      calls += 1
+      return {}
+    })
+    const good = signedCall(PATH_, TEXT, ENVELOPE)
+    const old = signedCall(PATH_, TEXT, ENVELOPE, { timestamp: Math.floor(Date.now() / 1000) - 301 })
+    const changedBody = callIn('crm.deals.list', signedCall(PATH_, TEXT, ENVELOPE), JSON.stringify({ a: 2 }))
+    const refused = [
+      await callIn('crm.deals.list', { ...good, 'webboxes-org': 'org2' }, TEXT),
+      await callIn('crm.deals.list', old, TEXT),
+      await changedBody,
+      await callIn('crm.deals.list', { 'webboxes-org': 'org1', 'webboxes-person': 'u1' }, TEXT),
+      await callIn('crm.deals.list', {}, TEXT),
+    ]
+    expect(refused.map((answer) => answer?.status)).toEqual([401, 401, 401, 401, 401])
+    const bodies = await Promise.all(refused.map((answer) => answer?.text()))
+    expect(new Set(bodies).size).toBe(1)
+    expect(bodies[0]).toBe('{"error":"The call is not signed by the platform."}')
+    expect(calls).toBe(0)
+
+    expect((await callIn('crm.deals.list', good, TEXT))?.status).toBe(200)
+    expect(calls).toBe(1)
+    expect((await callIn('crm.deals.list', good, TEXT))?.status).toBe(401)
+    expect(calls).toBe(1)
+  })
+
+  it('reads WEBBOXES_ALLOW_UNSIGNED_CALLS at each call: unsigned is accepted only with the flag and all three headers absent', async () => {
+    kit.boxes.offer('crm.deals.list', (input, caller) => ({ input, caller }))
+    const envelopeOnly = { 'webboxes-org': 'org1', 'webboxes-caller-box': OTHER }
+    const previous = process.env.WEBBOXES_ALLOW_UNSIGNED_CALLS
+    try {
+      delete process.env.WEBBOXES_ALLOW_UNSIGNED_CALLS
+      expect((await callIn('crm.deals.list', envelopeOnly, TEXT))?.status).toBe(401)
+
+      process.env.WEBBOXES_ALLOW_UNSIGNED_CALLS = '1'
+      const unsigned = await callIn('crm.deals.list', envelopeOnly, TEXT)
+      expect(unsigned?.status).toBe(200)
+      expect(await unsigned?.json()).toEqual({ input: { a: 1 }, caller: { org: 'org1', box: OTHER } })
+      expect((await callIn('crm.deals.list', { ...envelopeOnly, 'webboxes-signature': 'v1,xxx' }, TEXT))?.status).toBe(401)
+      expect((await callIn('crm.deals.list', { ...envelopeOnly, 'webboxes-call-id': 'call-1' }, TEXT))?.status).toBe(401)
+      expect((await callIn('crm.deals.list', signedCall(PATH_, TEXT, { org: 'org1' }), TEXT))?.status).toBe(200)
+
+      delete process.env.WEBBOXES_ALLOW_UNSIGNED_CALLS
+      expect((await callIn('crm.deals.list', envelopeOnly, TEXT))?.status).toBe(401)
+    } finally {
+      if (previous === undefined) delete process.env.WEBBOXES_ALLOW_UNSIGNED_CALLS
+      else process.env.WEBBOXES_ALLOW_UNSIGNED_CALLS = previous
+    }
   })
 
   it('leaves every other path to the Blend', async () => {
