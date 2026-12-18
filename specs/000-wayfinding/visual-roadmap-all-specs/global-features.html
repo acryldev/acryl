@@ -59,7 +59,7 @@ code{font:500 12.5px "JetBrains Mono",monospace;background:#0f0f11;padding:1px 5
 <body>
 <div class="wrap">
 <h1>ACRYL, WebBoxes and all0e: every feature and where it stands</h1>
-<p class="lede">State on 2026-12-18, 15:00. NEW: Continue in the cloud proved from a fresh install with 4 fixes (releases running), voice worker live in production (off), price decided internally, Homebrew documented everywhere, PR #60 from Rifat merged. Planned milestones from the specs: see the last section. </p>
+<p class="lede">State on 2026-12-18, 18:00. NEW: acryl 0.4.4 released and proved from npm; Control Center fix found and shipping via framework 1.7.55; acryl.dev/blends store live; dentist Blend started; z370n test database closed. </p>
 
 <div class="tally" id="tally"></div>
 <div class="bar" id="bar"></div>
@@ -70,6 +70,9 @@ code{font:500 12.5px "JetBrains Mono",monospace;background:#0f0f11;padding:1px 5
 <li>NEW: Place your DeepSeek key on z370n: <code>umask 077; cat &gt; ~/.secure-upload/all0e/deepseek-key</code>, paste, Enter, Ctrl-D. Unlocks the test audio, the real paid call and the voice switch-on you approved.</li>
 <li>NEW: Morning test with the all0e agent: <code>docs/morning-test-2026-12-19.md</code> in the all0e repo. Start with smoke test Part A below and say "A passed"; bots go on right after.</li>
 <li>NEW: Is <code>~/.secure-upload/all0e/coolify-token</code> on z370n your rotated Coolify token? (The old one was printed once into an agent session; please rotate.)</li>
+<li>NEW: Before the tutor call: on z370n run <code>sudo scripts/local-supabase-firewall.sh apply</code> once (the local test database was open to the home network; now stopped).</li>
+<li>NEW: Check your router: nothing forwarded to z370n (192.168.178.33). And say whether I may stop the two dead forwarders on ports 8001/8002.</li>
+<li>NEW: Go-ahead for the two webboxes.ai changes (5 connectors; whole-project partner access) and for Plan A.</li>
 <li>Optional: a new webhook token so the voice worker redeploys on every push (steps in all0e docs/voice-agents.md).</li>
 <li>Optional: a GitLab runner on z370n so all0e checks never run out of minutes.</li>
 <li>all0e smoke test: <a href="#smoke">step by step below</a>, about 10 minutes. Ready now, the deploy fix is live.</li>
@@ -107,15 +110,15 @@ code{font:500 12.5px "JetBrains Mono",monospace;background:#0f0f11;padding:1px 5
 const S={live:"Live",built:"Built, not live",off:"Off in production",prog:"In progress",none:"Not built"};
 const A=[
 ["Durable sessions: local to cloud and back","The ACRYL agent session moves to a box, keeps running there from its last stored step, and comes back.",[
-["Move a session: acryl cloud list, send, message, watch, back","live","NEW: proved again from a fresh npm install as a new user (T102, 2026-12-18) and 4 real bugs fixed on main: model key not reaching the terminal agent, cloud refusing real terminal sessions (twice), resumed terminal showing an empty conversation. Releases acryl 0.4.4, session-move 0.3.1 and terminal runtime 0.3.1 carry the fixes to users (running now).","Nothing until the releases land."],
+["Move a session: acryl cloud list, send, message, watch, back","live","NEW: released 2026-12-18: acryl 0.4.4, session-move 0.3.1, terminal runtime 0.3.1 (npm and GitHub Latest match; Windows build fixed). Proved again from the published packages as a new user: install, stored key reaches the agent, LIGHTHOUSE turn, send to a box, the box answers, back, the reopened terminal shows both turns. Next: moving a session while it works (worker 1, Control Center first; terminal later as a /cloud command).","Nothing."],
 ["Durable resume (last stored step, cut-off tool call not repeated)","live","Proved: a box restarted mid-turn finished with exactly one answer; a cut-off tool call was not run again.","Restart the box during a turn."],
 ["Release to my computer, then take the file back","live","Data-loss bug found and fixed today: <code>acryl cloud back --file</code> takes the downloaded copy in, and send refuses while a newer released copy is not here. session-move 0.2.2, everyone has it.","Release on the box page, then <code>back --file</code>."],
-["Continue in the cloud button inside ACRYL", "live", "Live in Control Center 0.2.38 (GitHub release and the Blends store): hover a closed chat in History, press the cloud icon, the chat moves to a WebBoxes box and keeps going there; bring it back adds the box's new turns here. Proven from a fresh install on a real box. All 14 packages it needs are on npm. An open chat still needs the small DeepSeek Harness pull request.", "Install Control Center 0.2.38, open History, hover an older chat, press the cloud."]]],
+["Continue in the cloud button inside ACRYL", "prog", "NEW: found broken for real terminal sessions in Control Center 0.2.38 (old session-move inside); the fix is proven on AION end to end (send, box answers LIGHTHOUSE, Bring it back). Shipping it at the source: framework 1.7.55 with cloud-sessions 0.1.1 is publishing now, then Control Center 0.2.39 and its Blends store copy with the same proof.", "Nothing; I run the releases."]]],
 ["Attaching your own agent","Claude Code, Codex, Pi or any command attached to a box, shared at a chosen level.",[
 ["acryl attach / acryl cloud attach","live","Proved: attach, share session and results, detach. Watch is refused the session; Prompt and up read it.","Attach, share, detach."],
 ["Box page card and View session","built","Built; not yet seen in a signed-in browser.","<span class=mine>Your browser batch.</span>"]]],
 ["Sharing boxes with team members","Watch, Prompt, Deploy per box; Admin is the organization or project admin.",[
-["Box share levels Watch, Prompt, Deploy","live","Every level tested at the database today. A second real person is not tested yet.","<span class=mine>Needs the second account.</span>"],
+["Box share levels Watch, Prompt, Deploy","live","Every level tested at the database. NEW: shared terminal proven in a real browser: a second viewer watches live, the watcher's typing does not reach the shell, Take control offered. Waiting for you: partner access for a whole project (Extend, never shorten) and 5 new connectors, pictures sent.","<span class=mine>Go-ahead for the two held webboxes.ai changes.</span>"],
 ["Start, stop, restart, delete for every box","live","Fixed after the outage; CI fails on the same class of bug.","Press Start on a box."]]],
 ["Local Blend app to webboxes.ai, shared with the team","Make it on your computer, run it on webboxes.ai, invite people.",[
 ["Deploy to WebBoxes.ai (Control Center and acryl terminal)","live","Control Center 0.2.37 and acryl 0.4.3: opens the New WebBox form with the repo filled in.","Share to GitHub, then Deploy."],
@@ -130,7 +133,7 @@ const A=[
 ["Move to ..., keep-aside old copy, Delete the old copy","live","rehearsed for real: a box made on AION moved to the cloud by a token in 22 s, 123.5 MB, contents identical (arm64 to amd64).","<span class=mine>Your first move in the batch.</span>"],
 ["Agents may move a box to the cloud with a full token","live","Shown on the move and in the audit.","Ask an agent to move a box."]]],
 ["all0e: Bots SDK","An alternative to Telegram bots: your agents talk in all0e chat.",[
-["@all0e/bots SDK, Bots page, echo bot", "off", "Built and deployed, switched off until smoke test Part A. NEW: the pre-check fixed the echo bot (missing button, missing example settings), so the button step can pass. Channel definition for other platforms (T400) merged; native Matrix channel and identity linking in progress.", "<span class=mine>Smoke test Part A, then the bots steps in the morning test.</span>"],
+["@all0e/bots SDK, Bots page, echo bot", "off", "Off until smoke test Part A. NEW today: native Matrix channel for bots (T404) and one identity across platforms with a wrong-guess limit (T405), both deployed with flags off; the identity database change is prepared, not applied.", "<span class=mine>Smoke test Part A, then the bots steps.</span>"],
 ["Buttons in bot messages (S1.1)","built","merged into all0e main with a round-trip test; off with the bots until your smoke test.","Nothing yet."],
 ["Sales desk box for the Sales rep agent","built","Box sales-desk on the sandbox: inventory lookup, draft invoice, email draft (never sent), request for quotation from the customer's words. Called through the broker under rules; refusals say why. Doc handed to all0e.","Nothing yet: the voice agent side waits on all0e."]]],
 ["all0e: Voice Agents SDK","Programmable voice agents: tutor, speaking partner, board-meeting trainer, meeting participant.",[
@@ -144,7 +147,7 @@ const A=[
 ["Security: joining a stranger's all0e call", "live", "Live since 19:50 (4f79e11): only real call members may join; old phone builds still work.", "Your smoke test Part A step 3 (join a call) confirms it."],
 ["all0e.com updates reach production", "live", "Fixed at 19:50 (4f79e11). The cause: our hosting built with an older pnpm that laid out packages differently. The pnpm version is now pinned, so the hosting and our checks build the same way. The six blocked updates went out with it.", "Optional: say \"yes, add the GitLab runner on z370n\" so all0e checks never run out of minutes."]]],
 ["Blends store and apps","",[
-["One store on acrylblends.github.io and acryl.dev","live","Both read one catalog.","Search on both."],
+["One store on acrylblends.github.io and acryl.dev","live","NEW: acryl.dev/blends now has Browse by category (100 categories) and the full Blends store (filters, search, sidebar, cards), reading the same live catalog; checked in a browser at desktop and phone, light and dark.","Optional: the instant-update token ACRYL_DEV_DISPATCH_TOKEN; without it 15 minutes."],
 ["ACRYL Beat Maker, Composer 0.9.1","live","Media &gt; Music.","Create it from the store."],
 ["ACRYL DAW from the Blends store", "live", "Was a white screen: the store copy lacked its built page. Fixed in DAW 0.7.2; it was also hidden from Control Center's store before (missing template file), fixed too.", "Delete your DAW app, reinstall from the Blends store: the studio shows."],
 ["Blends store on acrylblends.github.io: screenshots, categories, search, Show more", "live", "Live at acrylblends.github.io/blends: Official and Community filters, category sidebar with subcategory pills, screenshot cards, search, 48 at a time with Show more, phone layout. Each card: View, Run on WebBoxes.ai (opens New box with the Blend filled in), and the npm create line with copy. Copy prompt: let your agent set it up on every card (checks the OS, Node.js with TypeScript support, npm, then creates and starts that exact Blend; proven on macOS, Linux and Windows). Open in Control Center filed as a ticket (needs an acryl:// link in the desktop app).", "Open acrylblends.github.io/blends, pick Media, Music, press Run on WebBoxes.ai on ACRYLDAW."],
@@ -157,7 +160,9 @@ const A=[
 ["Planned next: major milestones still open in the specs","Open tasks per spec on main (open / done). Priorities follow your list: durable sessions and cloud, voice and bots, sharing, local Blend to webboxes.ai, the connector.",[
 ["all0e voice and bots (all0e spec 028)","prog","Open: real test audio, real paid call, switch-on, billing, native Matrix channel and identity linking (in progress), local speech providers (held: model downloads), avatars (need model files), Telegram and Discord (need tokens). Phone numbers: research done, inbound first via Telnyx.","Morning test."],
 ["Hosts and machines (ACRYL 018)","prog","30 open / 26 done: your own machines are not yet tested with a real second machine.","<span class=mine>Machine code and second sandbox account.</span>"],
-["ACRYL refactor and tech debt (001)","prog","48 open / 68 done.","Nothing."],
+["webboxes.ai: permissions inside box apps (Plan A) and Git through the gate (Plan B)","none","NEW: both designed, nothing built. Recommended: Plan A first.","<span class=mine>Your go for Plan A on the recommended answers.</span>"],
+["Dentist clinic Blend (Healthcare > Dental), for Dr. Kolenz","prog","NEW: plan approved; DS_worker_blends_creator_1 builds it on Clinic Booking: German/English website, online booking with team accept, team admin, Austrian legal pages, your video in the hero. First slice: website, booking, appointment admin, with screenshots.","Later: Dr. Kolenz's consent for his real details."],
+["ACRYL refactor and tech debt (001)","prog","NEW: audited: 13 done, 6 out of date, 2 moved, 27 open, each with a next step (54b4a4639).","Nothing."],
 ["App OS (052)","prog","25 open / 33 done.","Nothing yet."],
 ["Launcher (050)","prog","20 open / 5 done.","Nothing yet."],
 ["Framework architecture (049)","prog","38 open / 3 done.","Nothing yet."],
