@@ -1,6 +1,6 @@
 ---
 name: acryl-diagnose-plugin
-description: Use when something you built misbehaves and the cause is unclear: PENDING, FAILED, invisible UI, stale code, doubled behavior after reload.
+description: "Use when something you built misbehaves and the cause is unclear: PENDING, FAILED, invisible UI, stale code, doubled behavior after reload."
 ---
 # Diagnose a plugin methodically
 

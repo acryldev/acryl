@@ -1,16 +1,17 @@
 /**
  * Settings > Agents: pick the default agent, choose Yolo or Manual permissions, set each agent's launch command
- * and arguments, see which agents are installed here, and follow a link to install the rest. It only shows
- * what the Host reports and sends one change at a time; the Host validates and stores everything.
+ * and arguments, see which agents are installed here, install, update and remove those the catalog can install without root, and
+ * follow a link for the rest. It only shows what the Host reports and sends one change at a time; the Host validates and stores everything.
  */
 
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { InjectFace, PropsRuntime } from '@acryldev/ui/frame'
 import type { AgentsState } from './agents-state.ts'
-import { defaultChoices, groupAgents } from './agents-section-model.ts'
+import { defaultChoices, groupAgents, installState } from './agents-section-model.ts'
 import { AddAgentForm } from './AddAgentForm.tsx'
 import { AgentRow } from './AgentRow.tsx'
-import { ExternalLinkIcon, Segmented } from './controls.tsx'
+import { Segmented } from './controls.tsx'
+import { InstallControls } from './InstallControls.tsx'
 import { AgentIcon } from '../tabs/AgentIcon.tsx'
 
 export interface AgentsSectionInjected {
@@ -26,10 +27,11 @@ export function AgentsSection({ agents }: AgentsSectionProps) {
 
 export function AgentsPanel({ agents }: AgentsSectionInjected) {
   const view = useSyncExternalStore(agents.subscribe, agents.getSettings)
+  const installs = useSyncExternalStore(agents.subscribe, agents.getInstalls)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Opening the section checks again which agents are installed.
-  useEffect(() => { void agents.refresh() }, [agents])
+  useEffect(() => { void agents.refresh(); void agents.refreshInstalls() }, [agents])
 
   if (view === null) return <section className="dshAgentsSection" aria-label="Agents"><p className="dshAgentsHint">Loading agents...</p></section>
 
@@ -37,7 +39,7 @@ export function AgentsPanel({ agents }: AgentsSectionInjected) {
   const change = (patch: Parameters<AgentsState['change']>[0]): Promise<void> => agents.change(patch)
   const refresh = (): void => {
     setBusy(true)
-    agents.refresh().finally(() => { setBusy(false) })
+    Promise.all([agents.refresh(), agents.refreshInstalls()]).finally(() => { setBusy(false) })
   }
 
   return (
@@ -92,14 +94,14 @@ export function AgentsPanel({ agents }: AgentsSectionInjected) {
         {groups.installed.length === 0 && <p className="dshAgentsHint">No agent was found on this machine. Pick one below to install it, or add your own.</p>}
         <ul className="dshAgentsList">
           {groups.installed.map(entry => (
-            <AgentRow key={entry.id} entry={entry} isDefault={view.defaultAgent === entry.id} onChange={change} onRemove={id => agents.remove(id)} />
+            <AgentRow key={entry.id} entry={entry} isDefault={view.defaultAgent === entry.id} onChange={change} onRemove={id => agents.remove(id)} installState={installState(entry, installs)} onInstall={id => agents.install(id)} onUninstall={id => agents.uninstall(id)} />
           ))}
         </ul>
       </div>
 
       <div className="dshAgentsBlock">
         <h4 className="dshAgentsSubheading">Try other agents that can be installed <span className="dshAgentsCount">{groups.available.length} agents</span></h4>
-        <p className="dshAgentsHint">Not found on this machine. The link opens each agent's install page; press Refresh after installing.</p>
+        <p className="dshAgentsHint">Not found on this machine. Install puts an agent in your own folder with no administrator rights; the link opens the install page of agents that need a system install. Press Refresh after installing by hand.</p>
         <ul className="dshAgentsList" data-available>
           {groups.available.map(entry => (
             <li key={entry.id} className="dshAgentsRow" data-agent-row={entry.id}>
@@ -109,9 +111,7 @@ export function AgentsPanel({ agents }: AgentsSectionInjected) {
                   <span className="dshAgentsRowLabel">{entry.label}</span>
                   <code className="dshAgentsRowCommand">{entry.defaultCommand}</code>
                 </div>
-                {entry.homepageUrl !== null && (
-                  <a className="dshAgentsIconLink" href={entry.homepageUrl} target="_blank" rel="noopener noreferrer" aria-label={`Install ${entry.label}`} title="Open the install page"><ExternalLinkIcon /></a>
-                )}
+                <InstallControls entry={entry} state={installState(entry, installs)} onInstall={id => agents.install(id)} onUninstall={id => agents.uninstall(id)} />
               </div>
             </li>
           ))}

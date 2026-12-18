@@ -7,7 +7,7 @@
 import { appendFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { Context, type FiberState } from '@deepseek-ai/cordis'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { streamSSE } from '../src/helpers/index.ts'
 import { apply, Acryl, Config, connectionOf, HTTPException, name, type Router } from '../src/index.ts'
 
@@ -266,65 +266,80 @@ describe('@acryldev/router lifecycle through Cordis', () => {
   })
 
   it('lets a request in flight finish inside the grace, untouched by disposal', async () => {
-    const ctx = root()
-    const fiber = ctx.plugin(provider, config)
-    await settle()
-    const router = ctx.router
-    let aborted = false
-    let release: () => void = () => {}
-    const gate = new Promise<void>(resolve => { release = resolve })
-    router.route('/', new Acryl().get('/save', async c => {
-      c.req.raw.signal.addEventListener('abort', () => { aborted = true }, { once: true })
-      await gate
-      return c.text('saved')
-    }))
-    const pending = get(router, '/save')
-    await settle()
-    const startedAt = Date.now()
-    const disposal = fiber.dispose()
-    await new Promise(resolve => setTimeout(resolve, 50))
-    release()
-    const answered = await pending
-    expect(answered.status).toBe(200)
-    expect(await answered.text()).toBe('saved')
-    await disposal
-    expect(aborted).toBe(false)
-    // Disposal waited for the request, not for the grace: well inside the grace plus the short abort settle.
-    expect(Date.now() - startedAt).toBeLessThan(config.disposeGraceMs + 300)
+    vi.useFakeTimers()
+    try {
+      const ctx = root()
+      const fiber = ctx.plugin(provider, config)
+      await vi.advanceTimersByTimeAsync(0)
+      const router = ctx.router
+      let aborted = false
+      let release: () => void = () => {}
+      const gate = new Promise<void>(resolve => { release = resolve })
+      router.route('/', new Acryl().get('/save', async c => {
+        c.req.raw.signal.addEventListener('abort', () => { aborted = true }, { once: true })
+        await gate
+        return c.text('saved')
+      }))
+      const pending = get(router, '/save')
+      await vi.advanceTimersByTimeAsync(0)
+      let disposed = false
+      const disposal = fiber.dispose().then(() => { disposed = true })
+      await vi.advanceTimersByTimeAsync(config.disposeGraceMs - 1)
+      expect(disposed).toBe(false)
+      expect(aborted).toBe(false)
+      release()
+      const answered = await pending
+      expect(answered.status).toBe(200)
+      expect(await answered.text()).toBe('saved')
+      await disposal
+      expect(aborted).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('aborts what is still in flight after the grace, answers 503 with Connection: close, and never lets a new request in', async () => {
-    const ctx = root()
-    const fiber = ctx.plugin(provider, { ...config, disposeGraceMs: 100 })
-    await settle()
-    const router = ctx.router
-    let aborted = false
-    let listening!: () => void
-    const listenerAttached = new Promise<void>(resolve => { listening = resolve })
-    let abortSeen!: () => void
-    const abortedEvent = new Promise<void>(resolve => { abortSeen = resolve })
-    router.route('/', new Acryl().get('/slow', async c => {
-      c.req.raw.signal.addEventListener('abort', () => { aborted = true; abortSeen() }, { once: true })
-      listening()
-      await new Promise<void>((_resolve, reject) => { c.req.raw.signal.addEventListener('abort', () => { reject(new Error('aborted')) }, { once: true }) })
-      return c.text('late')
-    }))
-    const pending = get(router, '/slow')
-    // The handler is running and listening before the stop begins: otherwise the grace can abort a signal whose listener is attached later, which the
-    // signal never replays, and the test would be observing a race it never meant to test (seen on the CI check under load).
-    await listenerAttached
+    vi.useFakeTimers()
+    try {
+      const ctx = root()
+      const fiber = ctx.plugin(provider, { ...config, disposeGraceMs: 100 })
+      await vi.advanceTimersByTimeAsync(0)
+      const router = ctx.router
+      let aborted = false
+      let listening!: () => void
+      const listenerAttached = new Promise<void>(resolve => { listening = resolve })
+      let abortSeen!: () => void
+      const abortedEvent = new Promise<void>(resolve => { abortSeen = resolve })
+      router.route('/', new Acryl().get('/slow', async c => {
+        c.req.raw.signal.addEventListener('abort', () => { aborted = true; abortSeen() }, { once: true })
+        listening()
+        await new Promise<void>((_resolve, reject) => { c.req.raw.signal.addEventListener('abort', () => { reject(new Error('aborted')) }, { once: true }) })
+        return c.text('late')
+      }))
+      const pending = get(router, '/slow')
+      // The handler is running and listening before the stop begins: otherwise the grace can abort a signal whose listener is attached later, which the
+      // signal never replays, and the test would be observing a race it never meant to test (seen on the CI check under load).
+      await listenerAttached
 
-    const startedAt = Date.now()
-    await fiber.dispose()
-    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(100)
-    // Await the abort itself, not a timer: the event is the observable fact this test is about.
-    await Promise.race([abortedEvent, new Promise<void>(resolve => { setTimeout(resolve, 1_000) })])
-    tlog(`dispose done aborted=${String(aborted)}`)
-    expect(aborted).toBe(true)
-    expect((await pending).status).toBe(499)
-    const refused = await get(router, '/slow')
-    expect(refused.status).toBe(503)
-    expect(refused.headers.get('connection')).toBe('close')
+      let disposed = false
+      const disposal = fiber.dispose().then(() => { disposed = true })
+      await vi.advanceTimersByTimeAsync(99)
+      expect(disposed).toBe(false)
+      expect(aborted).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      await disposal
+      expect(disposed).toBe(true)
+      // Await the abort itself, not a timer: the event is the observable fact this test is about.
+      await Promise.race([abortedEvent, new Promise<void>(resolve => { setTimeout(resolve, 1_000) })])
+      tlog(`dispose done aborted=${String(aborted)}`)
+      expect(aborted).toBe(true)
+      expect((await pending).status).toBe(499)
+      const refused = await get(router, '/slow')
+      expect(refused.status).toBe(503)
+      expect(refused.headers.get('connection')).toBe('close')
+    } finally {
+      vi.useRealTimers()
+    }
   }, 15_000)
 
   it('forwards the caller\'s own abort to the handler signal', async () => {
@@ -408,59 +423,72 @@ describe('@acryldev/router lifecycle through Cordis', () => {
   }, 15_000)
 
   it('aborts a request still inside an unloading plugin\'s middleware, but not one that middleware already passed on', async () => {
-    const { ctx, router } = await mountRouter()
-    let guardAborted = false
-    let handlerAborted = false
-    let release!: () => void
-    // The held request is inside the guard's middleware before the guard unloads: without this the removal can run first under load, when the
-    // request has not reached the middleware yet, and the test then checks an abort that was never owed.
-    let heldStarted!: () => void
-    const heldInGuard = new Promise<void>(resolve => { heldStarted = resolve })
-    const guard = ctx.plugin({
-      name: 'guard',
-      inject: ['router'],
-      apply(inner: Context): void {
-        inner.router.route('/', new Acryl()
-          .use('/held/*', async (c, next) => {
-            tlog(`guard listener attach tag=${tagOf(c.req.raw.signal)}`)
-            c.req.raw.signal.addEventListener('abort', () => { guardAborted = true; tlog(`guard listener fired tag=${tagOf(c.req.raw.signal)}`) }, { once: true })
-            const held = new Promise<void>((_resolve, reject) => { c.req.raw.signal.addEventListener('abort', () => { tlog('handler listener fired'); reject(new Error('aborted')) }, { once: true }) })
-            heldStarted()
-            await held
-            await next()
-          })
-          .use('/passed/*', async (_c, next) => { await next() }))
-      },
-    })
-    ctx.plugin({
-      name: 'handler',
-      inject: ['router'],
-      apply(inner: Context): void {
-        inner.router.route('/', new Acryl()
-          .get('/held/x', c => c.text('held'))
-          .get('/passed/x', c => streamSSE(c, async stream => {
-            stream.onAbort(() => { handlerAborted = true })
-            await stream.writeSSE({ data: 'open' })
-            await new Promise<void>(resolve => { release = resolve })
-          })))
-      },
-    })
-    await settle()
-    const held = get(router, '/held/x')
-    await heldInGuard
+    vi.useFakeTimers()
+    try {
+      const ctx = root()
+      ctx.plugin(provider, config)
+      await vi.advanceTimersByTimeAsync(0)
+      const router = ctx.router
+      let guardAborted = false
+      let handlerAborted = false
+      let release!: () => void
+      // The held request is inside the guard's middleware before the guard unloads: without this the removal can run first under load, when the
+      // request has not reached the middleware yet, and the test then checks an abort that was never owed.
+      let heldStarted!: () => void
+      const heldInGuard = new Promise<void>(resolve => { heldStarted = resolve })
+      const guard = ctx.plugin({
+        name: 'guard',
+        inject: ['router'],
+        apply(inner: Context): void {
+          inner.router.route('/', new Acryl()
+            .use('/held/*', async (c, next) => {
+              tlog(`guard listener attach tag=${tagOf(c.req.raw.signal)}`)
+              c.req.raw.signal.addEventListener('abort', () => { guardAborted = true; tlog(`guard listener fired tag=${tagOf(c.req.raw.signal)}`) }, { once: true })
+              const held = new Promise<void>((_resolve, reject) => { c.req.raw.signal.addEventListener('abort', () => { tlog('handler listener fired'); reject(new Error('aborted')) }, { once: true }) })
+              heldStarted()
+              await held
+              await next()
+            })
+            .use('/passed/*', async (_c, next) => { await next() }))
+        },
+      })
+      ctx.plugin({
+        name: 'handler',
+        inject: ['router'],
+        apply(inner: Context): void {
+          inner.router.route('/', new Acryl()
+            .get('/held/x', c => c.text('held'))
+            .get('/passed/x', c => streamSSE(c, async stream => {
+              stream.onAbort(() => { handlerAborted = true })
+              await stream.writeSSE({ data: 'open' })
+              await new Promise<void>(resolve => { release = resolve })
+            })))
+        },
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      const held = get(router, '/held/x')
+      await heldInGuard
 
-    const passed = await get(router, '/passed/x')
-    const reader = passed.body!.getReader()
-    await reader.read()
+      const passed = await get(router, '/passed/x')
+      const reader = passed.body!.getReader()
+      await reader.read()
 
-    const disposeStarted = Date.now()
-    await guard.dispose()
-    expect(Date.now() - disposeStarted).toBeGreaterThanOrEqual(2000)
-    expect(guardAborted).toBe(true)
-    expect((await held).status).toBe(499)
-    expect(handlerAborted).toBe(false)
-    release()
-    await expect(reader.read()).resolves.toMatchObject({ done: true })
+      let disposed = false
+      const disposal = guard.dispose().then(() => { disposed = true })
+      await vi.advanceTimersByTimeAsync(config.disposeGraceMs - 1)
+      expect(disposed).toBe(false)
+      expect(guardAborted).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      await disposal
+      expect(disposed).toBe(true)
+      expect(guardAborted).toBe(true)
+      expect((await held).status).toBe(499)
+      expect(handlerAborted).toBe(false)
+      release()
+      await expect(reader.read()).resolves.toMatchObject({ done: true })
+    } finally {
+      vi.useRealTimers()
+    }
   }, 15_000)
 
   it('keeps a request in flight through waitUntil until its task settles', async () => {
@@ -479,15 +507,25 @@ describe('@acryldev/router lifecycle through Cordis', () => {
   })
 
   it('gives up on a request that ignores the abort after the grace period instead of hanging disposal', async () => {
-    const ctx = root()
-    const fiber = ctx.plugin(provider, { trailingSlash: 'strict', disposeGraceMs: 30 })
-    await settle()
-    ctx.router.route('/', new Acryl().get('/stuck', c => { c.executionCtx.waitUntil(new Promise(() => undefined)); return c.text('x') }))
-    await get(ctx.router, '/stuck')
-    const started = Date.now()
-    await fiber.dispose()
-    expect(Date.now() - started).toBeLessThan(1000)
-    expect(fiber.state).toBe(DISPOSED)
+    vi.useFakeTimers()
+    try {
+      const ctx = root()
+      const fiber = ctx.plugin(provider, { trailingSlash: 'strict', disposeGraceMs: 30 })
+      await vi.advanceTimersByTimeAsync(0)
+      ctx.router.route('/', new Acryl().get('/stuck', c => { c.executionCtx.waitUntil(new Promise(() => undefined)); return c.text('x') }))
+      await get(ctx.router, '/stuck')
+      let disposed = false
+      const disposal = fiber.dispose().then(() => { disposed = true })
+      await vi.advanceTimersByTimeAsync(29)
+      expect(disposed).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      await vi.advanceTimersByTimeAsync(300)
+      await disposal
+      expect(disposed).toBe(true)
+      expect(fiber.state).toBe(DISPOSED)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

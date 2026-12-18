@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ACRYL Global Features</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* Design source: ACRYL Control Center's own look (dark #151517 ground, grid, white primary buttons, quiet mono labels), matched because this page is about that product family. */
+:root{--bg:#151517;--panel:#1c1c1f;--line:#2e2e33;--ink:#ececee;--mute:#9a9aa3;--live:#3ecf8e;--built:#6aa7ff;--off:#f2b544;--none:#ff6b5b;--prog:#c592ff}
+*{box-sizing:border-box;min-width:0}
+html,body{background:var(--bg);color:var(--ink);margin:0}
+body{font:15px/1.5 Inter,system-ui,sans-serif;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:56px 56px;background-attachment:fixed}
+.wrap{max-width:1240px;margin:0 auto;padding:32px max(4vw,16px) 64px;background:color-mix(in srgb,var(--bg) 92%,transparent)}
+h1{font:700 clamp(30px,4vw,44px)/1.05 "Space Grotesk",sans-serif;letter-spacing:-.02em;margin:0 0 8px}
+.lede{color:var(--mute);max-width:70ch;margin:0 0 24px}
+.tally{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.t{background:var(--panel);border:1px solid var(--line);padding:14px 16px}
+.t b{display:block;font:700 34px/1 "Space Grotesk",sans-serif}
+.t span{color:var(--mute);font-size:13px}
+.bar{display:flex;height:10px;margin:8px 0 28px;border:1px solid var(--line)}
+.bar i{display:block;height:100%}
+.block{background:var(--panel);border:1px solid var(--line);padding:16px 18px;margin-bottom:26px}
+.block h2{font:700 18px/1.2 "Space Grotesk",sans-serif;margin:0 0 10px}
+.block ol{margin:0;padding-left:20px}.block li{margin:4px 0}
+h3{font:700 20px/1.2 "Space Grotesk",sans-serif;margin:30px 0 4px}
+.area p{color:var(--mute);margin:0 0 10px;font-size:14px}
+.scroll{overflow-x:auto;border:1px solid var(--line);background:var(--panel)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font:500 12px "JetBrains Mono",monospace;color:var(--mute);padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td.f{font-weight:600;width:24%}
+td.s{white-space:nowrap;width:1%}
+.pill{display:inline-flex;align-items:center;gap:6px;font:500 12px "JetBrains Mono",monospace;padding:3px 8px;border:1px solid currentColor}
+.pill::before{content:"";width:7px;height:7px;background:currentColor}
+.live{color:var(--live)}.built{color:var(--built)}.off{color:var(--off)}.none{color:var(--none)}.prog{color:var(--prog)}
+code{font:500 12.5px "JetBrains Mono",monospace;background:#0f0f11;padding:1px 5px;overflow-wrap:anywhere}
+.mine{color:var(--off);font-weight:600}
+@media(max-width:700px){table{font-size:13px}thead{display:none}tr{display:grid;padding:10px 0;border-bottom:1px solid var(--line)}td{border:0;padding:4px 12px;width:auto!important}td.f{font-size:15px}}
+@media print{
+  /* Paper: light ink on white, no grid, whole rows kept together, A4 landscape. */
+  @page{size:A4 landscape;margin:12mm}
+  :root{--bg:#fff;--panel:#fff;--line:#d6d6dc;--ink:#151517;--mute:#55555e;--live:#0f8a55;--built:#2563c9;--off:#a86a00;--none:#c4321f;--prog:#7a3fc0}
+  body{background:#fff;font-size:11px}
+  .wrap{max-width:none;padding:0;background:#fff}
+  .scroll{overflow:visible}
+  tr,.t,.block{break-inside:avoid}
+  #smoke{break-inside:auto}
+  h3{break-after:avoid}
+  thead{display:table-header-group}
+  code{background:#f1f1f4}
+  a{color:inherit}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>ACRYL, WebBoxes and all0e: every feature and where it stands</h1>
+<p class="lede">State on 2026-12-18, 18:00. NEW: acryl 0.4.4 released and proved from npm; Control Center fix found and shipping via framework 1.7.55; acryl.dev/blends store live; dentist Blend started; z370n test database closed. </p>
+
+<div class="tally" id="tally"></div>
+<div class="bar" id="bar"></div>
+
+<div class="block">
+<h2>Unblock these first (only you can)</h2>
+<ol>
+<li>NEW: Place your DeepSeek key on z370n: <code>umask 077; cat &gt; ~/.secure-upload/all0e/deepseek-key</code>, paste, Enter, Ctrl-D. Unlocks the test audio, the real paid call and the voice switch-on you approved.</li>
+<li>NEW: Morning test with the all0e agent: <code>docs/morning-test-2026-12-19.md</code> in the all0e repo. Start with smoke test Part A below and say "A passed"; bots go on right after.</li>
+<li>NEW: Is <code>~/.secure-upload/all0e/coolify-token</code> on z370n your rotated Coolify token? (The old one was printed once into an agent session; please rotate.)</li>
+<li>NEW: Before the tutor call: on z370n run <code>sudo scripts/local-supabase-firewall.sh apply</code> once (the local test database was open to the home network; now stopped).</li>
+<li>NEW: Check your router: nothing forwarded to z370n (192.168.178.33). And say whether I may stop the two dead forwarders on ports 8001/8002.</li>
+<li>NEW: Go-ahead for the two webboxes.ai changes (5 connectors; whole-project partner access) and for Plan A.</li>
+<li>Optional: a new webhook token so the voice worker redeploys on every push (steps in all0e docs/voice-agents.md).</li>
+<li>Optional: a GitLab runner on z370n so all0e checks never run out of minutes.</li>
+<li>all0e smoke test: <a href="#smoke">step by step below</a>, about 10 minutes. Ready now, the deploy fix is live.</li>
+<li>Sales desk token for the sales rep: make a new dysprosium access token that reaches only one project, holding only the demo sales desk box, and put it on z370n. Do not use the existing token: every all0e customer would act with its rights. NEW: all0e now only accepts boxes on a server-side list (7bc78c5, empty until we add the demo box).</li>
+<li>A second sandbox account and a machine code: for the second-person sharing test and the connector register test.</li>
+<li>Decisions: the small DeepSeek Harness pull request; GHCR first publish.</li>
+</ol>
+</div>
+
+<div class="block" id="smoke">
+<h2>all0e smoke test, step by step (about 10 minutes)</h2>
+<p>You do the numbered steps. We watch the app, chat server and call server logs live while you do them, and switch bots on in between. Desktop browser is easiest.</p>
+<h3>Part A: you, nothing changed yet</h3>
+<ol>
+<li><b>Log in.</b> Open <a href="https://all0e.com/login">all0e.com/login</a> with your usual account. You should land on your messages or account page, no error.</li>
+<li><b>Post a message.</b> Open <a href="https://all0e.com/account/messages">all0e.com/account/messages</a>, open any chat, send <code>smoke test 1</code>. It should appear at once.</li>
+<li><b>Join a call.</b> In that chat, press the call button in the header. Simplest proof of both sides: join the same call from your phone (logged in to the same chat) for 30 seconds, speak, then hang up. If you skip the phone, only check that your own camera and microphone preview appears, and say so.</li>
+</ol>
+<p>Then comment on this line: <b>A passed</b>, or which step failed and what you saw.</p>
+<h3>Part B: us</h3>
+<p>We set <code>BOTS_API_ENABLED=true</code> on the all0e web app and redeploy, check that it started cleanly, and keep the rollback ready (back to false and redeploy, nothing else). We tell you here when it is done.</p>
+<h3>Part C: you, bots on</h3>
+<ol start="4">
+<li><b>Create a bot.</b> Open <a href="https://all0e.com/account/bots">all0e.com/account/bots</a>, create one named <code>Echo test</code>. Its token is shown once. Do not paste it into chat or email. Put it in a file on z370n only you write: in your own terminal run <code>ssh z370n</code>, then <code>umask 077; cat &gt; ~/.secure-upload/all0e/echo-bot-token</code>, paste the token, press Enter, then Ctrl-D. We start the echo bot on z370n from that file; it never appears in a chat.</li>
+<li><b>Message the bot.</b> Send <code>ping</code> to Echo test. It should answer <code>ping</code> within about 10 seconds.</li>
+<li><b>Tap the button</b> in the bot's message with a button. A short notice that your press was received should appear.</li>
+</ol>
+<p>After step 6 we stop the echo bot and you press Revoke on the bot in the Bots page (that proves revoking works). If anything fails in Part C we switch bots off again at once; no data is lost.</p>
+</div>
+
+<div id="areas"></div>
+</div>
+<script>
+{
+const S={live:"Live",built:"Built, not live",off:"Off in production",prog:"In progress",none:"Not built"};
+const A=[
+["Durable sessions: local to cloud and back","The ACRYL agent session moves to a box, keeps running there from its last stored step, and comes back.",[
+["Move a session: acryl cloud list, send, message, watch, back","live","NEW: released 2026-12-18: acryl 0.4.4, session-move 0.3.1, terminal runtime 0.3.1 (npm and GitHub Latest match; Windows build fixed). Proved again from the published packages as a new user: install, stored key reaches the agent, LIGHTHOUSE turn, send to a box, the box answers, back, the reopened terminal shows both turns. Next: moving a session while it works (worker 1, Control Center first; terminal later as a /cloud command).","Nothing."],
+["Durable resume (last stored step, cut-off tool call not repeated)","live","Proved: a box restarted mid-turn finished with exactly one answer; a cut-off tool call was not run again.","Restart the box during a turn."],
+["Release to my computer, then take the file back","live","Data-loss bug found and fixed today: <code>acryl cloud back --file</code> takes the downloaded copy in, and send refuses while a newer released copy is not here. session-move 0.2.2, everyone has it.","Release on the box page, then <code>back --file</code>."],
+["Continue in the cloud button inside ACRYL", "prog", "NEW: found broken for real terminal sessions in Control Center 0.2.38 (old session-move inside); the fix is proven on AION end to end (send, box answers LIGHTHOUSE, Bring it back). Shipping it at the source: framework 1.7.55 with cloud-sessions 0.1.1 is publishing now, then Control Center 0.2.39 and its Blends store copy with the same proof.", "Nothing; I run the releases."]]],
+["Attaching your own agent","Claude Code, Codex, Pi or any command attached to a box, shared at a chosen level.",[
+["acryl attach / acryl cloud attach","live","Proved: attach, share session and results, detach. Watch is refused the session; Prompt and up read it.","Attach, share, detach."],
+["Box page card and View session","built","Built; not yet seen in a signed-in browser.","<span class=mine>Your browser batch.</span>"]]],
+["Sharing boxes with team members","Watch, Prompt, Deploy per box; Admin is the organization or project admin.",[
+["Box share levels Watch, Prompt, Deploy","live","Every level tested at the database. NEW: shared terminal proven in a real browser: a second viewer watches live, the watcher's typing does not reach the shell, Take control offered. Waiting for you: partner access for a whole project (Extend, never shorten) and 5 new connectors, pictures sent.","<span class=mine>Go-ahead for the two held webboxes.ai changes.</span>"],
+["Start, stop, restart, delete for every box","live","Fixed after the outage; CI fails on the same class of bug.","Press Start on a box."]]],
+["Local Blend app to webboxes.ai, shared with the team","Make it on your computer, run it on webboxes.ai, invite people.",[
+["Deploy to WebBoxes.ai (Control Center and acryl terminal)","live","Control Center 0.2.37 and acryl 0.4.3: opens the New WebBox form with the repo filled in.","Share to GitHub, then Deploy."],
+["Update from GitHub (box page, agent tool, Control Center link)","live","A new push does not reach a box by itself; Update from GitHub takes it in, refuses unsaved work and conflicts. Boxes page filtered by repo: /dashboard/webboxes?repo=owner/name.","<span class=mine>Open that page once signed in.</span>"],
+["Private repo refused with a clear sentence","live","A private repo used to make a box restart forever; now refused before creating.","Try a private repo."],
+["Docs: Share your local app with your team","live","One page, the whole flow: webboxes.ai/docs/boxes/share-local-app. Screenshots after your batch.","Read it."]]],
+["Your own machines running boxes","WebBoxes hosted anywhere: a Mac or Linux machine of your organization runs the boxes.",[
+["@acryldev/connector 0.1.0 on npm (MIT)","live","Self-test passes from npm on z370n. Register, start, offline and removal not yet tested.","<span class=mine>Needs a machine code.</span>"],
+["Machines page, offline page, comes back by itself","live","Dry-run today on AION: offline message shown, box reopened by itself within seconds.","Stop the connector, open the box, start it again."],
+["Box images on GHCR","built","Publish workflow on main, manual only, needs the word publish; amd64 and arm64.","<span class=mine>Your yes for the first run.</span>"]]],
+["Moving boxes between the cloud and machines","",[
+["Move to ..., keep-aside old copy, Delete the old copy","live","rehearsed for real: a box made on AION moved to the cloud by a token in 22 s, 123.5 MB, contents identical (arm64 to amd64).","<span class=mine>Your first move in the batch.</span>"],
+["Agents may move a box to the cloud with a full token","live","Shown on the move and in the audit.","Ask an agent to move a box."]]],
+["all0e: Bots SDK","An alternative to Telegram bots: your agents talk in all0e chat.",[
+["@all0e/bots SDK, Bots page, echo bot", "off", "Off until smoke test Part A. NEW today: native Matrix channel for bots (T404) and one identity across platforms with a wrong-guess limit (T405), both deployed with flags off; the identity database change is prepared, not applied.", "<span class=mine>Smoke test Part A, then the bots steps.</span>"],
+["Buttons in bot messages (S1.1)","built","merged into all0e main with a round-trip test; off with the bots until your smoke test.","Nothing yet."],
+["Sales desk box for the Sales rep agent","built","Box sales-desk on the sandbox: inventory lookup, draft invoice, email draft (never sent), request for quotation from the customer's words. Called through the broker under rules; refusals say why. Doc handed to all0e.","Nothing yet: the voice agent side waits on all0e."]]],
+["all0e: Voice Agents SDK","Programmable voice agents: tutor, speaking partner, board-meeting trainer, meeting participant.",[
+["Sales rep voice agent: calls a client or takes a client's call, writes down the words, acts in a webboxes.ai Blend box","built","merged into all0e main, off in production. Proved with a scripted voice and a fake sales-desk: both call directions, live transcript, your spoken yes before each write. Reviewed by the all0e agent: keys encrypted and never logged, the switch hides all 4 pages and 13 routes, a confirmation cannot be used twice; one bug fixed (calls over 2 minutes broke). Daily spend limit now enforced (merged, database applied): refused at the cap, stopped mid-call, 30-minute call bound. Being switched to DeepSeek speech (TTS $0.45 per 10k characters, STT $0.116 per hour, list prices) as the default.","<span class=mine>The two items above, for a real call.</span>"],
+["Library choices from your research written into the all0e plan","live","Merged into all0e main (0d503c2): a 43-row decision table in spec 028 research.md and 22 new tasks in three slices: S3 open local speech, S4 avatars, S5 bots in other chat apps. LiveKit Agents JS stays the runtime (already used): open local speech (sherpa-onnx, Kokoro, Qwen3-ASR/TTS, whisper.cpp, Silero VAD), browser avatars (TalkingHead, HeadTTS, HeadAudio, three-vrm), server avatars (MuseTalk, LiveTalking, LiteAvatar), Koishi/Satori as a later bots edge, LiteLLM not in the first version.","Nothing yet."],
+["Voice Agents SDK: profiles, templates, pages, spend limit, feedback report", "built", "Voice Agents SDK on all0e main, off in production: agent profiles, 3 templates (blank, speaking partner = language tutor, sales rep), personality (instructions, opening line, languages, learner level, corrections, turn-taking), New agent and agent pages in 5 languages, Talk to it now, add an agent to a running call, daily spend limit that stops a running call, feedback report in chat, transcript kept only if you choose.", "After the local proof: make a speaking-partner tutor, talk 5 minutes, read the report in chat."],
+["Speech: DeepSeek speech-to-text and text-to-speech", "built", "Built in and each half proven against DeepSeek's real service with your key (speech to text, text to speech, the deepseek-flash model). NEW: its voice speaks 10 languages; English is the only European one. The check that stops languages it cannot speak is merged (0045db2). Listening has no Ukrainian or Czech. NEW: you chose DeepSeek plus ElevenLabs; the all0e agent is removing OpenAI voice (shuts down 2027-01-06) and picking ElevenLabs per agent language (T190, in progress).", "Nothing yet: part of the full call test."],
+["Price competitive with other voice-agent firms", "live", "NEW: decided by you 2026-12-18: EUR 0.05 per minute, actions free, EUR 6 starter credit, in the internal docs only; publicly the price will be announced, and a test guards that no number appears. Our cost is about EUR 0.02 per minute (DeepSeek, or ElevenLabs for German). Billing (how customers pay) is not built yet.", "Later: choose the payment provider."],
+["A full spoken conversation in a real call", "prog", "NEW: voice worker runs in production (idle, flags off) with a proven rollback, image 761 MB; scripted tutor and sales calls and an automated check (speech events injected) pass. Next: record real test audio, one real paid DeepSeek call, then switch voice agents on (you approved, after the tests).", "<span class=mine>Your DeepSeek key on z370n, then the tutor call in the morning test.</span>"],
+["Digital persona you can see (avatar)", "prog", "Step 1 live on all0e.com (b1a2ca4): an animated cloud shows the AI agent in its call tile and moves when it speaks or listens; tiles know which participant is an agent. Next steps of the plan are unchanged. Planned in steps from your research. 1) Animated cloud that moves with the voice: live. 2) Talking human face: a stock character with moving lips, in the browser (TalkingHead) or on a server (MuseTalk, LiveTalking, LiteAvatar): planned, not started. 3) Your own face: only with your consent and GDPR handling, later. Today an agent in a call shows a plain AI agent badge.", "Nothing yet."],
+["Security: joining a stranger's all0e call", "live", "Live since 19:50 (4f79e11): only real call members may join; old phone builds still work.", "Your smoke test Part A step 3 (join a call) confirms it."],
+["all0e.com updates reach production", "live", "Fixed at 19:50 (4f79e11). The cause: our hosting built with an older pnpm that laid out packages differently. The pnpm version is now pinned, so the hosting and our checks build the same way. The six blocked updates went out with it.", "Optional: say \"yes, add the GitLab runner on z370n\" so all0e checks never run out of minutes."]]],
+["Blends store and apps","",[
+["One store on acrylblends.github.io and acryl.dev","live","NEW: acryl.dev/blends now has Browse by category (100 categories) and the full Blends store (filters, search, sidebar, cards), reading the same live catalog; checked in a browser at desktop and phone, light and dark.","Optional: the instant-update token ACRYL_DEV_DISPATCH_TOKEN; without it 15 minutes."],
+["ACRYL Beat Maker, Composer 0.9.1","live","Media &gt; Music.","Create it from the store."],
+["ACRYL DAW from the Blends store", "live", "Was a white screen: the store copy lacked its built page. Fixed in DAW 0.7.2; it was also hidden from Control Center's store before (missing template file), fixed too.", "Delete your DAW app, reinstall from the Blends store: the studio shows."],
+["Blends store on acrylblends.github.io: screenshots, categories, search, Show more", "live", "Live at acrylblends.github.io/blends: Official and Community filters, category sidebar with subcategory pills, screenshot cards, search, 48 at a time with Show more, phone layout. Each card: View, Run on WebBoxes.ai (opens New box with the Blend filled in), and the npm create line with copy. Copy prompt: let your agent set it up on every card (checks the OS, Node.js with TypeScript support, npm, then creates and starts that exact Blend; proven on macOS, Linux and Windows). Open in Control Center filed as a ticket (needs an acryl:// link in the desktop app).", "Open acrylblends.github.io/blends, pick Media, Music, press Run on WebBoxes.ai on ACRYLDAW."],
+["Agent template on the frame chat","live","Merged: new agent apps open in the frame with the IDE chat; the chat built a plugin in the proof. NEW: already shipped in @acryldev/blends 1.7.54 (checked in the npm package).","Create an app from the agent Blend."]]],
+["Reliability","",[
+["CI red on release prep and from my template merge", "live", "All ACRYL checks green. Three flaky tests fixed properly overnight (timers controlled, a race on app restart closed), not loosened.", "Nothing."],
+["57 security alerts on the ACRYL repo (3 critical)","live","NEW: all 57 fixed and on main (bf3f45000); GitHub shows 0 open alerts. Full test on z370n from a fresh copy passed, plus a real start of the app on a test home; GitHub checks green. Two test problems found on the way are fixed too (d0960eddc): a test that called a real model when a key was set, and Node 24.14 support.","Nothing."],
+["npm releases of the sub-packages and Homebrew","live","Trust renewed; 6 packages published through the workflow. We publish to npm only now (GitHub copies stay private for reference). NEW: brew install acryl is in Homebrew's main list (0.4.3) and documented in 34 repos; the release script no longer touches the old tap.","Optional: say whether to delete the old red npm-release records."],
+["Start and stop check after every deploy","built","Inactive until a sandbox token and alert target.","<span class=mine>Your decision.</span>"]]],
+["Planned next: major milestones still open in the specs","Open tasks per spec on main (open / done). Priorities follow your list: durable sessions and cloud, voice and bots, sharing, local Blend to webboxes.ai, the connector.",[
+["all0e voice and bots (all0e spec 028)","prog","Open: real test audio, real paid call, switch-on, billing, native Matrix channel and identity linking (in progress), local speech providers (held: model downloads), avatars (need model files), Telegram and Discord (need tokens). Phone numbers: research done, inbound first via Telnyx.","Morning test."],
+["Hosts and machines (ACRYL 018)","prog","30 open / 26 done: your own machines are not yet tested with a real second machine.","<span class=mine>Machine code and second sandbox account.</span>"],
+["webboxes.ai: permissions inside box apps (Plan A) and Git through the gate (Plan B)","none","NEW: both designed, nothing built. Recommended: Plan A first.","<span class=mine>Your go for Plan A on the recommended answers.</span>"],
+["Dentist clinic Blend (Healthcare > Dental), for Dr. Kolenz","prog","NEW: plan approved; DS_worker_blends_creator_1 builds it on Clinic Booking: German/English website, online booking with team accept, team admin, Austrian legal pages, your video in the hero. First slice: website, booking, appointment admin, with screenshots.","Later: Dr. Kolenz's consent for his real details."],
+["ACRYL refactor and tech debt (001)","prog","NEW: audited: 13 done, 6 out of date, 2 moved, 27 open, each with a next step (54b4a4639).","Nothing."],
+["App OS (052)","prog","25 open / 33 done.","Nothing yet."],
+["Launcher (050)","prog","20 open / 5 done.","Nothing yet."],
+["Framework architecture (049)","prog","38 open / 3 done.","Nothing yet."],
+["Harness engine swap (028)","none","50 open, not started.","Your decision when."],
+["Agent plugin ecosystem (021) and plugin ideas (057)","none","23 and 30 open, mostly ideas.","Your pick."],
+["Blueprints for 100 categories (Blends 020)","none","98 open / 3 done.","Your pick."]]]
+];
+const esc=s=>s;
+const all=A.flatMap(a=>a[2]);
+const n=k=>all.filter(r=>r[1]===k).length;
+const order=["live","prog","built","off","none"];
+document.getElementById("tally").innerHTML=order.map(k=>`<div class="t"><b class="${k}">${n(k)}</b><span>${S[k]}</span></div>`).join("");
+document.getElementById("bar").innerHTML=order.map(k=>`<i style="width:${n(k)/all.length*100}%;background:var(--${k})" title="${S[k]}"></i>`).join("");
+let id=0;
+document.getElementById("areas").innerHTML=A.map(([t,p,rows])=>`<section class="area"><h3>${t}</h3>${p?`<p>${p}</p>`:""}<div class="scroll"><table><thead><tr><th>Feature</th><th>Status</th><th>Where it stands</th><th>What to test</th></tr></thead><tbody>${rows.map(([f,s,w,x])=>`<tr id="f${++id}"><td class="f">${f}</td><td class="s"><span class="pill ${s}">${S[s]}</span></td><td>${w}</td><td>${x}</td></tr>`).join("")}</tbody></table></div></section>`).join("");
+}
+</script>
+</body>
+</html>

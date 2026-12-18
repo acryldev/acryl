@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { access, chmod, type FileHandle, open, realpath, symlink } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "../src/kernel/context/index.ts";
@@ -182,14 +182,23 @@ describe("NodeExecutionEnv filesystem", () => {
 		expect(getOrThrow(await env.exists("nested/child/file.txt", BACKGROUND_CONTEXT))).toBe(false);
 	});
 
-	it("expands home-relative paths and file URLs", async () => {
+	it("expands home-relative paths against the home it is given, and file URLs", async () => {
 		const root = createTempDir();
-		const env = new NodeExecutionEnv({ cwd: root });
+		const home = join(root, "the-home");
+		const env = new NodeExecutionEnv({ cwd: root, home });
 		expect(getOrThrow(await env.absolutePath("~/pi-node-env-test", BACKGROUND_CONTEXT))).toBe(
-			join(homedir(), "pi-node-env-test"),
+			join(home, "pi-node-env-test"),
 		);
+		expect(getOrThrow(await env.absolutePath("~", BACKGROUND_CONTEXT))).toBe(home);
 		const filePath = join(root, "file with spaces.txt");
 		expect(getOrThrow(await env.absolutePath(pathToFileURL(filePath).href, BACKGROUND_CONTEXT))).toBe(filePath);
+	});
+
+	it("takes no home from the machine: without a home option a leading ~ is an ordinary relative path", async () => {
+		const root = createTempDir();
+		const env = new NodeExecutionEnv({ cwd: root });
+		expect(getOrThrow(await env.absolutePath("~/x", BACKGROUND_CONTEXT))).toBe(join(root, "~", "x"));
+		expect(getOrThrow(await env.absolutePath("~", BACKGROUND_CONTEXT))).toBe(join(root, "~"));
 	});
 
 	it("returns fileInfo for files, directories, and symlinks without following symlinks", async () => {

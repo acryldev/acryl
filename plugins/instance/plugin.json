@@ -12,6 +12,7 @@
     "/storage": "storage.ts",
     "/bundle": "bundle.ts",
     "/home": "home.ts",
-    "/bundle-overlay": "bundle-overlay.ts"
+    "/bundle-overlay": "bundle-overlay.ts",
+    "/program-state": "program-state.ts"
   }
 }

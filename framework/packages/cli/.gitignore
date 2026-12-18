@@ -1,4 +1,6 @@
 plugins/
+# A template's own plugins (the agent template's agent-tools) are source, not the package's staged plugins copy.
+!templates/agent/plugins/
 docs/
 lib/
 pack/

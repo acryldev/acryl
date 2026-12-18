@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
-import { appRoot, CREATE_SPEC, DOOR, forwardCommand, INSTALL_CLI, launcherCommand, npmExec } from '../forward.js'
+import { appRoot, CREATE_SPEC, DOOR, forwardCommand, INSTALL_CLI, launcherCommand, npmExec, readySteps } from '../forward.js'
 
 const execPath = '/usr/bin/node'
 const base = { env: {}, platform: 'linux', cwd: '/work/shop', execPath, exists: () => false, home: '/h/.acryl', terminal: false }
@@ -22,6 +22,10 @@ test('in a terminal the new app then starts, as create-acrylblends would have st
   assert.deepEqual({ ...steps[2], label: undefined }, { label: undefined, command: 'npm', args: ['run', 'dev'], cwd: resolve('/work/shop', 'shop') })
   assert.match(steps[2].label, /cd shop && npm run dev/u)
   for (const flag of ['--no-start', '--bare']) assert.equal(forwardCommand(['new', 'shop', flag], { ...base, terminal: true }).steps.length, 2)
+  const terminal = readySteps(forwardCommand(['new', 'shop'], { ...base, terminal: true }).steps)
+  assert.equal(terminal.ready.length, 2)
+  assert.match(terminal.after[0].label, /^starting shop/u)
+  assert.deepEqual(readySteps(forwardCommand(['new', 'shop', '--no-start'], { ...base, terminal: true }).steps).after, [])
   assert.equal(forwardCommand(['new', 'shop'], base).steps.length, 2)
 })
 

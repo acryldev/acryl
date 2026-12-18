@@ -13,6 +13,8 @@ import type { DesktopLayoutState } from '@acryldev/app-shell/client'
 import type { AppCanvasState } from './canvas/app-canvas.ts'
 import { AppCanvas } from './canvas/AppCanvas.tsx'
 import type { AppReloadStore } from './app-reload.ts'
+import { initialsOf, LEVEL_NAMES, type PresenceStore } from './presence.ts'
+import { mayView, SessionPanel } from './SessionPanel.tsx'
 import type { FrameStateStore } from './frame-state.ts'
 import type { SelectedElement, SelectionStore } from './selection.ts'
 import type { FrameViewState } from './view-state.ts'
@@ -37,6 +39,8 @@ export interface BlendsFrameInjected {
   readonly frameState: FrameStateStore
   /** Whether the app's last code was refused (a syntax error): the bar says so while the canvas keeps the last good app. */
   readonly appReload: AppReloadStore
+  /** Who has the frame open (WebBoxes spec 039); absent in a frame without it. */
+  readonly presence?: PresenceStore
   readonly view: FrameViewState
   /** The Dark/Light switch in the top bar. */
   readonly themeSwitch: ThemeSwitch
@@ -56,9 +60,54 @@ export interface BlendsFrameInjected {
   readonly desktop?: DesktopApp
 }
 
-export type BlendsFrameProps = PropsRuntime<'root'> & PropsRenderSlots<'main' | 'rightbar' | 'shell.overlay' | 'sidebar.settings'> & BlendsFrameInjected
+export type BlendsFrameProps = PropsRuntime<'root'> & PropsRenderSlots<'main' | 'rightbar' | 'shell.overlay' | 'sidebar.settings' | 'workspace.session.action'> & BlendsFrameInjected
 
 /** Outside a desktop product the bar names the app as its package does. */
+const NO_PRESENCE: Pick<PresenceStore, 'getSnapshot' | 'subscribe'> = { getSnapshot: () => ({ people: [], me: null }), subscribe: () => () => {} }
+
+/** The people who have the frame open: shown once there is someone besides this page, and "watching" for a person at the watch level. */
+function PresenceStrip({ presence }: { readonly presence: Pick<PresenceStore, 'getSnapshot' | 'subscribe'> }) {
+  const { people: rows, me } = useStore(presence)
+  const watching = me?.level === 1
+  // The tab of the agent whose session is open; the panel goes when that agent leaves or stops sharing.
+  const [viewing, setViewing] = useState<string | null>(null)
+  const close = useCallback(() => { setViewing(null) }, [])
+  // An attached agent (`acryl attach`, spec 039 FR-015) is a row of its own: shown beside the people, never counted as one.
+  const people = rows.filter(row => row.agent === null)
+  const agents = rows.filter(row => row.agent !== null)
+  const open = viewing === null ? undefined : agents.find(row => row.tab === viewing && mayView(row, me))
+  if (people.length < 2 && agents.length === 0 && !watching) return null
+  const shown = people.slice(0, 5)
+  const agentLine = (row: (typeof agents)[number]) => `${row.name ?? 'Someone'} · ${row.agent ?? ''} · ${row.status ?? 'attached'}`
+  const names = [
+    ...people.map(person => `${person.name ?? 'Someone'}${person.level === null ? '' : ` (${LEVEL_NAMES[person.level] ?? person.level})`}${me !== null && person.id !== null && person.id === me.id ? ' - you' : ''}`),
+    ...agents.map(agentLine),
+  ]
+  return (
+    <span className="acrylBlendsPresence" role="status" aria-label={`Here now: ${names.join(', ')}`} title={`Here now:\n${names.join('\n')}`}>
+      <span className="acrylBlendsPeople">
+        {shown.map((person, index) => (
+          <span key={person.id ?? `page-${String(index)}`} className="acrylBlendsPerson" data-level={person.level ?? undefined}>{initialsOf(person.name)}</span>
+        ))}
+        {people.length > shown.length && <span className="acrylBlendsPerson acrylBlendsPersonMore">+{people.length - shown.length}</span>}
+      </span>
+      {people.length > 1 && <small>{people.length} here</small>}
+      {agents.map(row => (
+        <span key={`${row.id ?? ''}:${row.agent ?? ''}`} className="acrylBlendsAgentRow">
+          <span className="acrylBlendsAgent" data-status={row.status ?? 'attached'} title={`${agentLine(row)}\n${row.shared ? 'Their own agent: they share its session with people who have Prompt access.' : 'Their own agent: its conversation is private; what it changes in the box shows like anyone\'s change.'}`}>
+            {initialsOf(row.name)} · {row.agent}
+          </span>
+          {mayView(row, me)
+            ? <button type="button" className="acrylBlendsAgentView" aria-pressed={viewing === row.tab} onClick={() => { setViewing(viewing === row.tab ? null : row.tab) }}>View session</button>
+            : row.shared && <small className="acrylBlendsAgentNeeds" title="This session is shown to people with Prompt access. Ask the box's owner to raise your level.">session shared, Prompt access needed</small>}
+        </span>
+      ))}
+      {open !== undefined && <SessionPanel row={open} onClose={close} />}
+      {watching && <span className="acrylBlendsWatching" title="You can watch this box but not change it. Changing it needs the Prompt level; ask the owner.">Watching</span>}
+    </span>
+  )
+}
+
 const NO_DESKTOP: Pick<DesktopApp, 'getSnapshot' | 'subscribe'> = { getSnapshot: () => undefined, subscribe: () => () => {} }
 
 function useStore<T>(store: { getSnapshot(): T; subscribe(listener: () => void): () => void }): T {
@@ -103,10 +152,11 @@ const SelectIcon = () => (
   </svg>
 )
 
-export function BlendsFrame({ layout, sidebar, canvas, selection, frameState, appReload, view, themeSwitch, chats, versions, gitSync, tabs, tools, feedback, branches, branchChats, switchRequests, desktop, renderSlot }: BlendsFrameProps) {
+export function BlendsFrame({ layout, sidebar, canvas, selection, frameState, appReload, presence, view, themeSwitch, chats, versions, gitSync, tabs, tools, feedback, branches, branchChats, switchRequests, desktop, renderSlot }: BlendsFrameProps) {
   const state = useStore(frameState)
   const label = useStore(desktop ?? NO_DESKTOP)?.name
   const appError = useStore(appReload).error
+  const watching = useStore(presence ?? NO_PRESENCE).me?.level === 1
   const frameView = useStore(view)
   const scheme = useStore(themeSwitch)
   const activePanelId = useSyncExternalStore(layout.panelInfo.subscribe, () => layout.panelInfo.getSnapshot().activePanelId)
@@ -229,6 +279,7 @@ export function BlendsFrame({ layout, sidebar, canvas, selection, frameState, ap
             Not reloaded: {appError}
           </span>
         )}
+        <PresenceStrip presence={presence ?? NO_PRESENCE} />
         <span className="acrylBlendsGrow" />
         {versionsLabel !== '' && (
           <small className="acrylBlendsVersions" title="Your Blend's version (blend.yaml) and the ACRYL Blends framework it runs on">
@@ -280,6 +331,7 @@ export function BlendsFrame({ layout, sidebar, canvas, selection, frameState, ap
         <aside className="acrylBlendsLeft" aria-label="Branches and versions" hidden={!leftOpen}>
           {state.status === 'ready' && (
             <LeftPanel
+              watching={watching}
               state={state.state}
               readState={() => frameState.current()}
               chats={chats}
@@ -295,6 +347,7 @@ export function BlendsFrame({ layout, sidebar, canvas, selection, frameState, ap
               }}
               onVersionLabel={setVersionLabel}
               gitSync={gitSync}
+              renderSessionAction={(sessionId) => renderSlot('workspace.session.action', { sessionId })}
             />
           )}
           {state.status === 'error' && <p className="acrylBlendsNote" data-error>{state.message}</p>}
@@ -325,6 +378,7 @@ export function BlendsFrame({ layout, sidebar, canvas, selection, frameState, ap
         </main>
         <aside className="acrylBlendsRight" aria-label="Agents" hidden={!rightOpen}>
           <RightPanel
+            watching={watching}
             chats={chats}
             tabs={tabs}
             tools={tools}
@@ -338,6 +392,7 @@ export function BlendsFrame({ layout, sidebar, canvas, selection, frameState, ap
             renderDetails={(width: number): ReactNode => renderSlot('rightbar', { width, viewportWidth: Math.max(window.innerWidth, 768), canShow: width >= 300 })}
             details={details}
             sidebar={sidebar}
+            renderSessionAction={(sessionId) => renderSlot('workspace.session.action', { sessionId })}
           />
         </aside>
         {/* The inner borders, as grab areas: invisible, a few px over the border, the resize cursor on hover; double-click restores the default. */}

@@ -40,18 +40,21 @@ exec "$here/lib/${exe}" "$@"
 `
 }
 
-/** The menu entry; Exec and Icon name the launcher and icon the PKGBUILD installs. */
-export function desktopEntry({ exe, product, description }) {
-  return `[Desktop Entry]
-Type=Application
-Name=${product}
-Comment=${description}
-Exec=${exe} %U
-Icon=${exe}
-Terminal=false
-Categories=Development;
-StartupWMClass=${product}
-`
+/** The menu entry; Exec and Icon name the launcher and icon the PKGBUILD installs. Protocols (T111) add the x-scheme-handler MimeType lines. */
+export function desktopEntry({ exe, product, description, protocols = [] }) {
+  const mime = protocols.length === 0 ? '' : `MimeType=${protocols.map((scheme) => `x-scheme-handler/${scheme}`).join(';')};\n`
+  return (
+    '[Desktop Entry]\n' +
+    'Type=Application\n' +
+    `Name=${product}\n` +
+    `Comment=${description}\n` +
+    `Exec=${exe} %U\n` +
+    `Icon=${exe}\n` +
+    'Terminal=false\n' +
+    'Categories=Development;\n' +
+    `StartupWMClass=${product}\n` +
+    mime
+  )
 }
 
 /** The tarball a release carries for a CPU: `ACRYL-Control-Center-linux-x64.tar.gz`. */

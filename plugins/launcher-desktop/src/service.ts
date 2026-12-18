@@ -3,6 +3,7 @@
  * The list is the registry `<home>/apps.json` (`acryl-launcher`, the same file `acryl apps` and the terminal read); what runs is held here, in
  * memory, because the launcher records no port: an app is "running" when this service started it and it has not ended.
  */
+import { randomUUID } from 'node:crypto'
 import { basename, delimiter, join } from 'node:path'
 import {
   addApp, addToApplications, APP_NAME, canPushWorkflows, INSTALL_CLI, TEAM_RELEASE_CLI, TEAM_RELEASE_SAY, appNameProblem, APP_MARKER, blendOf, blendVersionOf, clearGithub, githubOf, githubClientId, githubEnv, inspectApp, maskKey, modelEnv, pollGithubSignIn,
@@ -11,10 +12,11 @@ import {
 } from '@acryldev/launcher'
 import type {
   GithubPollView, GithubStartView, GithubView,
-  AppSharePlanRequest, AppSharePlanView, AppShareRequest, AppShareResponse, AppRunState, AppView, BlendView, HealthView, InstallerView, JobView, NewAppRequest, PluginCatalogView, PluginPullResponse, PluginView, PublishPlanRequest, PublishPlanView, PublishRequest, PublishResponse, StateResponse, Surface,
+  AppSharePlanRequest, AppSharePlanView, AppShareRequest, AppShareResponse, AppRunState, AppView, BlendView, HealthView, IncomingLink, InstallerView, JobView, NewAppRequest, PluginCatalogView, PluginPullResponse, PluginView, PublishPlanRequest, PublishPlanView, PublishRequest, PublishResponse, StateResponse, Surface,
 } from './contract.ts'
 import { ACCOUNT_NAME, BLEND_ID, BLEND_SOURCE, LICENSE_ID, MAKEABLE_SURFACES, PLUGIN_NAME } from './contract.ts'
 import { DoorUnavailable, type Door, type DoorAnswer } from './door.ts'
+import { parseBlendLink, REGISTRY_UNREADABLE_PROBLEM, unknownBlendProblem } from './link.ts'
 import { appEnvironment, type Command, type Run, type Runner } from './runner.ts'
 import { originOf, selfUpdateCommand, selfView, type SelfFiles } from './self-update.ts'
 
@@ -53,6 +55,9 @@ export interface LauncherPorts {
 const ADDRESS = /https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+[^\s'")\]]*/u
 const TAIL_LINES = 12
 const BLENDS_FRESH_MS = 60_000
+/** A page can fire links in a loop: after this many link posts in the window, further ones are ignored (the route answers 429). */
+export const LINK_RATE_MAX = 5
+export const LINK_RATE_WINDOW_MS = 10_000
 /** Where built installers go, per app: `<home>/installers/<app id>/` (spec 052 T021). */
 const INSTALLERS_DIR = 'installers'
 /** The packer's last line: `pack-blank-mac: done: <file> (<size> MB)` (framework/scripts/pack-blank-mac.mjs). */
@@ -108,6 +113,10 @@ export class LauncherService {
   #job: Job | undefined
   #blends: { at: number, list: readonly BlendView[] } | undefined
   #pluginCatalog: { at: number, view: PluginCatalogView } | undefined
+  /** The one pending link request from the OS (a Blend to confirm, or a refusal), until the screen acknowledges it. */
+  #incoming: IncomingLink | undefined
+  /** When the last link posts arrived, for the rate limit. */
+  #linkTimes: number[] = []
 
   #signIn: { readonly clientId: string, readonly deviceCode: string, readonly until: number } | undefined
   /** Apps just made whose `npm install` is running (`#install`), by id. */
@@ -144,7 +153,40 @@ export class LauncherService {
     const at = this.#job
     const job = at === undefined ? null : { name: at.name, kind: at.kind, line: at.line, status: at.status, step: at.step, since: at.since, output: at.output.trimEnd(), ...at.message === undefined ? {} : { message: at.message }, ...at.installer === undefined ? {} : { installer: at.installer }, ...at.link === undefined ? {} : { link: at.link } }
     const self = this.#self()
-    return { apps, appsFolder: this.#ports.appsFolder, starters: STARTERS, job, ...self === undefined ? {} : { self } }
+    return { apps, appsFolder: this.#ports.appsFolder, starters: STARTERS, job, ...self === undefined ? {} : { self }, ...this.#incoming === undefined ? {} : { incoming: this.#incoming } }
+  }
+
+  /**
+   * A link from the OS (`acryl://blend/<registry id>`, T111): validate its exact shape, then require the id to be in the registry catalog. A valid
+   * link becomes the one pending request (the Blend for the screen to confirm); anything else becomes a refusal for the screen to show. Never
+   * creates an app, runs a command or fetches the link. Returns undefined when the rate limit drops it (the pending request stays as it was).
+   */
+  async openLink(rawUrl: string): Promise<IncomingLink | undefined> {
+    const now = Date.now()
+    this.#linkTimes = this.#linkTimes.filter(at => now - at < LINK_RATE_WINDOW_MS)
+    if (this.#linkTimes.length >= LINK_RATE_MAX) return undefined
+    this.#linkTimes.push(now)
+    const parsed = parseBlendLink(rawUrl)
+    if (!parsed.ok) return this.#requestLink({ problem: parsed.problem })
+    let list: readonly BlendView[]
+    try {
+      list = await this.blends()
+    } catch {
+      return this.#requestLink({ problem: REGISTRY_UNREADABLE_PROBLEM })
+    }
+    const blend = list.find(item => item.id === parsed.id)
+    if (blend === undefined) return this.#requestLink({ problem: unknownBlendProblem(parsed.id) })
+    return this.#requestLink({ blend })
+  }
+
+  /** The screen has seen the pending link request (shown it or put it away): clear it so the next state read does not show it again. */
+  ackIncoming(nonce: string): void {
+    if (this.#incoming?.nonce === nonce) this.#incoming = undefined
+  }
+
+  #requestLink(request: { readonly blend: BlendView } | { readonly problem: string }): IncomingLink {
+    this.#incoming = { nonce: randomUUID(), ...request }
+    return this.#incoming
   }
 
   #view(entry: AppEntry): AppView {

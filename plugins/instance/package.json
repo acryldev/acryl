@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/instance",
-  "version": "0.1.5",
+  "version": "0.2.2",
   "description": "Where the app keeps things (home, port, run lock), chosen once from the environment or the project folder.",
   "license": "MIT",
   "repository": {
@@ -45,7 +45,11 @@
       "types": "./lib/types/bundle-overlay.d.ts",
       "default": "./lib/bundle-overlay.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./program-state": {
+      "types": "./lib/types/program-state.d.ts",
+      "default": "./lib/program-state.js"
+    }
   },
   "dependencies": {},
   "peerDependencies": {

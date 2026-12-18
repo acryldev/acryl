@@ -49,7 +49,7 @@ function schema<I, O>(vendor: string, validate: (input: unknown) => Result<O>) {
 const isObject = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
 
-const DEFAULT_MODEL: ModelRef = { provider: "deepseek", modelId: "deepseek-v4-flash" };
+const DEFAULT_MODEL: ModelRef = { provider: "deepseek", modelId: "deepseek-flash" };
 
 function nonEmptyString(value: unknown, path: string, issues: Issue[]): string | undefined {
 	if (typeof value === "string" && value.trim() !== "") return value;

@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest'
+import { runAs } from '@acryldev/node-server/person'
+import { FRAME_SPEAKER_PATH } from '../src/contract.ts'
+import { RACE_MS, startedTurn, TurnSpeakers } from '../src/speaker.ts'
+import { frameRoutes } from '../src/index.ts'
+
+describe('who asked each turn in a shared box', () => {
+  it('gives the note to the turn that starts next, also when the turn starts first, and only within the race window', () => {
+    let now = 1000
+    const speakers = new TurnSpeakers(() => now)
+    speakers.note('chat-1', { id: 'd', name: 'Dana' })
+    now = 1200
+    speakers.started('chat-1', 1)
+    // The prompt beat the note to the Host: the turn waits for it.
+    now = 5000
+    speakers.started('chat-1', 2)
+    now = 5300
+    speakers.note('chat-1', { id: 'a', name: 'Alex' })
+    // A turn nobody asked for (a task, a timer): no note within the window.
+    now = 20_000
+    speakers.started('chat-1', 3)
+    now = 20_000 + RACE_MS + 1
+    speakers.note('chat-1', { id: 'a', name: 'Alex' })
+    expect(speakers.of('chat-1')).toEqual({ 1: 'Dana', 2: 'Alex' })
+    expect(speakers.of('chat-2')).toEqual({})
+  })
+
+  it('reads a turn number only from a turn/start event', () => {
+    expect(startedTurn({ type: 'turn/start', data: { turn: 4 } })).toBe(4)
+    expect(startedTurn({ type: 'turn/end', data: { turn: 4 } })).toBeUndefined()
+    expect(startedTurn({ type: 'turn/start', data: null })).toBeUndefined()
+  })
+
+  it('notes the gate\'s person, nobody on a laptop, and answers the names by turn', async () => {
+    const speakers = new TurnSpeakers()
+    const app = frameRoutes({ state: () => Promise.reject(new Error('not asked')), speakers })
+    const headers = { host: '127.0.0.1:43120', origin: 'http://127.0.0.1:43120', 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' }
+    const connection = { connection: { remoteAddress: '127.0.0.1', localPort: 43120 } }
+    const post = (body: unknown) => app.fetch(new Request(`http://127.0.0.1:43120${FRAME_SPEAKER_PATH}`, { method: 'POST', headers, body: JSON.stringify(body) }), connection)
+    // No person (a laptop): accepted, nothing noted.
+    expect((await post({ session: 'chat-1' })).status).toBe(202)
+    expect((await runAs({ id: undefined, name: 'Dana', level: 2 }, () => post({ session: 'chat-1' }))).status).toBe(202)
+    speakers.started('chat-1', 2)
+    expect((await post({ nope: true })).status).toBe(400)
+    const answer = await app.fetch(new Request(`http://127.0.0.1:43120${FRAME_SPEAKER_PATH}?session=chat-1`, { headers }), connection)
+    expect(await answer.json()).toEqual({ turns: { 2: 'Dana' } })
+  })
+})

@@ -609,7 +609,10 @@ describe("streamed partials", () => {
 		retained.push((await heapInUse()) - before);
 		await submission.wait(context);
 		const commits = frames.length;
-		expect(commits).toBeGreaterThan(500);
+		// Enough frames that a copy per commit would blow the bound below: 200 x the 120 KB text is 24 MB, over the 20 MB
+		// limit, while the frames are few enough for Windows, whose timer floor (about 15.6 ms) caps the commit cadence at
+		// some 64 a second (about 250 frames in this stream; POSIX reaches thousands).
+		expect(commits).toBeGreaterThan(200);
 		// The two 140 KB strings, the watcher's recorded frames and the rest of the stream: about 3 MB. Sliced append ops
 		// made the watcher's view hold a copy of the text per commit: well over 100 MB.
 		for (const bytes of retained) expect(bytes).toBeLessThan(20_000_000);

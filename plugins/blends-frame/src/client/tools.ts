@@ -7,6 +7,7 @@
 import {
   TerminalRegistry,
   XTERM_CSS,
+  browserStreamUrl,
   createWorkspaceFilesApi,
   createWorkspaceGitApi,
   createWorkspacePtyApi,
@@ -25,9 +26,10 @@ export interface FrameTools {
 /** The mockup's terminal: `.term { background: #0a0a0b; color: #cfcfd4; font-size: 12px }`. */
 const TERMINAL_APPEARANCE = { background: '#0a0a0b', foreground: '#cfcfd4', fontSize: 12 }
 
-export function createFrameTools(): FrameTools {
+/** @param watching - whether this page's person only watches the box: their terminals follow the read-only stream. */
+export function createFrameTools(watching: () => boolean = () => false): FrameTools {
   return {
-    terminals: new TerminalRegistry({ appearance: TERMINAL_APPEARANCE }),
+    terminals: new TerminalRegistry({ appearance: TERMINAL_APPEARANCE, urlFor: (id, cursor) => browserStreamUrl(id, cursor, watching()) }),
     pty: createWorkspacePtyApi(),
     files: createWorkspaceFilesApi(),
     git: createWorkspaceGitApi(),

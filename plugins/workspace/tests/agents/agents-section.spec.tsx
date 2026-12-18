@@ -23,6 +23,9 @@ function fakeApi(initial: AgentSettingsView) {
     add: vi.fn(async () => []),
     remove: vi.fn(async () => []),
     settings: async () => current,
+    installView: async () => { throw new Error('no install routes') },
+    install: vi.fn(async () => { throw new Error('no install routes') }),
+    uninstall: vi.fn(async () => { throw new Error('no install routes') }),
     change: async (patch) => {
       changes.push(patch)
       if (patch.permissions !== undefined) current = { ...current, permissions: patch.permissions }

@@ -3,7 +3,7 @@ import { Acryl } from '@acryldev/blends'
 import { error } from '@acryldev/loopback-http'
 import { INVALID_JSON, jsonBody, jsonContent, ownPage, privateApi, readJson, type ReportError } from '@acryldev/loopback-http/router'
 import {
-  LAUNCHER_ADD_PATH, LAUNCHER_ADE_PATH, LAUNCHER_APPLICATIONS_PATH, LAUNCHER_ASSISTANT_FOLDER_PATH, LAUNCHER_BLENDS_PATH, LAUNCHER_BUILD_PATH, LAUNCHER_PLUGIN_CATALOG_PATH, LAUNCHER_TEAM_RELEASE_PATH, LAUNCHER_PLUGIN_PULL_PATH, LAUNCHER_PLUGINS_PATH, LAUNCHER_PUBLISH_PATH, LAUNCHER_PUBLISH_PLAN_PATH, LAUNCHER_SHARE_PATH, LAUNCHER_GITHUB_PATH, LAUNCHER_GITHUB_START_PATH, LAUNCHER_GITHUB_POLL_PATH, LAUNCHER_GITHUB_DISCONNECT_PATH, LAUNCHER_SHARE_PLAN_PATH, LAUNCHER_API_PREFIX, LAUNCHER_HEALTH_PATH, LAUNCHER_NEW_PATH, LAUNCHER_REMOVE_PATH, LAUNCHER_START_PATH, LAUNCHER_STATE_PATH, LAUNCHER_STOP_PATH, LAUNCHER_UPDATE_PATH, LAUNCHER_UPDATE_SELF_PATH,
+  LAUNCHER_ADD_PATH, LAUNCHER_ADE_PATH, LAUNCHER_APPLICATIONS_PATH, LAUNCHER_ASSISTANT_FOLDER_PATH, LAUNCHER_BLENDS_PATH, LAUNCHER_BUILD_PATH, LAUNCHER_LINK_ACK_PATH, LAUNCHER_LINK_PATH, LAUNCHER_PLUGIN_CATALOG_PATH, LAUNCHER_TEAM_RELEASE_PATH, LAUNCHER_PLUGIN_PULL_PATH, LAUNCHER_PLUGINS_PATH, LAUNCHER_PUBLISH_PATH, LAUNCHER_PUBLISH_PLAN_PATH, LAUNCHER_SHARE_PATH, LAUNCHER_GITHUB_PATH, LAUNCHER_GITHUB_START_PATH, LAUNCHER_GITHUB_POLL_PATH, LAUNCHER_GITHUB_DISCONNECT_PATH, LAUNCHER_SHARE_PLAN_PATH, LAUNCHER_API_PREFIX, LAUNCHER_HEALTH_PATH, LAUNCHER_NEW_PATH, LAUNCHER_REMOVE_PATH, LAUNCHER_START_PATH, LAUNCHER_STATE_PATH, LAUNCHER_STOP_PATH, LAUNCHER_UPDATE_PATH, LAUNCHER_UPDATE_SELF_PATH,
   SURFACES, type AppSharePlanRequest, type AppSharePlanView, type AppShareRequest, type NewAppRequest, type PublishPlanRequest, type PublishPlanView, type PublishRequest, type Surface,
 } from './contract.ts'
 import { RegistryUnavailable } from './registry.ts'
@@ -146,6 +146,23 @@ export function launcherRoutes(service: LauncherService, report: ReportError = (
       }
     })
   }
+  /** A link from the OS protocol handler: the pending request (the Blend to confirm or the refusal), or 429 when the rate limit drops it. */
+  app.post(LAUNCHER_LINK_PATH, ownPage, jsonContent, jsonBody(), async (c) => {
+    const value = await readJson(c)
+    if (value === INVALID_JSON) return c.json(error('invalid JSON request'), 400)
+    const body = record(value)
+    const url = body === undefined || !onlyKeys(body, ['url']) || typeof body.url !== 'string' || body.url.length === 0 || body.url.length > MAX_FIELD ? undefined : body.url
+    if (url === undefined) return c.json(error('invalid link request'), 400)
+    try {
+      const incoming = await service.openLink(url)
+      if (incoming === undefined) return c.json(error('too many links: ignored'), 429)
+      return c.json({ incoming })
+    } catch (cause) {
+      report('open a link', cause)
+      return c.json(error('the launcher is unavailable'), 500)
+    }
+  })
+  ask(LAUNCHER_LINK_ACK_PATH, parseOne('nonce'), nonce => { service.ackIncoming(nonce); return Promise.resolve({ ok: true }) }, 'acknowledge a link')
   ask(LAUNCHER_ASSISTANT_FOLDER_PATH, (value) => (record(value) !== undefined && Object.keys(value as object).length === 0 ? {} : undefined), () => Promise.resolve({ folder: service.assistantFolder() }), 'prepare the assistant\'s folder')
   ask(LAUNCHER_PLUGINS_PATH, parseOne('id'), async id => ({ plugins: await service.plugins(id) }), 'list plugins')
   ask(LAUNCHER_PLUGIN_PULL_PATH, (value) => {

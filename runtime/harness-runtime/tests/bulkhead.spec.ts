@@ -31,6 +31,7 @@ const ALLOWED: Readonly<Record<string, string>> = {
   // src/instance/select.ts outside ACRYL's runtime; framework/scripts/lib/bulkhead.test.mjs owns its rule. One file, one reason: every other
   // library plugin stays under this scan.
   'plugins/instance/home.ts': 'the framework\'s instance home selector for Blend apps, the counterpart of src/instance/select.ts outside ACRYL\'s runtime',
+  'plugins/session-move/src/cli.ts': 'acryl cloud is a terminal command with no app instance: it reads DSH_HOME the way the dsh command does to find the sessions to move; the ACRYL root and the person\'s home come from plugins/instance/home.ts',
   'plugins/workspace/src/pty/service.ts': 'a terminal starts in the user\'s own home folder when the cwd is gone; not ACRYL state',
   'runtime/app-persistence/src/github-login.ts': 'the one GitHub connection every ACRYL app and Control Center share lives in the person\'s ~/.acryl (ACRYL_LAUNCHER_HOME moves it), the launcher\'s own rule; it is a credential of the person, not app state',
   'plugins/launcher-desktop/blend/host/index.ts': 'the launcher Blend runs outside ACRYL\'s runtime (no appInstance); its home is ~/.acryl, the one home of every ACRYL app',

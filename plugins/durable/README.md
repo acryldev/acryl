@@ -3,7 +3,7 @@
 Durable agent sessions. A conversation, its tool calls, tasks and documents are committed to SQLite before they are shown or
 acted on, so a process killed in the middle of a run (a deploy, a crash, `kill -9`) reopens, resumes at the last stored step, and
 does not repeat a side effect that had finished. A port of [pi-durable](https://github.com/earendil-works/pi/tree/main/packages/durable)
-1.8.0 (MIT); see [NOTICE.md](NOTICE.md) for what came from where and what changed.
+1.10.0 (MIT); see [NOTICE.md](NOTICE.md) for what came from where and what changed.
 
 It is the engine of webboxesai spec 030 (durable boxes and shared sessions). The package holds the engine, the Cordis plugin shell
 and the session server (`@acryldev/durable/plugin`, below). Platform projection and wake plumbing are not here yet.

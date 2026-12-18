@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# The manual npm release of the framework CLI and creator (@acryldev/blends, @acryldev/create-blends) and every @acryldev package a new app installs that npm does not have yet. It is the path used while npm trusted
-# publishing is not set up for the unscoped names (spec 051 T037); framework-release.yml takes over once it is.
+# The npm release of the framework CLI and creator (@acryldev/blends, @acryldev/create-blends) and every @acryldev package a new app installs that npm does not have yet.
+# npm trusted publishing (2026-12-14): GitHub Actions publishes, never a token on this machine. --go pushes the tag blends-v<version>; .github/workflows/npm-publish.yml
+# runs this script with --pack-out on that commit, waits for the owner's approval of the npm-release environment, and publishes the tarballs with provenance.
 #   bash framework/scripts/release-local.sh         print-only (the default): packs everything, checks it, prints every outward step, publishes nothing
-#   bash framework/scripts/release-local.sh --go    the same checks, then publishes, tags, cancels the tag-triggered release runs, and proves both create commands
+#   bash framework/scripts/release-local.sh --go    the same checks, then pushes the tags, waits for npm-publish.yml to publish, and proves both create commands
+#   --pack-out <dir>  (npm-publish.yml) the same checks, then the tarballs to publish and order.txt (dependency order, one file name a line) in <dir>; no token, nothing outward
+#   --token        with --go: publish from this machine with the acryldevadmin token instead (a brand-new package's first version: npm trusts a workflow only
+#                  for a package that exists; or when GitHub is down). npm is restricting tokens that skip two-factor, so this path may stop working.
 #   --tag <name>   the npm dist-tag every publish uses (default latest). `--tag next` publishes the release without moving what `npm create @acryldev/blends` gets.
 #   --promote      after a `--tag next` release is proven from npm: moves `latest` to this release, for exactly the packages whose `next` is the workspace's
 #                  version (the ones this release published), and prints each one's latest after. Print-only without --go, like the rest.
@@ -17,19 +21,23 @@ set -euo pipefail
 
 step() { printf '\n== %s\n' "$*"; }
 die() { printf 'release: STOP: %s\n' "$*" >&2; exit 1; }
-GO=0; TAG=latest; PROMOTE=0
+GO=0; TAG=latest; PROMOTE=0; PACK_OUT=""; TOKEN=0
 while [ $# -gt 0 ]; do
   case $1 in
     --go) GO=1 ;;
+    --pack-out) [ $# -ge 2 ] || die "--pack-out needs a folder"; PACK_OUT=$2; shift ;;
+    --token) TOKEN=1 ;;
     --tag) [ $# -ge 2 ] || die "--tag needs a name"; TAG=$2; shift ;;
     --promote) PROMOTE=1 ;;
-    *) die "unknown argument $1 (use --go, --tag <name>, --promote)" ;;
+    *) die "unknown argument $1 (use --go, --tag <name>, --promote, --pack-out <dir>, --token)" ;;
   esac
   shift
 done
 # npm refuses a tag that parses as a version range; keep to plain names.
 [[ $TAG =~ ^[a-z][a-z0-9-]*$ ]] || die "--tag $TAG: use a plain name such as latest or next"
 [ "$PROMOTE" = 0 ] || [ "$TAG" = latest ] || die "--promote moves latest; it takes no --tag"
+[ -z "$PACK_OUT" ] || [ "$GO$PROMOTE" = 00 ] || die "--pack-out only packs; it takes no --go or --promote"
+[ "$TOKEN" = 0 ] || [ "$GO" = 1 ] || die "--token is a way to --go; give both"
 repo=$(git rev-parse --show-toplevel)
 cd "$repo"
 # shellcheck disable=SC2329
@@ -275,6 +283,39 @@ for d in "${DIRS[@]}"; do
 done
 echo "neither is on npm at $version yet"
 
+if [ -n "$PACK_OUT" ]; then
+  step "pack-out: what npm-publish.yml publishes, in order"
+  mkdir -p "$PACK_OUT"; : > "$PACK_OUT/order.txt"
+  for t in $EXTRA_TGZ $(tgz_of cli) $(tgz_of create); do cp "$t" "$PACK_OUT/"; basename "$t" >> "$PACK_OUT/order.txt"; done
+  sed 's/^/  /' "$PACK_OUT/order.txt"
+  exit 0
+fi
+
+if [ "$GO" = 1 ] && [ "$TOKEN" = 0 ]; then
+  step "publish through GitHub Actions (npm-publish.yml, trusted publishing; the owner approves the npm-release environment)"
+  t="blends-v$version"
+  outward git tag "$t" "$commit"
+  outward git push git@github.com:acryldev/acryl.git "refs/tags/$t"
+  run=""
+  for _ in $(seq 1 20); do
+    run=$(gh run list --repo acryldev/acryl --workflow npm-publish.yml --event push --limit 20 --commit "$commit" --json databaseId,headBranch --jq ".[] | select(.headBranch == \"$t\") | .databaseId" | head -1)
+    [ -n "$run" ] && break; sleep 15
+  done
+  [ -n "$run" ] || die "no npm-publish.yml run started for $t within 5 min"
+  echo "run https://github.com/acryldev/acryl/actions/runs/$run - approve its publish job (environment npm-release) when the checks pass"
+  gh run watch --repo acryldev/acryl "$run" --interval 30 --exit-status > /dev/null || die "npm-publish.yml run $run did not succeed: gh run view --repo acryldev/acryl $run --log-failed"
+  PUBLISHED=()
+  for x in $EXTRA_TGZ; do PUBLISHED+=("$(tar -xzOf "$x" package/package.json | node -p 'const p=JSON.parse(require("fs").readFileSync(0));p.name+"@"+p.version')"); done
+  for d in "${DIRS[@]}"; do PUBLISHED+=("$(name_of "$d")@$version"); done
+  step "visible on npm: every published name@version, once"
+  for nv in "${PUBLISHED[@]}"; do
+    for _ in $(seq 1 20); do npm view "$nv" version >/dev/null 2>&1 && break; sleep 20; done
+    npm view "$nv" version >/dev/null 2>&1 || die "$nv not visible on npm after 6 min"; echo "$nv is on npm"
+  done
+  outward git tag "create-blends-v$version" "$commit"
+  outward git push git@github.com:acryldev/acryl.git "refs/tags/create-blends-v$version"
+else
+
 tokens
 cfg() { echo "$cfg_acryldev"; }
 
@@ -300,27 +341,12 @@ if [ "$GO" = 1 ]; then
   for nv in "${PUBLISHED[@]}"; do visible "${nv%@*}" "${nv##*@}"; done
 fi
 
-step "tags (framework-release.yml runs on blends-v* and create-blends-v*; its publish would only fail now, so those runs are cancelled)"
+step "tags (npm-publish.yml runs on blends-v*; a --token release has published already, so its run finds nothing left to publish)"
 for d in cli create; do
   t="$(tag_of "$d")$version"
   outward git tag "$t" "$commit"
   outward git push git@github.com:acryldev/acryl.git "refs/tags/$t"
 done
-if [ "$GO" = 1 ]; then
-  for d in cli create; do
-    t="$(tag_of "$d")$version"; cancelled=0
-    for _ in $(seq 1 8); do
-      for id in $(gh run list --repo acryldev/acryl --workflow framework-release.yml --event push --limit 20 --json databaseId,headBranch,status \
-        --jq ".[] | select(.headBranch == \"$t\" and .status != \"completed\") | .databaseId"); do
-        gh run cancel --repo acryldev/acryl "$id" && echo "cancelled run $id ($t)" && cancelled=1
-      done
-      [ "$cancelled" = 1 ] && break
-      sleep 30
-    done
-    [ "$cancelled" = 1 ] || echo "note: no running framework-release run found for $t within 4 min; check: gh run list --workflow framework-release.yml"
-  done
-else
-  echo "would cancel: every framework-release.yml run whose head is blends-v$version or create-blends-v$version (gh run list ... | gh run cancel)"
 fi
 
 step "proof from npm: the create command in a scratch HOME, plus the CLI"
@@ -338,7 +364,7 @@ prove() { # $1 label, rest: the npm create arguments
 prove scoped "@acryldev/blends@$version"
 if [ "$GO" = 1 ]; then
   home="$work/proof-cli"; mkdir -p "$home"
-  got=$(cd "$home" && HOME="$home" npm_config_cache="$home/.npm" npm exec --yes "@acryldev/blends@$version" -- --version 2>&1 | tail -1)
+  got=$(cd "$home" && HOME="$home" npm_config_cache="$home/.npm" npm_config_update_notifier=false npm exec --yes "@acryldev/blends@$version" -- --version 2>/dev/null | tail -1)
   [ "$got" = "$version" ] || die "npx @acryldev/blends@$version --version printed '$got'"
   echo "@acryldev/blends@$version --version: $got"
 else

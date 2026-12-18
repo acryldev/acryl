@@ -1,6 +1,6 @@
 ---
 name: acryl-desktop-shell
-description: Use when the user asks about the Desktop (Electron) app itself: window chrome, title bar, app icon, tray, menu, installer name, or how the Desktop app is structured.
+description: "Use when the user asks about the Desktop (Electron) app itself: window chrome, title bar, app icon, tray, menu, installer name, or how the Desktop app is structured."
 ---
 # Desktop (Electron) shell
 

@@ -21,13 +21,24 @@ import { Request as AdapterRequest } from './adapter/request.ts'
 import { RAW_RESPONSE_HANDLED, RAW_UPGRADE_HANDLED, type RawUpgradeRequest } from './adapter/raw.ts'
 import { createAdaptorServer } from './adapter/server.ts'
 import { UpgradeHub, type UpgradeHubOptions } from './upgrade-hub.ts'
+import { LEVELS_PATH, mayRequest, mayUpgrade, personOf, refusal, runAs } from './person.ts'
 import type { UpgradeWebSocket } from '@acryldev/router/helpers'
 import type { WebSocketLike } from './adapter/websocket-types.ts'
+
+/** When this module loaded: the start of "host listening" and "first page served" (spec 001 T101). */
+const boot = process.hrtime.bigint()
+
+/** Spec 001 T101: `ACRYL_TIMING=1` prints `acryl timing: <phase> <ms>`; off (and silent) otherwise. */
+function timed(phase: string): void {
+  if (process.env.ACRYL_TIMING !== '1') return
+  console.log(`acryl timing: ${phase} ${Number((process.hrtime.bigint() - boot) / 1000000n)}`)
+}
 
 export { serveStatic, type ServeStaticOptions } from './adapter/serve-static.ts'
 export { RequestError } from './adapter/request.ts'
 export { testWebSocket, type TestSocket, type TestWebSocketOptions, type TestWebSocketResult } from './test-websocket.ts'
 export { UpgradeEmitter, UpgradeHub, type UpgradeHubOptions, type UpgradeRouter } from './upgrade-hub.ts'
+export { currentPerson, LEVELS_PATH, WATCH_LEVEL, type Person } from './person.ts'
 
 /** Stable Cordis plugin name, equal to the package name and the Loader row id. */
 export const name = 'acryl-node-server'
@@ -119,11 +130,16 @@ export class NodeServer extends Service {
   private readonly gates: RequestGate[] = []
   /** One raw dispatch per upgrade request: a second listener (or a re-added one) must never emit the same request again. */
   private readonly rawUpgradeSeen = new WeakSet<IncomingMessage>()
+  /** Whether "first page served" was printed (ACRYL_TIMING=1). */
+  private served = false
+  /** ACRYL_TIMING=1, decided once here: the request path is untouched when it is off. */
+  private readonly timing: boolean
 
   constructor(ctx: Context, config: Config) {
     super(ctx, 'nodeServer')
     this.config = config
     this.hostname = config.hostname
+    this.timing = process.env.ACRYL_TIMING === '1'
     const router = ctx.router
     this.router = router
     // The handler sees the router's bindings (`c.env.connection`), not the raw `incoming`/`outgoing` pair. The global `Request` and
@@ -154,31 +170,47 @@ export class NodeServer extends Service {
             headers: { connection: 'close' },
           })
         }
-        // A gate decides before raw routes and the router (a host that keeps an app's URLs under a prefix answers a navigation the frame's root would
-        // otherwise claim, and sends the app's own sub-resources to the router so a raw prefix cannot answer for the app): its answer is the request's.
-        if (this.gates.length > 0) {
-          const requestLike = request as unknown as Request
-          const connection: ConnectionInfo = { remoteAddress: incoming.socket.remoteAddress, localPort: incoming.socket.localPort }
-          for (const gate of this.gates) {
-            const answer = gate(requestLike, connection)
-            if (answer !== undefined) return answer
-          }
-        }
-        const raw = this.rawFor(incoming)
-        if (raw !== undefined) {
-          void (async () => {
-            try {
-              await raw(incoming, outgoing)
-            } catch {
-              if (!outgoing.headersSent) {
-                outgoing.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' })
-                outgoing.end('internal error')
-              } else outgoing.destroy()
+        // Who is attached (a gate in front of a hosted box tells it in headers, person.ts) is decided here, once, for every request: the gate asks whether levels
+        // are enforced, and a watcher's change is refused before any gate, raw route or the router sees it. Everything after runs as that person.
+        const person = personOf(incoming.headers)
+        if (pathnameOf(incoming.url) === LEVELS_PATH) return new Response(null, { status: 204, headers: { 'x-webbox-levels': '1', 'cache-control': 'no-store' } })
+        if (person !== undefined && !mayRequest(person, incoming.method ?? 'GET', incoming.url)) return refusal(request as unknown as Request)
+        return runAs(person, () => {
+          // A gate decides before raw routes and the router (a host that keeps an app's URLs under a prefix answers a navigation the frame's root would
+          // otherwise claim, and sends the app's own sub-resources to the router so a raw prefix cannot answer for the app): its answer is the request's.
+          if (this.gates.length > 0) {
+            const requestLike = request as unknown as Request
+            const connection: ConnectionInfo = { remoteAddress: incoming.socket.remoteAddress, localPort: incoming.socket.localPort }
+            for (const gate of this.gates) {
+              const answer = gate(requestLike, connection)
+              if (answer !== undefined) return answer
             }
-          })()
-          return RAW_RESPONSE_HANDLED
-        }
-        return router.fetch(new AdapterRequest(request), { remoteAddress: incoming.socket.remoteAddress, localPort: incoming.socket.localPort })
+          }
+          const raw = this.rawFor(incoming)
+          if (raw !== undefined) {
+            void (async () => {
+              try {
+                await raw(incoming, outgoing)
+              } catch {
+                if (!outgoing.headersSent) {
+                  outgoing.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' })
+                  outgoing.end('internal error')
+                } else outgoing.destroy()
+              }
+            })()
+            return RAW_RESPONSE_HANDLED
+          }
+          const response = router.fetch(new AdapterRequest(request), {
+            remoteAddress: incoming.socket.remoteAddress,
+            localPort: incoming.socket.localPort,
+          })
+          return this.timing
+            ? response.then((value) => {
+                this.markServed()
+                return value
+              })
+            : response
+        })
       },
       hostname: config.hostname,
       overrideGlobalObjects: false,
@@ -196,6 +228,13 @@ export class NodeServer extends Service {
       // is simply gone; its owner, if it has one yet, sees the close.
       socket.on('error', () => { socket.destroy() })
       const websocket = request.headers.upgrade?.toLowerCase() === 'websocket'
+      // The same person check as for a request, before a raw claim or the router's hub: a watcher does not open the page driver's socket.
+      const person = personOf(request.headers)
+      if (person !== undefined && !mayUpgrade(person, request.url)) {
+        ;(request as RawUpgradeRequest)[RAW_UPGRADE_HANDLED] = true
+        socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nx-webbox-refused: watch\r\nContent-Length: 0\r\n\r\n')
+        return
+      }
       const handler = this.rawUpgrades.get(pathnameOf(request.url))
       // A raw claim owns its path. A WebSocket upgrade nobody claimed is left to the router's hub when one is attached; with no hub, or for a
       // protocol this server does not speak, the refusal is written here, cleanly, and never by a second handler.
@@ -214,7 +253,7 @@ export class NodeServer extends Service {
       }
       this.rawUpgradeSeen.add(request)
       ;(request as RawUpgradeRequest)[RAW_UPGRADE_HANDLED] = true
-      Promise.resolve(handler(request, socket, head)).catch(() => socket.destroy())
+      Promise.resolve(runAs(person, () => handler(request, socket, head))).catch(() => socket.destroy())
     })
     ctx.effect(() => () => this.stop(), '@acryldev/node-server: close listener and open connections')
   }
@@ -307,7 +346,20 @@ export class NodeServer extends Service {
    * socket facts. The raw routes do not run for that request.
    */
   throughRouter(request: Request, connection: ConnectionInfo = {}): Promise<Response> {
-    return this.router.fetch(new AdapterRequest(request), connection)
+    const response = this.router.fetch(new AdapterRequest(request), connection)
+    return this.timing
+      ? response.then((value) => {
+          this.markServed()
+          return value
+        })
+      : response
+  }
+
+  /** Print the first page's time once; a later response changes nothing. */
+  private markServed(): void {
+    if (this.served) return
+    this.served = true
+    timed('first page served')
   }
 
   /**
@@ -382,6 +434,7 @@ export class NodeServer extends Service {
           this.server.listen(candidate, hostname, () => { this.server.off('error', onError); resolve() })
         })
         this.bound = (this.server.address() as AddressInfo).port
+        timed('host listening')
         return
       } catch (error) {
         if (!isPortUnavailable(error)) throw error

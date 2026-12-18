@@ -28,6 +28,12 @@ export function createAcrylChat(ctx: Context): AcrylChat {
       conversation.input.for(scope).notify(level, text)
       return true
     },
+    block(sessionId, reason) {
+      const conversation = ctx.get('conversation')
+      if (conversation === undefined) return false
+      conversation.blocks.set(sessionId, reason === undefined ? undefined : { reason })
+      return true
+    },
   }
 }
 

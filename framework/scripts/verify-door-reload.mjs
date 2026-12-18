@@ -13,7 +13,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { scaffoldAgentPanelApp } from './lib/agent-panel-app.mjs'
 import { chromeFlags, devtools, findChrome } from './lib/door-probe.mjs'
+import { pinUnpublishedPackages } from './lib/local-packages.mjs'
 import { freePort } from './lib/port.mjs'
 import { startGroup, stopGroup } from './lib/proc.mjs'
 
@@ -68,9 +70,10 @@ let server
 let browser
 try {
   const app = join(scratch, 'app')
-  if (npmArg === undefined)
-    run(process.execPath, [cli, 'init', app, '--template', 'agent', '--bare', '-y'], scratch)
-  else
+  if (npmArg === undefined) {
+    scaffoldAgentPanelApp({ cli, app, name: 'app', scratch, run })
+    pinUnpublishedPackages(app, resolve(root, '..'), scratch, log)
+  } else
     run(
       'npx',
       ['--yes', `acrylblends@${npmArg}`, 'init', app, '--template', 'agent', '-y'],

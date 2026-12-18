@@ -1,0 +1,12 @@
+T102 cold-row proof, captured 2026-12-15T19:23:45.152Z
+At the moment of the t102-cold-row.png capture:
+  tabs: [{"sessionId":"session-3eb59b4d-27c3-44f3-8e0c-2ed656793a3a","active":true,"title":"◎\nNew chat\n×"},{"sessionId":"capture-chat-1","active":false,"title":"◎\nproject\n◫\n×"}]
+  Host /state live: ["session-3eb59b4d-27c3-44f3-8e0c-2ed656793a3a"]
+  POST /inspect?sessionId=capture-chat-1: {"live":false,"inspection":{"ok":true,"findings":[]}}
+  The project tab is open but not active; its session is not live and the read-only inspect succeeded (no SessionAlreadyOwnedError).
+After opening project once and switching back to the other tab (project tab still open, not active):
+  tabs: [{"sessionId":"session-3eb59b4d-27c3-44f3-8e0c-2ed656793a3a","active":true,"title":"◎\nNew chat\n×"},{"sessionId":"capture-chat-1","active":false,"title":"◎\nproject\n◫\n×"}]
+  Host /state live: ["session-3eb59b4d-27c3-44f3-8e0c-2ed656793a3a","capture-chat-1"]
+  POST /inspect?sessionId=capture-chat-1: {"live":true}
+  row action shown: false
+  An opened-but-unrendered tab does stay live after switching away; the row action hides through the Host live view.

@@ -35,28 +35,20 @@ export async function runChanges(database: SqliteExecutor): Promise<Record<strin
 export const RUN_CHANGES = { insert: 1, update: 1, none: 0, bulk: 10, upsert: 1, delete: 1, bulkDelete: 10 };
 
 /**
- * Whether node:sqlite can count compiles: `DatabaseSync.setAuthorizer` (Node 26 has it, Node 24.4 has not). Tests of
- * compiles are skipped without it, saying so in their names.
- */
-export const COUNTS_COMPILES = "setAuthorizer" in DatabaseSync.prototype;
-
-/** SQLite's authorizer action code of a `SELECT` and its answer allowing it (https://sqlite.org/c3ref/c_alter_table.html). */
-const SQLITE_SELECT = 21;
-const SQLITE_OK = 0;
-
-/**
  * A Node SQLite facade on `:memory:` counting the `SELECT`s SQLite compiles: its authorizer is asked only while a
  * statement compiles, so a cached statement that counts again was prepared again (a bound `LIMIT ?` does that at every
- * run, D83). Needs `COUNTS_COMPILES`.
+ * run, D83).
  */
 export function compileCounting(): { readonly db: NodeSqliteDatabase; compiles(): number } {
 	const database = new DatabaseSync(":memory:");
 	let compiles = 0;
-	// `@types/node` 22 doesn't declare `setAuthorizer` (feature-detected by `COUNTS_COMPILES`).
-	(database as unknown as { setAuthorizer(authorize: (action: number) => number): void }).setAuthorizer((action) => {
-		if (action === SQLITE_SELECT) compiles++;
-		return SQLITE_OK;
-	});
+	// Count OUR cache's prepares, the one thing this codebase owns (D83). SQLite itself may re-plan a statement at run
+	// time depending on its version (Node 24.23 does, 24.19 does not); that is the engine's business, not the cache's.
+	const original = database.prepare.bind(database);
+	(database as unknown as { prepare(sql: string): unknown }).prepare = (sql: string) => {
+		compiles++;
+		return original(sql);
+	};
 	return { db: new NodeSqliteDatabase(database), compiles: () => compiles };
 }
 
@@ -147,4 +139,51 @@ function visiting(sql: string): string {
 	return sql.replace(OWN_FROM, (_, join: string, next: string) =>
 		next === " WHERE " ? ` AS t${join} WHERE visit() AND ` : ` AS t${join} WHERE visit()${next}`,
 	);
+}
+
+/** SQLite's authorizer action code of a `SELECT` and its answer allowing it (https://sqlite.org/c3ref/c_alter_table.html). */
+const SQLITE_SELECT = 21;
+const SQLITE_OK = 0;
+
+/**
+ * Whether this Node's SQLite re-prepares an ordered, limited scan at every execution. Measured: Node 24.23 does (one
+ * SELECT compiled again per run of `SELECT ... WHERE conversation_id = ? ORDER BY id DESC LIMIT +?`); Node 24.18 on
+ * Windows and 24.19 on macOS do not, with the limit literal or bound and whichever index the planner uses. Not a
+ * Windows difference, a Node/SQLite one.
+ */
+export const SQLITE_REPLANS_ORDERED_LIMITS = (() => {
+	if (!("setAuthorizer" in DatabaseSync.prototype)) return false;
+	const database = new DatabaseSync(":memory:");
+	try {
+		database.exec("CREATE TABLE probe (id INTEGER PRIMARY KEY, bucket INTEGER NOT NULL, payload TEXT NOT NULL)");
+		database.exec("CREATE INDEX probe_bucket ON probe (bucket, id)");
+		for (let i = 1; i <= 8; i++) database.prepare("INSERT INTO probe VALUES (?, 1, '{}')").run(i);
+		let compiles = 0;
+		(database as unknown as { setAuthorizer(authorize: (action: number) => number): void }).setAuthorizer((action) => {
+			if (action === SQLITE_SELECT) compiles++;
+			return SQLITE_OK;
+		});
+		const statement = database.prepare("SELECT payload FROM probe WHERE bucket = ? ORDER BY id DESC LIMIT +?");
+		statement.all(1, 4);
+		const first = compiles;
+		statement.all(1, 4);
+		return compiles !== first;
+	} finally {
+		database.close();
+	}
+})();
+
+/**
+ * A Node SQLite facade on `:memory:` counting the `SELECT`s SQLite itself compiles: its authorizer is asked only while a
+ * statement compiles, including SQLite's own re-preparations. Needs `DatabaseSync.prototype.setAuthorizer` (Node 24.4 has none).
+ */
+export function compileAuthorized(): { readonly db: NodeSqliteDatabase; compiles(): number } {
+	const database = new DatabaseSync(":memory:");
+	let compiles = 0;
+	// `@types/node` 22 doesn't declare `setAuthorizer`; callers skip where it is missing.
+	(database as unknown as { setAuthorizer(authorize: (action: number) => number): void }).setAuthorizer((action) => {
+		if (action === SQLITE_SELECT) compiles++;
+		return SQLITE_OK;
+	});
+	return { db: new NodeSqliteDatabase(database), compiles: () => compiles };
 }

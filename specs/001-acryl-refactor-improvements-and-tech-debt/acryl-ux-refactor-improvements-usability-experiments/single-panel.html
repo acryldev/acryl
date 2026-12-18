@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Single Side Panel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root, [data-theme="light"] {
+  --bg: oklch(0.985 0.003 230); --surface: oklch(0.997 0.002 230); --surface-2: oklch(0.955 0.008 230);
+  --border: oklch(0.89 0.01 230); --text: oklch(0.18 0.016 240); --muted: oklch(0.47 0.02 240);
+  --accent: oklch(0.55 0.15 205); --accent-soft: oklch(0.94 0.05 200); --on-accent: oklch(0.99 0.002 230);
+  --ok: oklch(0.6 0.15 155); --warn: oklch(0.62 0.13 70); --danger: oklch(0.56 0.2 27);
+  --p1: oklch(0.6 0.15 205); --p2: oklch(0.6 0.18 320);
+  --app: oklch(0.965 0.01 150); --app-2: oklch(0.9 0.03 150);
+  --term: #0b0d10; --term-text: #d7dde3;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: oklch(0.17 0.01 240); --surface: oklch(0.21 0.012 240); --surface-2: oklch(0.25 0.014 240);
+  --border: oklch(0.32 0.015 240); --text: oklch(0.94 0.005 240); --muted: oklch(0.68 0.015 240);
+  --accent: oklch(0.7 0.13 205); --accent-soft: oklch(0.3 0.06 205); --on-accent: oklch(0.15 0.01 240);
+  --app: oklch(0.26 0.02 150); --app-2: oklch(0.33 0.03 150);
+} }
+:root[data-theme="dark"] {
+  --bg: oklch(0.17 0.01 240); --surface: oklch(0.21 0.012 240); --surface-2: oklch(0.25 0.014 240);
+  --border: oklch(0.32 0.015 240); --text: oklch(0.94 0.005 240); --muted: oklch(0.68 0.015 240);
+  --accent: oklch(0.7 0.13 205); --accent-soft: oklch(0.3 0.06 205); --on-accent: oklch(0.15 0.01 240);
+  --app: oklch(0.26 0.02 150); --app-2: oklch(0.33 0.03 150);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 Manrope, system-ui, sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 32px 16px 80px; }
+h1 { font-size: 30px; line-height: 1.15; margin: 4px 0 8px; letter-spacing: -.01em; }
+h2 { font-size: 21px; margin: 40px 0 6px; }
+h3 { font-size: 16px; margin: 0 0 6px; }
+p { margin: 6px 0; }
+.muted { color: var(--muted); }
+.mono { font-family: "DM Mono", monospace; font-size: 12.5px; }
+.lead { font-size: 16.5px; color: var(--muted); max-width: 820px; }
+.btn { font: 600 12px Manrope; padding: 5px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
+.themebtn { position: fixed; top: 12px; right: 12px; z-index: 5; }
+.answer { border: 1px solid var(--border); border-left: 4px solid var(--accent); background: var(--surface); border-radius: 10px; padding: 14px 16px; margin: 16px 0; }
+.card { border: 1px solid var(--border); background: var(--surface); border-radius: 12px; padding: 14px; }
+.grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+.tablewrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { background: var(--surface-2); font-weight: 700; }
+tr:last-child td { border-bottom: 0; }
+.tag { display: inline-block; font: 700 10.5px Manrope; letter-spacing: .04em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.tag.rec { background: color-mix(in oklch, var(--ok) 18%, transparent); color: var(--ok); }
+
+/* window wireframes */
+.win { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); box-shadow: 0 10px 30px rgba(0,0,0,.08); margin: 12px 0 6px; }
+.scroll { overflow-x: auto; }
+.win .inner { min-width: 860px; }
+.bar { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px; border-bottom: 1px solid var(--border); font-size: 12.5px; background: var(--surface); }
+.bar b { font-size: 13.5px; }
+.grow { flex: 1; }
+.ico { width: 24px; height: 24px; border-radius: 6px; display: inline-grid; place-items: center; border: 1px solid var(--border); font-size: 11px; color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+.seg span { padding: 3px 9px; font-size: 11.5px; font-weight: 600; }
+.seg span.on { background: var(--accent-soft); color: var(--accent); }
+.av { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font: 700 9.5px Manrope; color: #fff; margin-left: -4px; border: 2px solid var(--surface); }
+.av.a { background: var(--p1); } .av.d { background: var(--p2); }
+.body { display: grid; height: 420px; }
+.pane { border-right: 1px solid var(--border); padding: 10px; font-size: 12px; overflow: hidden; background: var(--surface); }
+.pane:last-child { border-right: 0; }
+.pane.right { border-left: 1px solid var(--border); border-right: 0; }
+.lbl { font: 700 10px Manrope; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 10px 0 4px; }
+.lbl:first-child { margin-top: 0; }
+.row { display: flex; align-items: center; gap: 6px; padding: 3px 4px; border-radius: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row.on { background: var(--accent-soft); }
+.row small { color: var(--muted); margin-left: auto; }
+.canvas { background: var(--app); position: relative; display: grid; place-items: center; overflow: hidden; }
+.canvas .app { width: 78%; height: 78%; border-radius: 10px; background: var(--surface); border: 1px solid var(--app-2); padding: 14px; font-size: 12px; }
+.canvas .app i { display: block; height: 10px; border-radius: 4px; background: var(--app-2); margin: 8px 0; }
+.width { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); font: 600 11px "DM Mono", monospace; background: var(--surface); border: 1px solid var(--border); padding: 2px 8px; border-radius: 999px; color: var(--muted); }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin: -10px -10px 8px; padding: 6px 8px 0; }
+.tabs span { padding: 4px 8px; font-size: 11.5px; border-radius: 6px 6px 0 0; color: var(--muted); }
+.tabs span.on { background: var(--surface-2); color: var(--text); font-weight: 700; }
+.bubble { background: var(--surface-2); border-radius: 10px; padding: 6px 9px; margin: 6px 0; font-size: 12px; }
+.bubble.me { background: var(--accent-soft); margin-left: 30px; }
+.foot { font-size: 11px; color: var(--muted); margin: -2px 0 6px; }
+.foot a { color: var(--accent); font-weight: 600; text-decoration: none; }
+.composer { border: 1px solid var(--border); border-radius: 10px; padding: 8px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); font-size: 11.5px; font-weight: 600; background: var(--surface); }
+.pop { position: absolute; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.14); padding: 8px; font-size: 12px; z-index: 2; }
+.rail { display: flex; flex-direction: column; gap: 6px; padding: 8px 6px; border-right: 1px solid var(--border); background: var(--surface-2); align-items: center; }
+.rail .ico.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.term { background: var(--term); color: var(--term-text); border-radius: 8px; padding: 8px; font: 11px "DM Mono", monospace; }
+.note { font-size: 12.5px; color: var(--muted); margin: 4px 0 18px; }
+.pill { position: absolute; right: 14px; bottom: 14px; display: inline-flex; gap: 6px; align-items: center; padding: 6px 12px; border-radius: 999px; background: var(--text); color: var(--bg); font: 700 12px Manrope; box-shadow: 0 8px 20px rgba(0,0,0,.2); }
+ol.steps li, ul.points li { margin: 4px 0; }
+
+/* interactive prototype */
+.proto { position: relative; }
+.proto .body { height: 470px; }
+.clk { cursor: pointer; user-select: none; }
+.clk:hover { filter: brightness(.97); }
+.tabs span { cursor: pointer; }
+.tabs span .x { margin-left: 4px; opacity: .5; }
+.menu { position: absolute; z-index: 4; min-width: 230px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 14px 34px rgba(0,0,0,.18); padding: 6px; font-size: 12.5px; }
+.menu .it { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.menu .it:hover { background: var(--surface-2); }
+.menu .it.on { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.menu .it small { margin-left: auto; color: var(--muted); }
+.menu .sep { height: 1px; background: var(--border); margin: 4px 0; }
+.menu .sub { padding-left: 22px; color: var(--muted); font-size: 12px; }
+.panelwrap { display: flex; flex-direction: column; min-width: 0; background: var(--surface); position: relative; }
+.phead { display: flex; gap: 6px; align-items: center; padding: 8px 10px 6px; flex-wrap: wrap; }
+.pbody { flex: 1; overflow: auto; padding: 0 10px 10px; font-size: 12.5px; }
+.ptabs { display: flex; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+.ptabs span { padding: 5px 9px; font-size: 12px; border-radius: 7px 7px 0 0; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.ptabs span.on { background: var(--surface-2); color: var(--text); font-weight: 700; }
+.chip { cursor: pointer; }
+.chip.dot::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); margin-left: 3px; }
+.foot a { cursor: pointer; }
+.composer { display: flex; gap: 6px; align-items: center; padding: 6px; }
+.composer input { flex: 1; border: 0; outline: 0; background: transparent; color: var(--text); font: 12.5px Manrope; }
+.term input { background: transparent; border: 0; outline: 0; color: var(--term-text); font: 11px "DM Mono", monospace; width: 70%; }
+.code { font: 11.5px/1.5 "DM Mono", monospace; background: var(--surface-2); border-radius: 8px; padding: 8px; white-space: pre; overflow-x: auto; }
+.appbadge { position: absolute; top: 10px; left: 12px; font: 600 11px "DM Mono", monospace; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px; color: var(--muted); }
+.toast { position: absolute; left: 50%; top: 52px; transform: translateX(-50%); background: var(--text); color: var(--bg); font: 600 12px Manrope; padding: 6px 12px; border-radius: 8px; z-index: 6; pointer-events: none; transition: opacity .3s; }
+.float { position: absolute; z-index: 3; width: 340px; height: 380px; border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 16px 40px rgba(0,0,0,.2); overflow: hidden; display: flex; flex-direction: column; background: var(--surface); }
+.float .grip { cursor: move; display: flex; gap: 6px; align-items: center; padding: 6px 8px; background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 700; }
+.pill { cursor: pointer; z-index: 3; }
+.hint { font-size: 12px; color: var(--muted); margin: 6px 0 2px; }
+.kbd { font: 600 11px "DM Mono", monospace; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; }
+.busy { color: var(--muted); font-style: italic; }
+</style>
+</head>
+<body>
+<button class="btn themebtn" onclick="var r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark'">Light / dark</button>
+<main>
+<p class="muted mono">ACRYL Blends frame - UX experiment - 2026-12-14 - click and feel</p>
+<h1>One side panel instead of two</h1>
+<p class="lead">Today's frame first, then three ways to put everything into one panel. Every prototype below works with fake data: open the menus, switch branches and tabs, send a chat message, restore a version, dock the panel left or right, hide it. Use them to feel what works.</p>
+
+<div class="answer"><b>Recommendation: A, "chat first, one panel".</b> The chat is the panel; the branch and the version are two switchers in its header; a version is restored from the answer that made it; Terminal, Files and Git are tabs of the same panel; the panel docks left or right and hides with <span class="kbd">Cmd \</span> (or <span class="kbd">Ctrl \</span>). At 1440 wide the app gets <b>1028 px instead of 780</b>, or the whole window with the panel hidden.</div>
+
+<h2>1. Today</h2>
+<p class="muted">Default widths from <span class="mono">plugins/blends-frame/src/client/panel-resize.ts</span>: left 248, right 412. Click the right panel's tabs.</p>
+<div class="win scroll proto" id="today"></div>
+<p class="note">Two panels around the app: the left holds branches, versions, feedback and sharing; the right the chat and the tools.</p>
+
+<h2>2. Where the width goes</h2>
+<div class="tablewrap"><table>
+<tr><th>Window</th><th>Today (248 + 412)</th><th>One panel (412)</th><th>One panel, narrow (360)</th><th>Panel hidden</th></tr>
+<tr><td>1280</td><td>620 (48%)</td><td>868 (68%)</td><td>920 (72%)</td><td>1280</td></tr>
+<tr><td>1440</td><td>780 (54%)</td><td>1028 (71%)</td><td>1080 (75%)</td><td>1440</td></tr>
+<tr><td>1920</td><td>1260 (66%)</td><td>1508 (79%)</td><td>1560 (81%)</td><td>1920</td></tr>
+</table></div>
+
+<h2>3. Three ways to one panel</h2>
+
+<h3>A. Chat first, one panel <span class="tag rec">recommended</span></h3>
+<p class="hint">Try: the <b>main ▾</b> switcher (switch branch, new branch), the <b>v7 ▾</b> switcher (Save point, Restore, Push), send a message, <b>Restore</b> under an answer, the <b>+</b> tab menu (Terminal, Files, Git, Feedback), the dock buttons, <span class="kbd">Cmd \</span> to hide.</p>
+<div class="win scroll proto" id="optA"></div>
+
+<h3>B. One panel with an icon rail</h3>
+<p class="hint">Click the rail's icons: each shows one part of today's two panels.</p>
+<div class="win scroll proto" id="optB"></div>
+
+<h3>C. A floating panel that docks anywhere</h3>
+<p class="hint">Drag the panel by its title, dock it left or right, minimise it to the pill, click the pill to bring it back.</p>
+<div class="win scroll proto" id="optC"></div>
+
+<h2>4. Where everything from the left panel goes (A)</h2>
+<div class="tablewrap"><table>
+<tr><th>Today (left panel)</th><th>In option A</th></tr>
+<tr><td>Branches, with the chats and terminals open on each</td><td>The branch switcher in the panel header; its menu lists branches with their chats, and "New branch from vN"</td></tr>
+<tr><td>Versions list, Save point</td><td>The version switcher in the header (list, Save point, Restore); each answer's footer: "saved as v7 &middot; Restore"</td></tr>
+<tr><td>GitHub push and pull chips</td><td>Inside the version menu, and a dot on the switcher when there is something to push</td></tr>
+<tr><td>Feedback from users</td><td>The + menu (Feedback), with a count</td></tr>
+<tr><td>Where it runs, Share, Publish</td><td>The top bar's Share button</td></tr>
+<tr><td>People (presence)</td><td>Avatars in the panel header, and in the top bar when the panel is hidden</td></tr>
+<tr><td>Panel toggles (two today)</td><td>One: hide or show (Cmd \); dock buttons for the side</td></tr>
+</table></div>
+
+<h2>5. How we would try it in the product</h2>
+<ol class="steps">
+  <li>Build A behind a setting ("Layout: one panel / two panels") in the frame, reusing today's parts: the branch and version lists become the two header menus; nothing new on the Host.</li>
+  <li>Try it on the shared demo box with two people; time a few tasks (switch branch, restore a version, find a terminal) in both layouts.</li>
+  <li>Make A the default if it wins.</li>
+</ol>
+
+<h2>Questions for the owner</h2>
+<ol class="steps">
+  <li>A, B or C (or A with C's floating mode)?</li>
+  <li>Docking: right by default with left as an option, or let the person drag it anywhere?</li>
+  <li>Keep "two panels" as an option for big screens, or one layout only?</li>
+</ol>
+</main>
+
+<script>
+/* One fake box: branches, chats, versions, terminals, files, feedback. Each prototype gets its own copy. */
+function makeBox() {
+  return {
+    branch: 'main',
+    branches: {
+      main: { chats: { 'Invoices fix': [
+        { me: true, who: 'Alex', text: 'Round VAT to 2 decimals' },
+        { me: false, text: 'Done in src/invoice.ts. Tests pass.', v: 7 },
+        { me: true, who: 'Dana', text: 'Keep old PDFs as they are' },
+        { me: false, text: 'Old PDFs keep their numbers.', v: 8 } ],
+        'Landing copy': [ { me: true, who: 'Alex', text: 'Shorter hero text' }, { me: false, text: 'Hero is one line now.', v: 6 } ] },
+        versions: [ { v: 8, msg: 'Old PDFs keep numbers', at: 'just now' }, { v: 7, msg: 'Round VAT', at: '2 m' }, { v: 6, msg: 'Shorter hero', at: '1 h' }, { v: 5, msg: 'First page', at: '1 d' } ],
+        ahead: 2 },
+      'vat-rounding': { chats: { 'Try banker rounding': [ { me: true, who: 'Dana', text: 'Use banker\'s rounding instead' }, { me: false, text: 'Switched to round-half-even.', v: 3 } ] },
+        versions: [ { v: 3, msg: 'Banker rounding', at: '3 h' }, { v: 2, msg: 'Branch start', at: '3 h' } ], ahead: 0 },
+    },
+    chat: 'Invoices fix',
+    current: 8,
+    tab: 'chat',
+    tabs: ['chat', 'term:Terminal 1', 'files', 'git'],
+    term: [ '$ npm test', '12 passed' ],
+    file: null,
+    menu: null,
+    dock: 'right',
+    hidden: false,
+    feedback: [ { text: 'The Pay button is too small on phones', n: 2 }, { text: 'Can I export to CSV?', n: 1 } ],
+    seenFeedback: false,
+    busy: false,
+  }
+}
+const FILES = {
+  'src/invoice.ts': "export function vat(net: number, rate: number) {\n  return Math.round(net * rate * 100) / 100\n}\n",
+  'src/routes.ts': "app.get('/invoices', list)\napp.get('/invoices/:id', show)\n",
+  'blend.yaml': "name: invoices\nplugins:\n  - routes\n  - pdf\n",
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const B = box => box.branches[box.branch]
+const tabName = t => t === 'chat' ? null : t === 'files' ? 'Files' : t === 'git' ? 'Git' : t === 'feedback' ? 'Feedback' : t.startsWith('term:') ? t.slice(5) : t.startsWith('file:') ? t.slice(5).split('/').pop() : t
+
+function toast(root, text) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = text; root.appendChild(t)
+  setTimeout(() => { t.style.opacity = '0' }, 1400); setTimeout(() => t.remove(), 1800)
+}
+
+function canvasHtml(box, width) {
+  const vat = box.branch === 'vat-rounding' ? '19.00 (half-even)' : box.current >= 7 ? '19.00' : '19.004'
+  return `<div class="canvas"><span class="appbadge">${esc(box.branch)} &middot; v${box.current}</span>
+    <div class="app"><b>Invoices</b><div style="margin-top:8px">INV-1042 &middot; net 100.00 &middot; VAT <b>${vat}</b></div><i></i><i style="width:70%"></i><i style="width:85%"></i></div>
+    <span class="width">${width}</span></div>`
+}
+
+/* The panel's parts, shared by A, B and C. */
+function chatHtml(box) {
+  const msgs = B(box).chats[box.chat] || []
+  let h = `<div class="lbl" style="margin-top:8px">${esc(box.chat)}</div>`
+  for (const m of msgs) {
+    if (m.me) h += `<div class="bubble me">${esc(m.text)}</div>`
+    else {
+      h += `<div class="bubble">${esc(m.text)}</div>`
+      const asker = msgs[msgs.indexOf(m) - 1]
+      h += `<div class="foot">${asker ? 'Asked by ' + esc(asker.who) + ' &middot; ' : ''}saved as <b>v${m.v}</b>${m.v === box.current ? ' (current)' : ` &middot; <a data-act="restore" data-v="${m.v}">Restore</a>`}</div>`
+    }
+  }
+  if (box.busy) h += `<div class="bubble busy">working...</div>`
+  h += `<div class="composer"><input data-act="compose" placeholder="Message the agent... (Enter)"><span class="btn clk" data-act="send">&#8593;</span></div>`
+  return h
+}
+function termHtml(box, name) {
+  return `<div class="term" style="margin-top:8px">${box.term.map(l => esc(l)).join('<br>')}<br>$ <input data-act="termin" placeholder="type a command, Enter"></div>`
+}
+function filesHtml(box) {
+  return `<div class="lbl" style="margin-top:8px">Files</div>` + Object.keys(FILES).map(f => `<div class="row clk" data-act="openfile" data-f="${f}">&#128196; ${f}</div>`).join('')
+}
+function fileHtml(f) { return `<div class="lbl" style="margin-top:8px">${esc(f)}</div><div class="code">${esc(FILES[f])}</div>` }
+function gitHtml(box) {
+  const b = B(box)
+  return `<div class="lbl" style="margin-top:8px">GitHub</div><div class="row">${esc(box.branch)}: ${b.ahead} to push, 0 to pull</div>
+    <span class="btn clk" data-act="push" ${b.ahead ? '' : 'style="opacity:.5"'}>Push ${b.ahead || ''}</span> <span class="btn clk" data-act="pull">Pull</span>
+    <div class="lbl">Changes since v${box.current}</div><div class="row muted">nothing unsaved</div>`
+}
+function feedbackHtml(box) {
+  return `<div class="lbl" style="margin-top:8px">Feedback from users</div>` + box.feedback.map(f => `<div class="row">&ldquo;${esc(f.text)}&rdquo; <small>${f.n}</small></div><div class="foot"><a data-act="handfb" data-t="${esc(f.text)}">Hand to the chat</a></div>`).join('')
+}
+function branchesHtml(box) {
+  let h = `<div class="lbl" style="margin-top:8px">Branches</div>`
+  for (const name of Object.keys(box.branches)) {
+    h += `<div class="row clk ${name === box.branch ? 'on' : ''}" data-act="branch" data-b="${name}">${name === box.branch ? '&#9662;' : '&#9656;'} ${esc(name)} <small>${Object.keys(box.branches[name].chats).length} chats</small></div>`
+    if (name === box.branch) for (const c of Object.keys(box.branches[name].chats)) h += `<div class="row clk" style="padding-left:20px" data-act="chat" data-c="${esc(c)}">${esc(c)}</div>`
+  }
+  return h + `<div class="row clk" style="color:var(--accent)" data-act="newbranch">+ New branch from v${box.current}</div>`
+}
+function versionsHtml(box) {
+  return `<div class="lbl" style="margin-top:8px">Versions <span class="btn clk" style="float:right;padding:1px 6px;font-size:10px" data-act="save">Save point</span></div>` +
+    B(box).versions.map(v => `<div class="row ${v.v === box.current ? 'on' : 'clk'}" ${v.v === box.current ? '' : `data-act="restore" data-v="${v.v}"`}>v${v.v} ${esc(v.msg)} <small>${v.v === box.current ? 'current' : v.at}</small></div>`).join('')
+}
+function bodyFor(box, tab) {
+  if (tab === 'chat') return chatHtml(box)
+  if (tab === 'files') return filesHtml(box)
+  if (tab === 'git') return gitHtml(box)
+  if (tab === 'feedback') return feedbackHtml(box)
+  if (tab === 'branches') return branchesHtml(box)
+  if (tab === 'versions') return versionsHtml(box)
+  if (tab.startsWith('term:')) return termHtml(box, tab.slice(5))
+  if (tab.startsWith('file:')) return fileHtml(tab.slice(5))
+  return ''
+}
+
+/* Menus of A's header. */
+function menuHtml(box) {
+  if (box.menu === 'branch') return `<div class="menu" style="top:40px;left:10px">` + Object.keys(box.branches).map(name =>
+    `<div class="it ${name === box.branch ? 'on' : ''}" data-act="branch" data-b="${name}">&#9095; ${esc(name)} <small>${Object.keys(box.branches[name].chats).length} chats</small></div>` +
+    (name === box.branch ? Object.keys(box.branches[name].chats).map(c => `<div class="it sub" data-act="chat" data-c="${esc(c)}">${esc(c)}${c === box.chat ? ' &#10003;' : ''}</div>`).join('') : '')).join('') +
+    `<div class="sep"></div><div class="it" data-act="newchat">+ New chat on ${esc(box.branch)}</div><div class="it" data-act="newbranch">+ New branch from v${box.current}</div></div>`
+  if (box.menu === 'version') { const b = B(box); return `<div class="menu" style="top:40px;left:100px">` +
+    b.versions.map(v => `<div class="it ${v.v === box.current ? 'on' : ''}" ${v.v === box.current ? '' : `data-act="restore" data-v="${v.v}"`}>v${v.v} ${esc(v.msg)} <small>${v.v === box.current ? 'current' : v.at}</small></div>`).join('') +
+    `<div class="sep"></div><div class="it" data-act="save">&#128190; Save point</div><div class="it" data-act="push">&#8593; Push to GitHub <small>${b.ahead} to push</small></div><div class="it" data-act="pull">&#8595; Pull</div></div>` }
+  if (box.menu === 'plus') return `<div class="menu" style="top:76px;right:10px">` +
+    `<div class="it" data-act="newchat">&#9993; New chat</div><div class="it" data-act="newterm">&gt;_ Terminal</div><div class="it" data-act="addtab" data-t="files">&#9635; Files</div><div class="it" data-act="addtab" data-t="git">&#9737; Git</div><div class="it" data-act="newterm" data-agent="Claude Code">&#10022; Claude Code <small>your login</small></div><div class="sep"></div><div class="it" data-act="addtab" data-t="feedback">&#9733; Feedback <small>${box.feedback.length} new</small></div></div>`
+  return ''
+}
+
+/* Every action, for every prototype: returns nothing; the caller re-renders. */
+function act(box, el, root, rerender) {
+  const a = el.dataset.act
+  if (a === 'menu') { box.menu = box.menu === el.dataset.m ? null : el.dataset.m; return }
+  box.menu = null
+  if (a === 'branch') { box.branch = el.dataset.b; box.chat = Object.keys(B(box).chats)[0]; box.current = B(box).versions[0].v; box.tab = 'chat'; toast(root, 'Switched to ' + box.branch) }
+  else if (a === 'chat') { box.chat = el.dataset.c; box.tab = 'chat' }
+  else if (a === 'newchat') { let n = 1; while (B(box).chats['New chat ' + n]) n++; B(box).chats['New chat ' + n] = []; box.chat = 'New chat ' + n; box.tab = 'chat' }
+  else if (a === 'newbranch') { let n = 1; while (box.branches['branch-' + n]) n++; const name = 'branch-' + n; box.branches[name] = { chats: { 'First chat': [] }, versions: [{ v: box.current, msg: 'Branch start', at: 'just now' }], ahead: 0 }; box.branch = name; box.chat = 'First chat'; box.tab = 'chat'; toast(root, 'New branch ' + name + ' from v' + box.current) }
+  else if (a === 'restore') { box.current = Number(el.dataset.v); toast(root, 'The app is back at v' + box.current) }
+  else if (a === 'save') { const b = B(box); const v = Math.max(...b.versions.map(x => x.v)) + 1; b.versions.unshift({ v, msg: 'Save point', at: 'just now' }); b.ahead++; box.current = v; toast(root, 'Saved as v' + v) }
+  else if (a === 'push') { if (B(box).ahead) { toast(root, 'Pushed ' + B(box).ahead + ' to GitHub'); B(box).ahead = 0 } }
+  else if (a === 'pull') toast(root, 'Nothing to pull')
+  else if (a === 'tab') { box.tab = el.dataset.t }
+  else if (a === 'closetab') { box.tabs = box.tabs.filter(t => t !== el.dataset.t); if (box.tab === el.dataset.t) box.tab = 'chat' }
+  else if (a === 'addtab') { if (!box.tabs.includes(el.dataset.t)) box.tabs.push(el.dataset.t); box.tab = el.dataset.t }
+  else if (a === 'newterm') { let n = 1; const base = el.dataset.agent || 'Terminal'; while (box.tabs.includes('term:' + base + ' ' + n)) n++; const t = 'term:' + base + ' ' + n; box.tabs.push(t); box.tab = t }
+  else if (a === 'openfile') { const t = 'file:' + el.dataset.f; if (!box.tabs.includes(t)) box.tabs.push(t); box.tab = t }
+  else if (a === 'handfb') { box.tab = 'chat'; setTimeout(() => { const i = root.querySelector('[data-act=compose]'); if (i) { i.value = 'Users say: ' + el.dataset.t; i.focus() } }, 0) }
+  else if (a === 'dock') { box.dock = el.dataset.side; toast(root, 'Docked ' + box.dock) }
+  else if (a === 'hide') { box.hidden = true }
+  else if (a === 'show') { box.hidden = false }
+  else if (a === 'send') { send(box, root, rerender); return }
+}
+function send(box, root, rerender) {
+  const input = root.querySelector('[data-act=compose]'); const text = input && input.value.trim(); if (!text) return
+  const msgs = B(box).chats[box.chat]; msgs.push({ me: true, who: 'You', text }); box.busy = true; rerender()
+  setTimeout(() => {
+    const b = B(box); const v = Math.max(...b.versions.map(x => x.v)) + 1
+    b.versions.unshift({ v, msg: text.slice(0, 24), at: 'just now' }); b.ahead++; box.current = v; box.busy = false
+    msgs.push({ me: false, text: 'Done: changed src/invoice.ts for "' + text.slice(0, 40) + '".', v }); rerender()
+  }, 900)
+}
+function wire(root, box, render) {
+  const rerender = () => { render(); const i = root.querySelector('[data-act=compose]'); if (i && document.activeElement === document.body) {} }
+  root.addEventListener('click', e => {
+    const el = e.target.closest('[data-act]'); if (!el || !root.contains(el)) { if (box.menu) { box.menu = null; render() } return }
+    if (el.dataset.act === 'compose' || el.dataset.act === 'termin') return
+    e.stopPropagation(); act(box, el, root, render); render()
+  })
+  root.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return
+    if (e.target.dataset.act === 'compose') { e.preventDefault(); send(box, root, render) }
+    if (e.target.dataset.act === 'termin') { const c = e.target.value.trim(); box.term.push('$ ' + c); box.term.push(c === 'ls' ? 'src  blend.yaml  package.json' : c === 'date' ? new Date().toString().slice(0, 24) : c ? c.split(' ')[0] + ': done' : ''); render(); const i = root.querySelector('[data-act=termin]'); if (i) i.focus() }
+  })
+}
+
+/* Today: static left panel, clickable right tabs. */
+const today = makeBox()
+function renderToday() {
+  const el = document.getElementById('today'); const box = today
+  el.innerHTML = `<div class="inner"><div class="bar"><span class="ico">&#9776;</span><b>invoices</b><span class="muted">${box.branch}</span><span class="av a">A</span><span class="av d">D</span><small class="muted">2 here</small><span class="grow"></span><span class="btn">Select</span><span class="seg"><span class="on">Build</span><span>Preview</span></span><span class="ico">&#9881;</span><span class="ico">&#9776;</span></div>
+  <div class="body" style="grid-template-columns:248px 1fr 412px"><div class="pane">${branchesHtml(box)}${versionsHtml(box)}<div class="lbl">Feedback from users</div><div class="row">&ldquo;Pay button too small&rdquo; <small>2</small></div><div class="lbl">Where it runs</div><div class="row">Share &middot; Publish</div></div>
+  ${canvasHtml(box, 'app: 780 px of 1440 (54%)')}
+  <div class="panelwrap" style="border-left:1px solid var(--border)"><div class="ptabs">${['chat', ...box.tabs.slice(1)].map(t => `<span class="${t === box.tab ? 'on' : ''}" data-act="tab" data-t="${t}">${t === 'chat' ? 'Chat' : esc(tabName(t))}</span>`).join('')}</div><div class="pbody">${bodyFor(box, box.tab)}</div></div></div></div>`
+}
+wire(document.getElementById('today'), today, renderToday); renderToday()
+
+/* A: chat first, one panel. */
+const a = makeBox()
+function renderA() {
+  const el = document.getElementById('optA'); const box = a; const left = box.dock === 'left'
+  const b = B(box)
+  const head = `<div class="phead"><span class="chip clk" data-act="menu" data-m="branch">&#9095; ${esc(box.branch)} &#9662;</span><span class="chip clk ${b.ahead ? 'dot' : ''}" data-act="menu" data-m="version">&#8634; v${box.current} &#9662;</span><span class="grow"></span><span class="av a">A</span><span class="av d">D</span>
+    <span class="ico clk" title="Dock left" data-act="dock" data-side="left" style="${left ? 'border-color:var(--accent);color:var(--accent)' : ''}">&#8676;</span><span class="ico clk" title="Dock right" data-act="dock" data-side="right" style="${!left ? 'border-color:var(--accent);color:var(--accent)' : ''}">&#8677;</span><span class="ico clk" title="Hide (Cmd \\)" data-act="hide">&times;</span></div>`
+  const tabs = `<div class="ptabs"><span class="${box.tab === 'chat' ? 'on' : ''}" data-act="tab" data-t="chat">&#9993; ${esc(box.chat)}</span>${box.tabs.slice(1).map(t => `<span class="${t === box.tab ? 'on' : ''}" data-act="tab" data-t="${esc(t)}">${esc(tabName(t))}<span class="x" data-act="closetab" data-t="${esc(t)}">&times;</span></span>`).join('')}<span data-act="menu" data-m="plus">+</span></div>`
+  const panel = `<div class="panelwrap" style="${left ? 'border-right' : 'border-left'}:1px solid var(--border)">${head}${tabs}<div class="pbody">${bodyFor(box, box.tab)}</div>${menuHtml(box).replace('right:10px', 'right:10px')}</div>`
+  const width = box.hidden ? 'app: the whole window (1440)' : 'app: 1028 px of 1440 (71%)'
+  const bar = `<div class="bar"><b>invoices</b>${box.hidden ? `<span class="muted">${esc(box.branch)} &middot; v${box.current}</span><span class="av a">A</span><span class="av d">D</span>` : ''}<span class="grow"></span><span class="btn">Select</span><span class="seg"><span class="on">Build</span><span>Preview</span></span><span class="btn">Share</span><span class="ico">&#9881;</span><span class="ico clk" title="${box.hidden ? 'Show' : 'Hide'} the panel (Cmd \\)" data-act="${box.hidden ? 'show' : 'hide'}">${box.hidden ? '&#9776;' : (left ? '&#8676;' : '&#8677;')}</span></div>`
+  const cols = box.hidden ? '1fr' : (left ? '412px 1fr' : '1fr 412px')
+  const inner = box.hidden ? canvasHtml(box, width) : (left ? panel + canvasHtml(box, width) : canvasHtml(box, width) + panel)
+  el.innerHTML = `<div class="inner">${bar}<div class="body" style="grid-template-columns:${cols};position:relative">${inner}${box.hidden ? `<span class="pill" data-act="show">&#9993; ${esc(box.chat)} &middot; 2 here</span>` : ''}</div></div>`
+}
+wire(document.getElementById('optA'), a, renderA); renderA()
+document.addEventListener('keydown', e => {
+  if (e.key === '\\' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); a.hidden = !a.hidden; renderA() }
+})
+
+/* B: an icon rail. */
+const bx = makeBox(); bx.railTab = 'chat'
+const RAIL = [['chat', '&#9993;', 'Chat'], ['branches', '&#9095;', 'Branches'], ['versions', '&#8634;', 'Versions'], ['term:Terminal 1', '&gt;_', 'Terminal'], ['files', '&#9635;', 'Files'], ['git', '&#9737;', 'Git'], ['feedback', '&#9733;', 'Feedback']]
+function renderB() {
+  const el = document.getElementById('optB'); const box = bx
+  const tab = box.tab.startsWith('file:') ? box.tab : box.tab
+  el.innerHTML = `<div class="inner"><div class="bar"><b>invoices</b><span class="muted">${esc(box.branch)} &middot; v${box.current}</span><span class="grow"></span><span class="seg"><span class="on">Build</span><span>Preview</span></span><span class="ico">&#9881;</span></div>
+  <div class="body" style="grid-template-columns:1fr 40px 372px">${canvasHtml(box, 'app: 1028 px of 1440 (71%)')}
+  <div class="rail">${RAIL.map(([t, i, n]) => `<span class="ico clk ${box.tab === t ? 'on' : ''}" title="${n}" data-act="tab" data-t="${t}">${i}</span>`).join('')}<span class="grow"></span><span class="ico" title="2 people here">2</span></div>
+  <div class="panelwrap"><div class="pbody">${bodyFor(box, tab)}</div></div></div></div>`
+}
+wire(document.getElementById('optB'), bx, renderB); renderB()
+
+/* C: a floating panel. */
+const cx = makeBox(); cx.pos = { x: 18, y: 18 }; cx.min = false; cx.cdock = null
+function renderC() {
+  const el = document.getElementById('optC'); const box = cx
+  const style = box.cdock === 'left' ? 'left:0;top:0;bottom:0;height:auto;border-radius:0' : box.cdock === 'right' ? 'right:0;top:0;bottom:0;height:auto;border-radius:0' : `left:${box.pos.x}px;top:${box.pos.y}px`
+  const panel = box.min ? `<span class="pill" data-act="restoreC">&#9993; ${esc(box.chat)} &middot; 2 here</span>` :
+    `<div class="float" style="${style}"><div class="grip" data-grip="1">&#9993; ${esc(box.chat)}<span class="grow"></span><span class="ico clk" title="Dock left" data-act="cdock" data-side="left">&#8676;</span><span class="ico clk" title="Float" data-act="cdock" data-side="">&#9634;</span><span class="ico clk" title="Dock right" data-act="cdock" data-side="right">&#8677;</span><span class="ico clk" title="Minimise" data-act="minC">&ndash;</span></div>
+     <div class="ptabs">${['chat', 'term:Terminal 1', 'files', 'git'].map(t => `<span class="${t === box.tab ? 'on' : ''}" data-act="tab" data-t="${t}">${t === 'chat' ? 'Chat' : esc(tabName(t))}</span>`).join('')}</div><div class="pbody">${bodyFor(box, box.tab)}</div></div>`
+  el.innerHTML = `<div class="inner"><div class="bar"><b>invoices</b><span class="muted">${esc(box.branch)} &middot; v${box.current}</span><span class="grow"></span><span class="seg"><span class="on">Build</span><span>Preview</span></span><span class="ico">&#9881;</span></div>
+  <div class="body" style="grid-template-columns:1fr;position:relative">${canvasHtml(box, 'app: the whole window')}${panel}</div></div>`
+}
+const cRoot = document.getElementById('optC')
+cRoot.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'); if (!el) return
+  if (el.dataset.act === 'minC') { cx.min = true; renderC(); e.stopPropagation() }
+  else if (el.dataset.act === 'restoreC') { cx.min = false; renderC(); e.stopPropagation() }
+  else if (el.dataset.act === 'cdock') { cx.cdock = el.dataset.side || null; renderC(); e.stopPropagation() }
+}, true)
+cRoot.addEventListener('pointerdown', e => {
+  const g = e.target.closest('[data-grip]'); if (!g || e.target.closest('[data-act]')) return
+  const f = g.parentElement; const body = f.parentElement.getBoundingClientRect(); const r = f.getBoundingClientRect()
+  const dx = e.clientX - r.left, dy = e.clientY - r.top; cx.cdock = null
+  const move = ev => { cx.pos = { x: Math.max(0, Math.min(body.width - r.width, ev.clientX - body.left - dx)), y: Math.max(0, Math.min(body.height - 60, ev.clientY - body.top - dy)) }; f.style.left = cx.pos.x + 'px'; f.style.top = cx.pos.y + 'px'; f.style.right = ''; }
+  const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+  window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); e.preventDefault()
+})
+wire(cRoot, cx, renderC); renderC()
+</script>
+</body>
+</html>

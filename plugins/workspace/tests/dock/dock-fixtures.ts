@@ -25,6 +25,7 @@ export function fakePtyApi() {
     write: vi.fn(async () => {}),
     resize: vi.fn(async () => {}),
     close: vi.fn(async (id: string) => { closed.push(id) }),
+    list: vi.fn(async () => []),
   }
   return { api, started, closed }
 }

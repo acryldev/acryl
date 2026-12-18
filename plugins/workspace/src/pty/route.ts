@@ -6,6 +6,7 @@ import type { WorkspacePtyRegistry } from './service.ts'
 import {
   WORKSPACE_PTY_CLOSE_PATH,
   WORKSPACE_PTY_INPUT_PATH,
+  WORKSPACE_PTY_LIST_PATH,
   WORKSPACE_PTY_PATH,
   WORKSPACE_PTY_RESIZE_PATH,
 } from './contract.ts'
@@ -18,6 +19,7 @@ const START_KEYS = new Set(['commandId', 'cwd', 'cols', 'rows'])
  */
 export function ptyRoutes(registry: WorkspacePtyRegistry, reportError: ReportError): Acryl {
   return new Acryl()
+    .get(WORKSPACE_PTY_LIST_PATH, ownPage, c => c.json({ terminals: registry.list() }))
     .get(WORKSPACE_PTY_PATH, ownPage, (c) => {
       const id = c.req.query('id')
       if (id === undefined || id.length === 0) return c.json(failure('invalid workspace PTY request'), 400)

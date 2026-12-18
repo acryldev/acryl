@@ -4,18 +4,32 @@
 //   acryl plugin <verb> ...       inside an app: the app's own door (publish, pull, ...); `plugins` means the same
 //   acryl blends <command> ...    the acrylblends command (add, upgrade, open, preflight, ...)
 //   acryl update                  acrylblends upgrade, in the app
+//   acryl cloud <command> ...     move an agent session to a WebBoxes box and back (@acryldev/session-move: list, send, message, watch, resume, back)
+//   acryl attach --box <id> ...   run your own coding agent and show a box's team it is attached (the same package's attach)
 //
 // The functions here only decide what to run; bin.js runs it. Nothing here touches the network or the disk except `existsSync` of the door file.
 import { existsSync } from 'node:fs'
-import { basename, dirname, join, resolve, win32 } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /** The commands this module answers. `acryl` with anything else keeps its old meaning. */
-export const FORWARDED = ['new', 'make', 'create', 'plugin', 'plugins', 'blends', 'update']
+export const FORWARDED = ['new', 'make', 'create', 'plugin', 'plugins', 'blends', 'update', 'cloud', 'attach']
 
 /** The package `acryl new` runs. `ACRYL_CREATE` pins another (a version, a tarball) without a new flag. */
 export const CREATE_SPEC = '@acryldev/create-blends@latest'
 export const BLENDS_SPEC = '@acryldev/blends'
+/**
+ * The package `acryl cloud` runs. It is not bundled into acryl: DSH's session persistence is a native addon and a worker file that a single bundle cannot carry,
+ * and acryl ships without dependencies. `ACRYL_CLOUD` pins another (a version, a tarball path or a file: spec) without a new flag.
+ */
+export const CLOUD_SPEC = '@acryldev/session-move@latest'
+
+/** A local path given as a package override is an npm `file:` spec; a package version or tag is left as given. */
+export function fileSpecOf(spec, cwd) {
+  if (spec.startsWith('file:')) return spec
+  if (!/^(?:\/|\.{1,2}[\\/]|[A-Za-z]:[\\/]|\\\\)/u.test(spec) && !/\.(?:tgz|tar\.gz)$/iu.test(spec)) return spec
+  return `file:${isAbsolute(spec) ? spec : resolve(cwd, spec)}`
+}
 
 /**
  * The one install every place that installs an app runs (@acryldev/launcher app-install.js: it starts from the shared Program when one fits).
@@ -62,6 +76,14 @@ function newAppSteps(spec, rest, context) {
   if (terminal && !flags.has('--no-start') && !flags.has('--bare'))
     steps.push({ label: `starting ${name} (Ctrl+C stops it). Next time: cd ${name} && npm run dev`, ...npmCommand(context, ['run', 'dev']), cwd: folder })
   return steps
+}
+
+/** The steps before the app is ready (make and install) and, when the run ends by starting it, the starting step. */
+export function readySteps(steps) {
+  const last = steps.at(-1)
+  return last !== undefined && last.label.startsWith('starting ')
+    ? { ready: steps.slice(0, -1), after: [last] }
+    : { ready: steps, after: [] }
 }
 
 /** The door of an app: the same file the app's `npm run acryl` runs. */
@@ -124,6 +146,10 @@ export function forwardCommand(argv, context) {
     return steps === undefined ? npmExec(context, spec, rest) : { steps }
   }
   if (command === 'blends') return npmExec(context, BLENDS_SPEC, rest)
+  if (command === 'cloud' || command === 'attach') {
+    const cloud = fileSpecOf(env.ACRYL_CLOUD?.trim() || CLOUD_SPEC, cwd)
+    return npmExec(context, cloud, command === 'attach' ? ['attach', ...rest] : rest)
+  }
   if (command === 'update') return npmExec(context, BLENDS_SPEC, ['upgrade', ...rest])
   // plugin | plugins: the door of the app this directory is in.
   const root = appRoot(cwd, context.exists)

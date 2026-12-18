@@ -34,6 +34,10 @@ export const LAUNCHER_GITHUB_PATH = `${LAUNCHER_API_PREFIX}/github`
 export const LAUNCHER_GITHUB_START_PATH = `${LAUNCHER_API_PREFIX}/github-start`
 export const LAUNCHER_GITHUB_POLL_PATH = `${LAUNCHER_API_PREFIX}/github-poll`
 export const LAUNCHER_GITHUB_DISCONNECT_PATH = `${LAUNCHER_API_PREFIX}/github-disconnect`
+/** A link from the OS protocol handler (`acryl://blend/<registry id>`, T111): the launcher validates it and leaves one pending link request. */
+export const LAUNCHER_LINK_PATH = `${LAUNCHER_API_PREFIX}/link`
+/** The screen's acknowledgement of the pending link request, by its nonce. */
+export const LAUNCHER_LINK_ACK_PATH = `${LAUNCHER_API_PREFIX}/link/ack`
 
 /** The three kinds of app (spec 050 D10): a web app, a desktop window, and the lightest, a terminal app, which is listed but not yet made. */
 export type Surface = 'web' | 'desktop' | 'tui'
@@ -69,28 +73,8 @@ export interface AppView {
   readonly inApplications?: true
 }
 
-/** WebBoxes.ai's New WebBox form, opened with the app's repository filled in (the person signs in and presses Create there). */
-export function webboxesDeployUrl(github: string, name: string): string {
-  const url = new URL(WEBBOXES_NEW_BOX)
-  url.searchParams.set('github', github)
-  url.searchParams.set('name', name.toLowerCase().replace(/[^a-z0-9-]+/gu, '-').replace(/^-+|-+$/gu, '').slice(0, 40))
-  return url.href
-}
-
-/**
- * WebBoxes.ai's New WebBox form for a store Blend: with `?blend=<id>` the form opens on that registry Blend (the person signs in and presses
- * Create there). A community Blend that lives on GitHub rather than in the registry (`source` is `github:owner/repo#tag`) deploys from its
- * repository, as a shared app does.
- */
-export function webboxesDeployBlendUrl(blend: { readonly id: string, readonly source?: string | undefined }): string {
-  const name = (blend.id.split('.').pop() ?? blend.id).toLowerCase().replace(/[^a-z0-9-]+/gu, '-').replace(/^-+|-+$/gu, '').slice(0, 40)
-  const repository = /^github:([A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9_.-]+)(?:#.*)?$/u.exec(blend.source ?? '')
-  if (repository?.[1] !== undefined) return webboxesDeployUrl(`https://github.com/${repository[1]}`, name)
-  const url = new URL(WEBBOXES_NEW_BOX)
-  url.searchParams.set('blend', blend.id)
-  url.searchParams.set('name', name)
-  return url.href
-}
+/** The WebBoxes.ai links every Control Center face opens; one builder, kept in `webboxes.ts`. */
+export { WEBBOXES_NEW_BOX, webboxesBoxesUrl, webboxesDeployBlendUrl, webboxesDeployUrl } from './webboxes.ts'
 
 export interface StarterView {
   readonly value: string
@@ -134,6 +118,17 @@ export interface StateResponse {
   readonly job: JobView | null
   /** This app itself, when it runs from a Blend copy it can update and there is something to say: a newer release, an update running, done or failed. */
   readonly self?: SelfView
+  /** A link from the OS waiting for the screen: a Blend in the registry to confirm, or why the link was refused. One at a time, cleared by the acknowledgement. */
+  readonly incoming?: IncomingLink
+}
+
+/** One link request from the OS (T111): a catalog Blend to show for confirmation, or the reason it was refused. Never installed by itself. */
+export interface IncomingLink {
+  readonly nonce: string
+  /** The Blend the link names, when it is in the catalog. */
+  readonly blend?: BlendView
+  /** Why the link was refused, when it was not accepted. */
+  readonly problem?: string
 }
 
 export interface SelfView {
@@ -238,9 +233,6 @@ export interface BlendsResponse {
 }
 
 /** A Blend id as `acryl new --from` takes it: it starts with a letter or digit, so it can never read as an option. */
-/** WebBoxes.ai's WebBoxes page: with `github` (a public https://github.com/owner/repo) and `name` it opens the New WebBox form filled in. */
-export const WEBBOXES_NEW_BOX = 'https://webboxes.ai/dashboard/webboxes'
-
 export const BLEND_ID = /^[a-z0-9][a-z0-9._-]{0,127}$/u
 
 /** A Blend released on GitHub, as `--from` takes it (create-acrylblends `github:owner/repo#ref`): what a community Blend is made from. */

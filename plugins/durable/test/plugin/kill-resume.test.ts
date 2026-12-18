@@ -13,7 +13,13 @@ const here = import.meta.dirname;
 
 function box(kind: "run" | "resume", dir: string, effects: string): Promise<{ proc: ChildProcess; port: number; exited: Promise<string | null> }> {
 	const proc = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", join(here, "box-child.mjs"), kind, dir, effects], { cwd: here, stdio: ["ignore", "pipe", "inherit"] });
-	cleanup.push(() => void proc.kill("SIGKILL"));
+	// Windows refuses to unlink a file a running process still holds, so a killed box is waited for before the folder goes
+	cleanup.push(async () => {
+		if (proc.exitCode !== null || proc.signalCode !== null) return;
+		const gone = new Promise((resolve) => proc.once("exit", resolve));
+		proc.kill("SIGKILL");
+		await gone;
+	});
 	const exited = new Promise<string | null>((resolve) => proc.on("exit", (_code, signal) => resolve(signal)));
 	return new Promise((resolve, reject) => {
 		proc.on("exit", () => reject(new Error(`the ${kind} box exited before it listened`)));
@@ -36,7 +42,7 @@ test("a box killed in the middle of a tool call resumes through the server: fini
 	const dir = tempDir();
 	const effects = join(dir, "effects.log");
 	appendFileSync(effects, "");
-	cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+	cleanup.push(() => rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
 	const text = () => readFileSync(effects, "utf8");
 
 	const first = await box("run", dir, effects);

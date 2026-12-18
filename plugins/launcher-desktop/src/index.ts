@@ -25,7 +25,7 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
-export const inject = ['router', 'routerHttp', 'appInstance']
+export const inject = ['router', 'appInstance']
 
 /**
  * `root` is ACRYL's root (`~/.acryl`), where the apps are listed and made. Absent, it is `appInstance.home`, which is the root in the ACRYL runtime; a
@@ -57,7 +57,14 @@ export function apply(ctx: Context, config: Config = {}): void {
     child.effect(() => registerLauncherTools(child, service), '@acryldev/launcher-desktop: launcher tools')
   })
   ctx.router.route('/', launcherRoutes(service, report))
-  ctx.routerHttp.mount(LAUNCHER_API_PREFIX)
+  // The ACRYL frame host provides routerHttp, which mounts these routes on its web server; the standalone node server serves the whole router itself and
+  // has none, so the routes answer at the root there. Optional: routerHttp may arrive after this plugin, and its mount leaves when it goes.
+  ctx.inject(['routerHttp'], (inner) => {
+    const routerHttp = inner.get('routerHttp')
+    if (routerHttp === undefined) return
+    const remove = routerHttp.mount(LAUNCHER_API_PREFIX)
+    inner.effect(() => () => { remove() }, `@acryldev/launcher-desktop: mount ${LAUNCHER_API_PREFIX}`)
+  })
 }
 
 export { LauncherRefusal, LauncherService } from './service.ts'

@@ -347,12 +347,20 @@ function createAbortedMessage(partial: AssistantMessage): AssistantMessage {
 	};
 }
 
-function scheduleChunk(chunk: string, tokensPerSecond: number | undefined): Promise<void> {
+/**
+ * Paces the stream at `tokensPerSecond` against an absolute schedule, not one timer per chunk. Windows rounds a timer
+ * below ~15.6 ms up to that, so per-chunk timers made the whole stream minutes long there (a 120 KB answer took over
+ * 30 s, T105). The schedule keeps the average rate right on any platform: a late timer is caught up by sending the next
+ * chunks at once, without accumulating a debt.
+ */
+async function scheduleChunk(chunk: string, tokensPerSecond: number | undefined, clock: { nextAt: number }): Promise<void> {
 	if (!tokensPerSecond || tokensPerSecond <= 0) {
-		return new Promise((resolve) => queueMicrotask(resolve));
+		await new Promise<void>((resolve) => queueMicrotask(resolve));
+		return;
 	}
-	const delayMs = (estimateTokens(chunk) / tokensPerSecond) * 1000;
-	return new Promise((resolve) => setTimeout(resolve, delayMs));
+	clock.nextAt += (estimateTokens(chunk) / tokensPerSecond) * 1000;
+	const waitMs = clock.nextAt - Date.now();
+	if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
 }
 
 async function streamWithDeltas(
@@ -372,6 +380,7 @@ async function streamWithDeltas(
 	}
 
 	stream.push({ type: "start", partial: { ...partial } });
+	const clock = { nextAt: Date.now() };
 
 	for (let index = 0; index < message.content.length; index++) {
 		if (signal?.aborted) {
@@ -387,7 +396,7 @@ async function streamWithDeltas(
 			partial.content = [...partial.content, { type: "thinking", thinking: "" }];
 			stream.push({ type: "thinking_start", contentIndex: index, partial: { ...partial } });
 			for (const chunk of splitStringByTokenSize(block.thinking, minTokenSize, maxTokenSize)) {
-				await scheduleChunk(chunk, tokensPerSecond);
+				await scheduleChunk(chunk, tokensPerSecond, clock);
 				if (signal?.aborted) {
 					const aborted = createAbortedMessage(partial);
 					stream.push({ type: "error", reason: "aborted", error: aborted });
@@ -410,7 +419,7 @@ async function streamWithDeltas(
 			partial.content = [...partial.content, { type: "text", text: "" }];
 			stream.push({ type: "text_start", contentIndex: index, partial: { ...partial } });
 			for (const chunk of splitStringByTokenSize(block.text, minTokenSize, maxTokenSize)) {
-				await scheduleChunk(chunk, tokensPerSecond);
+				await scheduleChunk(chunk, tokensPerSecond, clock);
 				if (signal?.aborted) {
 					const aborted = createAbortedMessage(partial);
 					stream.push({ type: "error", reason: "aborted", error: aborted });
@@ -429,7 +438,7 @@ async function streamWithDeltas(
 		// Partial arguments come from the same parser real providers use, so consumers see them grow.
 		const toolArguments = new ToolCallArgumentsStream();
 		for (const chunk of splitStringByTokenSize(JSON.stringify(block.arguments), minTokenSize, maxTokenSize)) {
-			await scheduleChunk(chunk, tokensPerSecond);
+			await scheduleChunk(chunk, tokensPerSecond, clock);
 			if (signal?.aborted) {
 				const aborted = createAbortedMessage(partial);
 				stream.push({ type: "error", reason: "aborted", error: aborted });

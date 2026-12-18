@@ -55,10 +55,11 @@ const STARTERS = [
     id: 'acrylblends.agent',
     name: 'An app that builds itself',
     template: 'agent',
-    desktop: false,
+    // The ACRYL frame's chat is the agent: the entry carries the frame and its tools, so start it framed.
+    desktop: true,
     category: 'starter',
     description:
-      'A small app with an offline agent and live plugin install: ask for a feature and the agent writes it into the running app, through the door. Development only: production leaves the agent out.',
+      'An app that builds itself: a small app with the ACRYL frame chat and live plugin install: ask for a feature and the chat writes a plugin into the running app, through the door. Development only: the frame is the development surface.',
   },
 ]
 
@@ -87,7 +88,7 @@ try {
     if (made.status !== 0)
       throw new Error(`init ${starter.template} failed:\n${made.stdout}${made.stderr}`)
     // What a registry entry does not carry: the framework docs (create-acrylblends adds them back), build output, data, and the agent's scratch.
-    for (const drop of ['docs', 'node_modules', 'dist', 'data', '.acrylblends', '.acryl'])
+    for (const drop of ['docs', 'node_modules', 'dist', 'data', '.acrylblends', '.acryl', '.git'])
       rmSync(join(app, drop), { recursive: true, force: true })
     // The dotfile the templates keep as `gitignore`, so it is not read as the registry's own.
     if (existsSync(join(app, '.gitignore')))

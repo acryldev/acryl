@@ -2,6 +2,7 @@
 
 import type { AgentSettingsEntry, AgentSettingsView } from '../../agents/contract.ts'
 import type { CustomAgent } from '../../agents/definition.ts'
+import type { AgentInstallView } from '../../agents/install-contract.ts'
 import { KNOWN_AGENTS } from '../../agents/known-agents.ts'
 
 export interface AgentGroups {
@@ -77,4 +78,61 @@ export function primaryAction(view: AgentSettingsView | null): PrimaryAction {
   return entry !== undefined && entry.enabled && (entry.installed || entry.kind === 'custom')
     ? { kind: 'agent', id: entry.id, label: entry.label }
     : { kind: 'last' }
+}
+
+/** What a row offers for installing, updating and removing (the three states of Settings > Agents, plus "nothing to say"). */
+export type InstallState =
+  /** Not managed here: a custom agent, or an installed agent with no install recipe. */
+  | { readonly kind: 'none' }
+  /** Installed, and the catalog can update it. `outdated` means the newest release is newer than the one found. */
+  | {
+    readonly kind: 'installed'
+    readonly version: string | null
+    readonly latest: string | null
+    readonly outdated: boolean
+    readonly canUpdate: boolean
+    readonly canRemove: boolean
+  }
+  /** Not installed, has a recipe, and this host can install it. */
+  | { readonly kind: 'install'; readonly sizeBytes: number | null }
+  /** Not installed and not installable here: the outside page stays, with the reason when the Host gave one. */
+  | { readonly kind: 'link'; readonly reason: string | null }
+
+const NEEDS_SYSTEM_INSTALL = 'Needs a system install.'
+
+const triple = (version: string): readonly number[] => (/\d+\.\d+\.\d+/.exec(version)?.[0] ?? '0.0.0').split('.').map(Number)
+
+/** @returns true when `latest` is a newer release than `installed` (the numeric major.minor.patch decides; a suffix never does). */
+export function isNewerVersion(latest: string, installed: string): boolean {
+  const a = triple(latest)
+  const b = triple(installed)
+  for (let index = 0; index < 3; index++) {
+    if ((a[index] ?? 0) !== (b[index] ?? 0)) return (a[index] ?? 0) > (b[index] ?? 0)
+  }
+  return false
+}
+
+/** @returns what one row offers; the install view is null until the Host answers (then the plain outside link stays). */
+export function installState(entry: AgentSettingsEntry, installs: AgentInstallView | null): InstallState {
+  if (entry.kind === 'custom') return { kind: 'none' }
+  const status = installs?.agents.find(candidate => candidate.id === entry.id)
+  if (installs === null) return entry.installed ? { kind: 'none' } : { kind: 'link', reason: null }
+  if (status === undefined) return entry.installed ? { kind: 'none' } : { kind: 'link', reason: NEEDS_SYSTEM_INSTALL }
+  const host = installs.host
+  if (entry.installed) {
+    return {
+      kind: 'installed',
+      version: status.version,
+      latest: status.latest,
+      outdated: status.version !== null && status.latest !== null && isNewerVersion(status.latest, status.version),
+      canUpdate: host.canInstall,
+      canRemove: host.canInstall && status.managed,
+    }
+  }
+  return host.canInstall ? { kind: 'install', sizeBytes: status.sizeBytes } : { kind: 'link', reason: host.reason }
+}
+
+/** "292 MB" for the size line next to Install. */
+export function formatSize(bytes: number): string {
+  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`
 }

@@ -10,6 +10,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { boundaryViolations, installedPackages } from './lib/core-boundary.mjs'
+import { pinUnpublishedPackages } from './lib/local-packages.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const cli = join(root, 'packages', 'cli', 'bin', 'acrylblends.js')
@@ -17,15 +18,24 @@ const keep = process.argv.includes('--keep')
 const scratch = mkdtempSync(join(tmpdir(), 'verify-core-boundary-'))
 const app = join(scratch, 'core-app')
 const log = (message) => console.log(`verify-core-boundary: ${message}`)
+const env = { ...process.env, HOME: scratch, ACRYL_HOME: join(scratch, '.acryl') }
 
 let failed = false
 try {
+  execFileSync(process.execPath, [cli, 'init', app, '--template', 'blank', '--bare', '--yes'], {
+    stdio: ['ignore', 'ignore', 'inherit'],
+    env,
+  })
+  // A release-prep commit raises versions npm does not have yet: those come from this checkout's packed tarballs, never from the registry.
+  pinUnpublishedPackages(app, resolve(root, '..'), scratch, log)
   execFileSync(
-    process.execPath,
-    [cli, 'init', app, '--template', 'blank', '--bare', '--yes', '--install'],
+    process.platform === 'win32' ? 'npm.cmd' : 'npm',
+    ['install', '--no-audit', '--no-fund'],
     {
+      cwd: app,
       stdio: ['ignore', 'ignore', 'inherit'],
-      env: { ...process.env, HOME: scratch, ACRYL_HOME: join(scratch, '.acryl') },
+      env,
+      shell: process.platform === 'win32',
     },
   )
   const dependencies = Object.keys(

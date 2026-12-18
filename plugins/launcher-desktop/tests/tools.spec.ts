@@ -59,7 +59,11 @@ describe('the launcher tools', () => {
 
   it('answer how to use the launcher, and list apps without the launch token', async () => {
     const { tool, app } = setup()
-    expect(await tool('acryl_launcher_help')()).toContain('+ New app')
+    const help = await tool('acryl_launcher_help')() as string
+    expect(help).toContain('+ New app')
+    expect(help).toContain('Deploy to WebBoxes.ai')
+    expect(help).not.toContain('deploy is coming')
+    expect(help).not.toContain('not built yet')
     app('shop')
     const listed = JSON.parse(await tool('acryl_launcher_apps')() as string) as { apps: Array<Record<string, unknown>>, newAppsGoIn: string }
     expect(listed.apps[0]).toMatchObject({ id: 'shop', state: 'stopped', surface: 'web' })

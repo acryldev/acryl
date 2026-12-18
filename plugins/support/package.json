@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/support",
-  "version": "0.2.3",
+  "version": "0.4.0",
   "description": "ACRYL support tools, one Cordis plugin: the Web surface writes log files, and Settings > Support downloads a diagnostics archive (system facts plus masked logs)",
   "license": "MIT",
   "repository": {
@@ -88,7 +88,7 @@
     "react-dom": "18.3.1",
     "tsdown": "0.22.2",
     "typescript": "6.0.3",
-    "vitest": "4.1.11"
+    "vitest": "4.1.12"
   },
   "acryl": {
     "schemaVersion": 1,

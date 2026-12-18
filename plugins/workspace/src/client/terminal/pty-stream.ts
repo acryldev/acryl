@@ -8,6 +8,7 @@
 
 import {
   WORKSPACE_PTY_STREAM_PATH,
+  WORKSPACE_PTY_WATCH_PATH,
   parsePtyServerMessage,
   type PtyClientMessage,
 } from '../../pty/contract.ts'
@@ -40,9 +41,9 @@ const MAX_QUEUED_INPUT_CHARS = 64 * 1024
 const BACKOFF_START_MS = 250
 const BACKOFF_MAX_MS = 5_000
 
-export function browserStreamUrl(id: string, cursor: number): string {
+export function browserStreamUrl(id: string, cursor: number, watchOnly = false): string {
   const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws'
-  return `${scheme}://${window.location.host}${WORKSPACE_PTY_STREAM_PATH}?id=${encodeURIComponent(id)}&since=${String(cursor)}`
+  return `${scheme}://${window.location.host}${watchOnly ? WORKSPACE_PTY_WATCH_PATH : WORKSPACE_PTY_STREAM_PATH}?id=${encodeURIComponent(id)}&since=${String(cursor)}`
 }
 
 export class PtyStream {

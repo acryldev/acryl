@@ -24,6 +24,13 @@ curl -fsSL https://acryl.dev/install.sh | bash
 irm https://acryl.dev/install.ps1 | iex
 ```
 
+**Homebrew (macOS and Linux)**
+```sh
+brew install acryl
+acryl
+```
+[Homebrew formula](https://formulae.brew.sh/formula/acryl). `brew upgrade acryl` updates it.
+
 **Developers:** `npx acryl@latest`
 
 ## One command
@@ -38,6 +45,8 @@ irm https://acryl.dev/install.ps1 | iex
 | `npx acryl@latest --web` | ACRYL Control Center in your browser |
 
 Always `@latest`: an old npm cache or a slow registry mirror can otherwise start an older ACRYL. `npx acryl@latest --version` shows which one runs.
+
+With Homebrew on macOS or Linux, `brew install acryl` installs the `acryl` command (`brew upgrade acryl` updates it); then `acryl`, `acryl --tui`, `acryl --gui` and `acryl --web` run the same commands without `npx`. Formula: [formulae.brew.sh/formula/acryl](https://formulae.brew.sh/formula/acryl).
 
 In the terminal, ACRYL Control Center does what the window does, with the same code underneath:
 
@@ -70,6 +79,7 @@ Every screen has a command a script or a coding agent can type:
 | `acryl update` | in an app folder: the newest frame and library plugins |
 | `acryl plugin publish <name>` / `acryl plugin pull <source>` | in an app folder: share a plugin, or add someone's |
 | `acryl blends <command>` | the acrylblends command (add, upgrade, open, preflight, ...) |
+| `acryl cloud <command>` | move an agent session to a WebBoxes box and back (list, send, message, watch, resume, back); run through npm as `@acryldev/session-move`, which is not bundled because DSH's session persistence is a native addon |
 | `acryl ade [--web \| --gui \| --tui]` | ACRYL ADE in the browser, a window, or the terminal agent |
 | `acryl model [set deepseek \| set orcarouter \| clear]` | the model key every app started from ACRYL gets |
 | `acryl --help` / `acryl --version` | every command / this package's version |
@@ -82,12 +92,12 @@ Without a terminal (a script, a pipe, an agent), a bare `acryl` prints the help.
 2. **The agent builds with those blocks.** ACRYL's chat, and Claude Code, Codex or Pi, operate the app through its door. The core code stays untouched.
 3. **Sandboxed per person.** Every app runs in its own instance, on your machine or in your own [WebBox](https://webboxes.ai), with your rights only.
 4. **Your change is a versioned layer: a Blend.** Save, roll back, share it to GitHub, list it in the store.
-5. **The foundation keeps shipping.** `npx acryl@latestblends update` merges new releases under your layer, and your changes stay.
+5. **The foundation keeps shipping.** `npx @acryldev/blends@latest update` merges new releases under your layer, and your changes stay.
 
 ## Where things go
 
 Everything ACRYL keeps (the list of apps, your keys, the Control Center and ADE copies) is in `~/.acryl`. New apps are suggested in `~/ACRYL`.
-`npx acryl@latest` downloads only this small package (Node.js 22.19 or later); the rest is fetched the first time you use it.
+`npx acryl@latest` downloads only this small package (Node.js 22.19 or later); the rest is fetched the first time you use it. The Homebrew formula installs the same npm package and Node; `brew upgrade acryl` updates it.
 
 ## Links
 

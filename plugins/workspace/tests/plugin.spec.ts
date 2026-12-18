@@ -19,7 +19,7 @@ import { WebSocket } from 'ws'
 import { WORKSPACE_CAPABILITIES_PATH } from '../src/capabilities/contract.ts'
 import * as workspace from '../src/index.ts'
 import { WORKSPACE_API_PREFIX } from '../src/private-route.ts'
-import { WORKSPACE_PTY_PATH, WORKSPACE_PTY_STREAM_PATH, parsePtyServerMessage, type PtyServerMessage } from '../src/pty/contract.ts'
+import { WORKSPACE_PTY_PATH, WORKSPACE_PTY_STREAM_PATH, WORKSPACE_PTY_WATCH_PATH, parsePtyServerMessage, type PtyServerMessage } from '../src/pty/contract.ts'
 
 const PENDING = 0 as FiberState.PENDING
 const ACTIVE = 2 as FiberState.ACTIVE
@@ -163,12 +163,12 @@ async function until(check: () => boolean, ms = 10_000): Promise<void> {
 }
 
 describe('the workspace Host plugin', () => {
-  it('serves every route through one router mount: no exact webServer routes, the terminal stream its only upgrade', async () => {
+  it('serves every route through one router mount: no exact webServer routes, the terminal stream and its watch-only twin its only upgrades', async () => {
     const app = await boot()
     expect(app.fiber.state).toBe(ACTIVE)
     expect([...app.prefixes.keys()]).toEqual([WORKSPACE_API_PREFIX])
     expect(app.exact).toEqual([])
-    expect(app.upgrades()).toEqual([WORKSPACE_PTY_STREAM_PATH])
+    expect(app.upgrades()).toEqual([WORKSPACE_PTY_STREAM_PATH, WORKSPACE_PTY_WATCH_PATH])
     expect(await app.get(WORKSPACE_CAPABILITIES_PATH)).toEqual({ status: 200, body: JSON.stringify({ chat: false }) })
   })
 
@@ -245,7 +245,7 @@ describe('the workspace Host plugin', () => {
       await again
       expect(again.state).toBe(ACTIVE)
       expect([...app.prefixes.keys()]).toEqual([WORKSPACE_API_PREFIX])
-      expect(app.upgrades()).toEqual([WORKSPACE_PTY_STREAM_PATH])
+      expect(app.upgrades()).toEqual([WORKSPACE_PTY_STREAM_PATH, WORKSPACE_PTY_WATCH_PATH])
       expect((await app.get(WORKSPACE_CAPABILITIES_PATH)).status).toBe(200)
       await again.dispose()
     }

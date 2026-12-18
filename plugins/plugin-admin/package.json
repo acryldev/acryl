@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/plugin-admin",
-  "version": "0.2.3",
+  "version": "0.4.0",
   "description": "ACRYL plugin administration, one Cordis plugin for every surface: Settings > Plugins Lifecycle and Architecture tabs (Client) and their private same-origin routes (Host), driven by the shared ctx.acrPluginLifecycle service",
   "license": "MIT",
   "repository": {
@@ -88,7 +88,7 @@
     "react-dom": "18.3.1",
     "tsdown": "0.22.2",
     "typescript": "6.0.3",
-    "vitest": "4.1.11"
+    "vitest": "4.1.12"
   },
   "acryl": {
     "schemaVersion": 1,

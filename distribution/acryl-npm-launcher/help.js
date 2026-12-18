@@ -24,6 +24,9 @@ Apps
   acryl blends <command> ...  the acrylblends command (add, upgrade, open, preflight, ...)
 
 Agents and keys
+  acryl cloud <command> ...   move an agent session to a WebBoxes box and back: list, send, message, watch, resume, back
+                              (acryl cloud --help; needs a WebBoxes access token: WEBBOXES_TOKEN or ~/.secure-storage/webboxes/token)
+  acryl attach --box <id> ...   run your own coding agent here and show a box's team it is attached (acryl attach --help)
   acryl ade [--web|--gui|--tui]
                               ACRYL ADE, the agent development environment (browser, window, or the terminal agent)
   acryl model [set deepseek | set orcarouter | clear]

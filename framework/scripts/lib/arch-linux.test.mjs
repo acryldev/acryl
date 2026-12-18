@@ -75,5 +75,15 @@ test('the launcher starts lib/<exe> beside itself with Wayland-or-X11 and the me
   const entry = desktopEntry(product)
   assert.match(entry, /^Exec=acryl-control-center %U$/mu)
   assert.match(entry, /^Name=ACRYL Control Center$/mu)
+  assert.doesNotMatch(entry, /^MimeType=/mu)
   assert.equal(tarballName('ACRYL-ADE', 'arm64'), 'ACRYL-ADE-linux-arm64.tar.gz')
+})
+
+test('a product that declares protocols gets the x-scheme-handler MimeType in its menu entry (T111)', () => {
+  const entry = desktopEntry({ ...product, protocols: ['acryl'] })
+  assert.match(entry, /^MimeType=x-scheme-handler\/acryl;$/mu)
+  assert.match(entry, /^Exec=acryl-control-center %U$/mu)
+  assert.ok(entry.endsWith('MimeType=x-scheme-handler/acryl;\n'))
+  const two = desktopEntry({ ...product, protocols: ['acryl', 'acryl-two'] })
+  assert.match(two, /^MimeType=x-scheme-handler\/acryl;x-scheme-handler\/acryl-two;$/mu)
 })

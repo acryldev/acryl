@@ -1,20 +1,27 @@
 
 ## This app (agent)
 
-Besides `src/routes.ts`, the app runs an agent (`POST /ask`) that can write plugins into `plugins/` while the app runs and install them with
-rollback; `GET /extensions` and `GET /tasks` show what it did. A plugin there is a folder with an `index.ts` exporting `name`, `inject`, `apply(ctx)`
-and an optional `check(ctx)` that receives the plugin's own context (so `ctx.router` reads as in `apply`). It may import `@acryldev/router`.
+An app that builds itself. The ACRYL frame around it (`npm run dev`) carries the chat in its right panel (DSH's chat, the same one ACRYL IDE
+uses; connect a model once in Settings > Models, not with environment variables); the app has no agent surface of its own.
 
-**A plugin's UI on the home page.** The home page shows the widget of every plugin that registers one (the `home` row): `inject: ['home']` and
-`ctx.effect(() => ctx.home.widget({ id: '<plugin name>', title, render: () => '<p>...</p>' }))`. The widget leaves with its plugin, and a second
-plugin with the same widget id is refused naming the first. A widget is the way a plugin someone else pulls into this app shows up on the first screen.
+**The app's own agent tools** are `plugins/agent-tools/index.ts`, mounted by the `agent-tools` row. The plugin injects `tools` (DSH's tool
+registry, part of the frame host) and `extensions`, and registers `defineTool` definitions with `ctx.tools.register`: `list_plugins`,
+`read_plugin`, `write_plugin`, `install_plugin`, `remove_plugin` and `package_plugin`. The chat calls them to write a plugin into `plugins/`
+and install it live, with rollback when it fails; writes stay inside `plugins/`. A build with no `tools` service (the app on its own server,
+`npm start`) leaves the `agent-tools` row PENDING, which is expected.
 
-**Write an extension, not a row.** A feature you build while the app runs is a folder `plugins/<name>/` installed with `.acryl/bin/acryl plugin add plugins/<name>` (the `extensions` plugin loads it again at every start). Add a row to `blend.yaml` (`- id: <name>` / `name: <name>`; `src/app.ts` finds the folder by that name) only when the person asks for a plugin that is part of the app itself. Both kinds may import the framework by name (`acrylblends`, `acrylblends/body-limit`, `@acryldev/router`); a row's relative imports of its sibling plugins also work.
+**The door** (`plugins/door`, the `acryl-door` row) gives the chat `door_look`, `door_act`, `door_frame` and the plugin verbs, and gives you
+`.acryl/bin/acryl look | act | frame | plugin ...` in this folder. The frame's Select button picks elements of the app page for the chat.
 
-**Drive the app you build.** `.acryl/bin/acryl look` reads the open page as text with refs, and `acryl act click|type|press|scroll|wait --ref <ref>` presses its buttons, opens its sidebars and fills its forms (look again before each act: the refs change). `act navigate --path /settings` goes to another page of the app; a path the app does not serve answers `404 at /nope` and the window shows a 404 page, so navigate on from there. In the desktop app (`npm run desktop`) the app's windows and menu are verbs too: `acryl window list`, `acryl window open --path /settings`, `acryl look --window <id>` (and `act ... --window <id>`) to drive that window's page, `acryl window resize|focus|close --id <id>`, `acryl menu list` and `acryl menu click --path "File>New Note"`. Closing the last window and Quit end the desktop app, so they need `--force`: do not use it unless the person asks. The app has a `/settings` page already (the appearance: system, light or dark, kept in the browser) and the desktop app's menu has a Settings item that opens it; add a person's other settings to that page, not to a new one, so `acryl menu click --path "File>Settings..."` and `acryl window open --path /settings` keep opening them (on macOS the item is in the application menu). Without a desktop app these answer "no desktop window is attached; run npm run desktop".
+**A plugin someone builds while the app runs** is a folder `plugins/<name>/` with an `index.ts` exporting `name`, `inject` and `apply(ctx)`
+(and an optional `check(ctx)`); `plugins/extensions` loads it again at every start. Add a row to `blend.yaml` (`- id: <name>` / `name: <name>`;
+`src/app.ts` finds the folder by that name) only when the plugin is part of the app itself. A plugin registers a widget on the first
+screen with `inject: ['home']` and `ctx.effect(() => ctx.home.widget({ id, title, render }))`; the `sandbox` row provides the sandbox service
+that tool packages built by `extensions` inject.
 
-**Pages you build follow the app's appearance.** The person chooses System, Light or Dark in `/settings`, and every open window follows it at once. A page you build gets that by putting `<script src="/appearance.js"></script>` in its `<head>` (before any other script) and colouring itself with the custom properties the script defines: `var(--bg)` for the page, `var(--fg)` for text, `var(--surface)` for cards and sidebars, `var(--border)`, `var(--muted)` for secondary text and `var(--accent)`. Do not write fixed colours (`#fff`, `white`, `#111`), `color-scheme`, or a `@media (prefers-color-scheme)` of your own: they ignore the person's choice (a page that does so stays light in a window set to Dark, or the other way round). `look` reports structure and text, not colours: check a page's colours by its CSS (every colour is a `var(--...)`), and tell the person what you did.
+**In the frame's Build and Preview views**, the canvas shows the app at `/app`; the old right-hand "Agent" panel is gone and must not be added
+back. The app's own page and API answer at `/` on its own server (`npm start`) and at `/app` in the frame, through `src/frame.ts` and
+`frame/app-plugins.mjs`.
 
-**Follow state with `watch`, not an `EventSource`.** A browser lets a page hold six connections to one host, across all the windows of the app, and an `EventSource` holds one for as long as the page is open: a page that streams a few things in two windows fills all six, and then every request waits. A cell of `ctx.state` (`ctx.state.cell('board.cards', [])`) is followed in the page with `import { watch } from '/api/state/client.js'` and `const stop = watch('board.cards', (cards) => { render(cards) })`: one WebSocket for the whole page carries every key (a WebSocket is not one of the six), the callback gets the value now and after every change, and `stop()` ends it. Without a WebSocket it falls back to one event stream per key and prints one warning in the console; then keep to two keys a page. Do not open an `EventSource` on `/api/state/<key>/events` yourself, and do not poll in a loop what `watch` already pushes.
-
-**Production.** The agent, the builder and the extensions are development tools: `POST /ask` spends the model key and runs tools, a plugin installed live runs in this process, and none of it is behind a login. With `NODE_ENV=production` `src/app.ts` leaves the agent and the builder out, so `/ask`, `/extensions*` and `/tasks*` are not mounted; the page and `GET /health` stay. The extensions you installed (the folders of `plugins/`, committed with the app) still run in production, read-only: nothing can be installed or changed there. `ACRYL_PRODUCTION_KEEP=agent,builder,extensions` keeps the named rows, and each one kept prints a `WARNING` line at start.
+**Production.** `npm start` and `NODE_ENV=production` serve the app alone: no frame, no chat, no `tools` service; `plugins/extensions`
+starts the app's plugins read-only. The frame is the development surface.

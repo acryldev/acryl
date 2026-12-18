@@ -998,7 +998,7 @@ packages/client/ui-primitives/src/Button.tsx
 
 Exact source:
 
-[Button.tsx](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/ui-primitives/src/Button.tsx?utm_source=chatgpt.com)
+[Button.tsx](https://github.com/deepseek-ai/deepseek-harness/blob/639ed015397290b3745d163aafe02ffee4aa3f84/packages/client/ui-primitives/src/Button.tsx?utm_source=chatgpt.com)
 
 It does essentially:
 
@@ -1024,7 +1024,7 @@ The actual visual definition is in:
 packages/client/ui-primitives/src/Button.module.css
 ```
 
-[Button.module.css](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/ui-primitives/src/Button.module.css?utm_source=chatgpt.com)
+[Button.module.css](https://github.com/deepseek-ai/deepseek-harness/blob/639ed015397290b3745d163aafe02ffee4aa3f84/packages/client/ui-primitives/src/Button.module.css?utm_source=chatgpt.com)
 
 For example:
 
@@ -1446,7 +1446,7 @@ JsonTree
 
 Exact source:
 
-[ui-primitives/index.ts](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/ui-primitives/src/index.ts?utm_source=chatgpt.com)
+[ui-primitives/index.ts](https://github.com/deepseek-ai/deepseek-harness/blob/639ed015397290b3745d163aafe02ffee4aa3f84/packages/client/ui-primitives/src/index.ts?utm_source=chatgpt.com)
 
 The styling guide treats this package as the canonical shared visual primitive channel across feature packages. ([GitHub][1])
 
@@ -1692,7 +1692,7 @@ There isn't a giant generated styling type system.
 
 Exact source:
 
-[css-modules.d.ts](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/ui-primitives/src/css-modules.d.ts?utm_source=chatgpt.com)
+[css-modules.d.ts](https://github.com/deepseek-ai/deepseek-harness/blob/639ed015397290b3745d163aafe02ffee4aa3f84/packages/client/ui-primitives/src/css-modules.d.ts?utm_source=chatgpt.com)
 
 The client TypeScript configuration includes these declarations across client packages. ([GitHub][6])
 
@@ -1746,9 +1746,9 @@ scope → CSS Modules
 
 Exact sources:
 
-[Input.tsx](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/ui-primitives/src/Input.tsx?utm_source=chatgpt.com)
+[Input.tsx](https://github.com/deepseek-ai/deepseek-harness/blob/639ed015397290b3745d163aafe02ffee4aa3f84/packages/client/ui-primitives/src/Input.tsx?utm_source=chatgpt.com)
 
-[Input.module.css](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/ui-primitives/src/Input.module.css?utm_source=chatgpt.com)
+[Input.module.css](https://github.com/deepseek-ai/deepseek-harness/blob/639ed015397290b3745d163aafe02ffee4aa3f84/packages/client/ui-primitives/src/Input.module.css?utm_source=chatgpt.com)
 
 ---
 
@@ -1796,9 +1796,9 @@ There is no theme logic inside `Modal.tsx`.
 
 Exact sources:
 
-[Modal.tsx](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/ui-primitives/src/Modal.tsx?utm_source=chatgpt.com)
+[Modal.tsx](https://github.com/deepseek-ai/deepseek-harness/blob/639ed015397290b3745d163aafe02ffee4aa3f84/packages/client/ui-primitives/src/Modal.tsx?utm_source=chatgpt.com)
 
-[Modal.module.css](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/ui-primitives/src/Modal.module.css?utm_source=chatgpt.com)
+[Modal.module.css](https://github.com/deepseek-ai/deepseek-harness/blob/639ed015397290b3745d163aafe02ffee4aa3f84/packages/client/ui-primitives/src/Modal.module.css?utm_source=chatgpt.com)
 
 ---
 
@@ -2168,15 +2168,15 @@ That is substantially closer to an **agent-native “everything is a plugin” a
 
 ### Shared primitives
 
-[`packages/client/ui-primitives/src/index.ts`](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/ui-primitives/src/index.ts?utm_source=chatgpt.com)
+[`packages/client/ui-primitives/src/index.ts`](https://github.com/deepseek-ai/deepseek-harness/blob/639ed015397290b3745d163aafe02ffee4aa3f84/packages/client/ui-primitives/src/index.ts?utm_source=chatgpt.com)
 
 ### Real component example
 
-[`Button.tsx`](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/ui-primitives/src/Button.tsx?utm_source=chatgpt.com)
+[`Button.tsx`](https://github.com/deepseek-ai/deepseek-harness/blob/639ed015397290b3745d163aafe02ffee4aa3f84/packages/client/ui-primitives/src/Button.tsx?utm_source=chatgpt.com)
 
 ### Real component CSS
 
-[`Button.module.css`](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/ui-primitives/src/Button.module.css?utm_source=chatgpt.com)
+[`Button.module.css`](https://github.com/deepseek-ai/deepseek-harness/blob/639ed015397290b3745d163aafe02ffee4aa3f84/packages/client/ui-primitives/src/Button.module.css?utm_source=chatgpt.com)
 
 ### Client module/style lifecycle
 
@@ -2202,7 +2202,7 @@ That is substantially closer to an **agent-native “everything is a plugin” a
 
 [1]: https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/web-styling.md?utm_source=chatgpt.com "deepseek-harness/docs/web-styling.md at master · deepseek-ai/deepseek-harness · GitHub"
 [2]: https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/AGENTS.md?utm_source=chatgpt.com "deepseek-harness/packages/client/AGENTS.md at master · deepseek-ai/deepseek-harness · GitHub"
-[3]: https://github.com/deepseek-ai/deepseek-harness/blob/master/.agents/notes/implemented/architecture/2026-07-19-gui-web-client-architecture.md?utm_source=chatgpt.com "deepseek-harness/.agents/notes/implemented/architecture/2026-07-19-gui-web-client-architecture.md at master · deepseek-ai/deepseek-harness · GitHub"
+[3]: https://github.com/deepseek-ai/deepseek-harness/blob/639ed015397290b3745d163aafe02ffee4aa3f84/.agents/notes/implemented/architecture/2026-07-19-gui-web-client-architecture.md?utm_source=chatgpt.com "deepseek-harness/.agents/notes/implemented/architecture/2026-07-19-gui-web-client-architecture.md at master · deepseek-ai/deepseek-harness · GitHub"
 [4]: https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/ui-theme/README.md?utm_source=chatgpt.com "deepseek-harness/packages/client/ui-theme/README.md at master · deepseek-ai/deepseek-harness · GitHub"
 [5]: https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/modules/src/client/manifest.ts "deepseek-harness/packages/client/modules/src/client/manifest.ts at master · deepseek-ai/deepseek-harness · GitHub"
 [6]: https://github.com/deepseek-ai/deepseek-harness/blob/master/tsconfig.base.client.json?utm_source=chatgpt.com "deepseek-harness/tsconfig.base.client.json at master · deepseek-ai/deepseek-harness · GitHub"
@@ -2569,4 +2569,4 @@ For **ACRYL BLENDS**, I would seriously consider generalizing this into a **“s
 
 [1]: https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/web-styling.md?utm_source=chatgpt.com "deepseek-harness/docs/web-styling.md at master · deepseek-ai/deepseek-harness · GitHub"
 [2]: https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/ui-theme/README.md?utm_source=chatgpt.com "deepseek-harness/packages/client/ui-theme/README.md at master · deepseek-ai/deepseek-harness · GitHub"
-[3]: https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/module-graph.md?utm_source=chatgpt.com "deepseek-harness/docs/module-graph.md at master · deepseek-ai/deepseek-harness · GitHub"
+[3]: https://github.com/deepseek-ai/deepseek-harness/blob/639ed015397290b3745d163aafe02ffee4aa3f84/docs/module-graph.md?utm_source=chatgpt.com "deepseek-harness/docs/module-graph.md at master · deepseek-ai/deepseek-harness · GitHub"

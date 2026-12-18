@@ -56,10 +56,9 @@ writeFileSync(marker, '')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const run = (cmd, args, cwd) =>
   execFileSync(cmd, args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
-// A Blend app installs the shell as a package (spec 051 T011); its main learns the app from ACRYLBLENDS_APP_ROOT, as `npm run desktop` sets it.
-const entry = plain
-  ? 'plugins/desktop-web/main.ts'
-  : 'node_modules/@acryldev/desktop-shell/lib/main.js'
+    ? // A Blend app installs the shell as a package (spec 051 T011); its main learns the app from ACRYLBLENDS_APP_ROOT, as `npm run desktop` sets it.
+      'plugins/desktop-web/main.ts'
+    : 'node_modules/@acryldev/desktop-shell/lib/main.js'
 if (!plain) env.ACRYLBLENDS_APP_ROOT = join(scratch, 'app')
 /** A free port for the debugging connection (a fixed or random port could belong to another program, or to a previous run still closing). */
 const port = await new Promise((resolvePort, reject) => {
@@ -125,22 +124,18 @@ try {
   const app = join(scratch, 'app')
   step('npm install')
   run('npm', ['install', '--no-audit', '--no-fund'], app)
-  // A plain install must not have downloaded the binary (Electron 44 has no install script): the first `electron` run does, and this gate launches without installing it by hand.
-  if (existsSync(join(app, 'node_modules', 'electron', 'dist')))
+  // The app installs no Electron (it is the desktop shell's optional peer), so npm install must leave it out; the first desktop launch installs it on demand.
+  if (existsSync(join(app, 'node_modules', 'electron')))
     fail(
-      'npm install downloaded the Electron binary; the lazy first-run download was not exercised',
+      "npm install installed electron; it is the desktop shell's optional peer and the first desktop launch must install it on demand",
     )
-  step('first launch: wait for the window')
+  step('first launch: the desktop launch installs Electron on demand and waits for the window')
   const launchStarted = Date.now()
-  child = spawn(
-    join(app, 'node_modules', '.bin', 'electron'),
-    [`--remote-debugging-port=${port}`, entry],
-    {
-      cwd: app,
-      env: { ...env, ACRYLBLENDS_PORT: '0' },
-      stdio: ['ignore', openSync(electronLog, 'a'), openSync(electronLog, 'a')],
-    },
-  )
+  child = spawn('npm', ['run', 'desktop', '--', `--remote-debugging-port=${port}`], {
+    cwd: app,
+    env: { ...env, ACRYLBLENDS_PORT: '0' },
+    stdio: ['ignore', openSync(electronLog, 'a'), openSync(electronLog, 'a')],
+  })
   let target
   for (let i = 0; i < 240 && target === undefined; i++) {
     await sleep(500)
@@ -196,7 +191,7 @@ try {
   log(`the window shows the app's own page and the todo it just got (${shot})`)
   // A second launch of the same app hands over to the first one and ends.
   step('second launch hands over')
-  const second = spawnSync(join(app, 'node_modules', '.bin', 'electron'), [entry], {
+  const second = spawnSync('npm', ['run', 'desktop'], {
     cwd: app,
     env: { ...env, ACRYLBLENDS_PORT: '0' },
     timeout: 30_000,

@@ -36,6 +36,8 @@ import { desktopEntry, launcherScript, tarballName } from './lib/arch-linux.mjs'
 import { createSource, repositoryOnlyIn } from './lib/create-source.mjs'
 import { DEB_DEPENDS, debPackageName } from './lib/deb.mjs'
 import { osVersion, withManifestName, withManifestVersion } from './lib/os-version.mjs'
+import { productDependencies } from './lib/pack-dependencies.mjs'
+import { builderProtocols, nsisProtocolInclude, protocolsOf } from './lib/protocols.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 /**
@@ -414,27 +416,27 @@ for (let round = 1; round <= 4; round += 1) {
 
 // 3c. The packager keeps only what the app declares, and a dependency that arrived transitively (an optional one, say) is still needed at run time: every
 // installed package is declared, so the bundle carries exactly the tree that runs here.
-const declared = {}
+const before = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8'))
 // A package the app overrides (frame/packages.json `omit`: the LibreOffice engines as an empty placeholder) is declared with the override's own spec:
-// npm refuses a direct dependency that differs from its override (EOVERRIDE), which stopped every pack of acrylblends 1.5.19 apps.
-const overrides = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8')).overrides ?? {}
+// npm refuses a direct dependency that differs from its override (EOVERRIDE), which stopped every pack of acrylblends 1.5.19 apps. A local package
+// (file:, link:) keeps the app's own spec, so a branch's or a team's tarball is really what the product carries.
+const installed = {}
 for (const pkg of packagesIn(modules)) {
   const manifestPath = join(pkg.path, 'package.json')
   if (!existsSync(manifestPath)) continue
   const own = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  // electron is the runtime the packager brings, not a package of the app: it stays in devDependencies.
-  if (pkg.name === 'electron') continue
-  if (typeof overrides[pkg.name] === 'string') declared[pkg.name] = overrides[pkg.name]
-  else if (typeof own.version === 'string') declared[pkg.name] = own.version
+  if (typeof own.version === 'string') installed[pkg.name] = own.version
 }
-const before = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8'))
-const merged = { ...before.dependencies, ...declared }
-JSON.parse(JSON.stringify(before)) // the manifest is rewritten below with the product fields; dependencies travel with it
+const { dependencies: merged, declared } = productDependencies(
+  before.dependencies,
+  installed,
+  before.overrides,
+)
 writeFileSync(
   join(app, 'package.json'),
   `${JSON.stringify({ ...before, dependencies: merged }, null, 2)}\n`,
 )
-log(`declared ${String(Object.keys(declared).length)} installed packages`)
+log(`declared ${String(declared.length)} installed packages`)
 
 // 4. The product marker, and what Electron needs to find its main process and the packager its identity.
 // The product is ACRYL Blends; Blank is only the starting app a person's first app is made from. The name is the installed app's, the DMG's and the root
@@ -475,6 +477,8 @@ exports.default = async (context) => {
 `,
 )
 const manifest = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8'))
+/** The URL schemes the app declared (acrylblends.protocols, read before the build fields were written): registered by every installer. */
+const protocols = protocolsOf(scaffoldManifest)
 // The installed app's icon (Dock, Finder, About, the installer) is the one its window wears (plugins/desktop-shell/brand.ts iconFile): the app's own
 // assets/icon.png, else the ACRYL Blends logo. Left unset, every product showed Electron's default icon.
 // The app's desktop shell: its own copy in plugins/desktop-shell, or the @acryldev/desktop-shell package it depends on (spec 051 T011).
@@ -498,6 +502,17 @@ if (appIcon === undefined)
     `no icon: neither ${join(app, 'assets', 'icon.png')} nor ACRYL Blends' logo in ${shell.root}`,
   )
 manifest.main = shell.main
+// The app declares Electron as an optional peer (the desktop shell installs it on demand), so electron-builder cannot read a runtime version from the app's
+// dependencies: it comes from the app's exact peer, else the desktop shell's tooling dependency, and is passed in the build config.
+const exactElectron = (value) =>
+  typeof value === 'string' && /^\d+\.\d+\.\d+/u.test(value) ? value : undefined
+const shellManifest = JSON.parse(readFileSync(join(shell.root, 'package.json'), 'utf8'))
+const electronVersion =
+  exactElectron(manifest.peerDependencies?.electron) ??
+  exactElectron(manifest.devDependencies?.electron) ??
+  exactElectron(manifest.dependencies?.electron) ??
+  exactElectron(shellManifest.devDependencies?.electron) ??
+  exactElectron(shellManifest.optionalPeerDependencies?.electron)
 manifest.productName = PRODUCT
 manifest.description = DESCRIPTION
 manifest.build = {
@@ -521,7 +536,10 @@ manifest.build = {
     oneClick: false,
     perMachine: false,
     allowToChangeInstallationDirectory: true,
+    // electron-builder registers protocols on macOS and Linux only; Windows gets a small NSIS include that writes HKCU\Software\Classes.
+    ...(platform === 'win' && protocols.length > 0 ? { include: join(work, 'protocol.nsh') } : {}),
   },
+  ...(protocols.length === 0 ? {} : { protocols: builderProtocols(protocols, PRODUCT) }),
   linux: {
     target: [{ target: 'deb', arch: [arch] }],
     category: 'Development',
@@ -564,6 +582,10 @@ if (existsSync(join(app, 'blend.yaml'))) {
 log(
   `version ${manifest.version}${blendVersion === undefined ? '' : ` (package.json and the Blend's ${blendVersion})`}`,
 )
+if (protocols.length > 0) {
+  writeFileSync(join(work, 'protocol.nsh'), nsisProtocolInclude(protocols))
+  log(`protocols: ${protocols.map((scheme) => `${scheme}://`).join(', ')}`)
+}
 // 4a. The product's own git (app-storage.md, "Git on a clean machine"): a clean Mac has only the shim that asks to install the Command Line Tools, and
 // versions, export, the terminals and the agents all run `git`. It lies beside the app in Resources/git, and the desktop shell puts it first on the
 // frame host's PATH (plugins/desktop-shell/git.ts).
@@ -572,6 +594,7 @@ log(
 if (platform === 'mac')
   manifest.build.extraResources = [{ from: await productGit(arch), to: 'git' }]
 else log(`no bundled git on ${platform}: the app uses the git on the machine`)
+if (electronVersion !== undefined) manifest.build.electronVersion = electronVersion
 writeFileSync(join(app, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`)
 // The product's root in the OS per-user data folder is named after it; the first app the person gets is called Blank until they name it. The Program is
 // what stays in the bundle and is served from there (plugins/instance/bundle.ts): the packages, the generated host and its composition, and every
@@ -755,7 +778,7 @@ if (platform === 'linux') {
   writeFileSync(join(portable, EXE), launcherScript(EXE), { mode: 0o755 })
   writeFileSync(
     join(portable, `${EXE}.desktop`),
-    desktopEntry({ exe: EXE, product: PRODUCT, description: DESCRIPTION }),
+    desktopEntry({ exe: EXE, product: PRODUCT, description: DESCRIPTION, protocols }),
   )
   cpSync(appIcon, join(portable, `${EXE}.png`))
   // The app's licence, which the PKGBUILD installs where Arch looks for it (/usr/share/licenses).

@@ -61,7 +61,8 @@ export const TEMPLATE_SUMMARY: Record<Template, string> = {
   notes: 'a multi-user notes app on the db port (sign-up, log-in, sessions)',
   chat: 'a chat app that streams an answer over server-sent events',
   todo: 'a to-do list on the router and state',
-  agent: 'the blank app with an offline agent that builds plugins into the running app',
+  agent:
+    'the blank app with the ACRYL frame chat and tools that build plugins into the running app',
 }
 /** Names that were templates once and still work. */
 export const TEMPLATE_ALIASES: Record<string, Template> = { 'acryl-app': 'agent' }
@@ -159,6 +160,14 @@ export function processIo(): Io {
         child.on('exit', (code) => done(code ?? 1))
       }),
   }
+}
+
+/** Spec 001 T101: `ACRYL_TIMING=1` prints `acryl timing: <phase> <ms>`; off (and silent) otherwise. */
+function timed(phase: string, start: bigint, io: Io): void {
+  if (io.env.ACRYL_TIMING !== '1') return
+  io.stdout.write(
+    `acryl timing: ${phase} ${Number((process.hrtime.bigint() - start) / 1000000n)}\n`,
+  )
 }
 
 export interface CreateOptions {
@@ -403,6 +412,7 @@ async function createFromSource(
     io.stderr.write(`error: ${target} is not empty; nothing was changed\n`)
     return 1
   }
+  const scaffoldStart = process.hrtime.bigint()
   const scratch = mkdtempSync(join(tmpdir(), 'acryl-create-blends-'))
   try {
     const name = nameFrom(target)
@@ -581,6 +591,7 @@ async function createFromSource(
           : `  ${existsSync(join(target, 'README.md')) ? 'see README.md or the package.json scripts' : 'see the package.json scripts'}\n`
       }`,
     )
+    timed('scaffold', scaffoldStart, io)
     return 0
   } catch (error) {
     if (error instanceof SourceError) {
@@ -622,6 +633,7 @@ export async function runCreate(argv: readonly string[], io: Io = processIo()): 
     }
     const name = nameFrom(target)
     // Every template is a Cordis app, made by the framework package's own `init` (blend.yaml, plugins/, AGENTS.md, CLAUDE.md, the skill, the docs).
+    const scaffoldStart = process.hrtime.bigint()
     const code = await io.run(
       process.execPath,
       [
@@ -640,6 +652,7 @@ export async function runCreate(argv: readonly string[], io: Io = processIo()): 
       io.cwd,
     )
     if (code !== 0) return 1
+    timed('scaffold', scaffoldStart, io)
     const pm: PackageManager =
       options.pm ??
       ((PACKAGE_MANAGERS as readonly string[]).find((m) =>

@@ -470,11 +470,18 @@
       "1375e35b1268237b3c57",
       "fd3468fc0ea4ebaa51b5",
       "7e3d86e371e41ad23d47",
-      "07ad2527f881d42aac4b"
+      "07ad2527f881d42aac4b",
+      "1248d6562136bbc4406d"
     ],
     "LICENSE": ["0f98259ccb0f4cafebe9"],
+    "program-state.ts": ["a9af578875724dde6ef7"],
     "README.md": ["4bf5aee77421d9e9d055"],
-    "storage.ts": ["4e624086533815b07c2b", "03eb84e623d08bb64022", "50c22148dbb107913865"]
+    "storage.ts": [
+      "4e624086533815b07c2b",
+      "03eb84e623d08bb64022",
+      "50c22148dbb107913865",
+      "d2ea8a98532da21ab136"
+    ]
   },
   "kv": {
     "LICENSE": ["b84342464fb19baab24f"],
@@ -565,8 +572,11 @@
       "d7b806b1e1eef48a63b3",
       "fd5721ade0aa3eb6615c",
       "2320aa72c8b89a9a4725",
-      "57865ccd4af4baa30e8b"
+      "57865ccd4af4baa30e8b",
+      "05f4002518e88c66511a",
+      "c1b4eba1ee380c8a562e"
     ],
+    "src/person.ts": ["9ddee0aa9acffc346428"],
     "src/register.ts": [
       "919c6aeda137f6b03282",
       "9347924b80c3c209dab9",
@@ -1008,5 +1018,14 @@
     "README.md": ["33444ab7c35e08867d89"],
     "store.ts": ["3d24c2b53874e3e14928"]
   },
-  "web-server": { "src/index.ts": ["25e9ad47a238ebdebeb0", "71bebe57fa8ebabfce5a"] }
+  "web-server": { "src/index.ts": ["25e9ad47a238ebdebeb0", "71bebe57fa8ebabfce5a"] },
+  "webboxes-kit": {
+    "LICENSE": ["b84342464fb19baab24f"],
+    "src/http.ts": ["a72ea6ca54053572350f"],
+    "src/index.ts": ["ee1f75987ee6d3155938"],
+    "src/local.ts": ["8c5ee86eb64e85bdc6b4"],
+    "src/platform.ts": ["935085cd127e69d2b3cb"],
+    "src/serve.ts": ["39110a2e8feb05561ca3"],
+    "src/types.ts": ["b09ea4cded38c4453267"]
+  }
 }

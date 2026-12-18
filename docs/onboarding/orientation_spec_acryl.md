@@ -196,9 +196,10 @@ proposal.
   experience.
 - **Local Web:** `acryl web` starts an explicit local Web runtime. It is not a
   hosted cloud service and does not run implicitly.
-- **npm:** `npm install -g acryl` is the canonical CLI installation path. The
-  public package is `acryl`; internal workspace package names are implementation
-  details.
+- **Install:** `npm install -g acryl` or Homebrew (`brew install acryl`, macOS
+  and Linux, [formula](https://formulae.brew.sh/formula/acryl)) install the
+  public `acryl` command; `npx acryl@latest` runs it without installing.
+  Internal workspace package names are implementation details.
 - **Release:** v0.1.9 is the current public release snapshot. Desktop and CLI
   distribution are separate so installing one does not silently install or
   start another surface.
@@ -368,7 +369,8 @@ Passing a startup test is not sufficient.
 ## 11. Development and release boundaries
 
 - Use `corepack pnpm`, not npm, to install or run the repository workspace.
-  `npm install -g acryl` is for consumers of the published CLI.
+  `npm install -g acryl` and `brew install acryl` are for consumers of the
+  published CLI.
 - Keep build, typecheck, test, and Loader smoke paths headless-safe. Launch the
   graphical app only through explicit development or lifecycle commands.
 - The isolated Desktop development entrypoint is `corepack pnpm dev` or

@@ -13,6 +13,17 @@ export const WORKSPACE_PTY_RESIZE_PATH = '/api/acryl-workspace/pty/resize'
 export const WORKSPACE_PTY_CLOSE_PATH = '/api/acryl-workspace/pty/close'
 /** WebSocket: live output down, keystrokes and size up, in order. Query: `id`, `since` (cursor already shown). */
 export const WORKSPACE_PTY_STREAM_PATH = '/api/acryl-workspace/pty/stream'
+/** WebSocket: the same output, and nothing up (a watcher of a shared box, WebBoxes spec 039): a message from the client is ignored. */
+export const WORKSPACE_PTY_WATCH_PATH = '/api/acryl-workspace/pty/watch'
+/** GET: every terminal the Host runs (`WorkspacePtyListEntry[]`), so each page of a shared box can show the others' terminals. */
+export const WORKSPACE_PTY_LIST_PATH = '/api/acryl-workspace/pty/list'
+
+export interface WorkspacePtyListEntry {
+  readonly id: string
+  readonly commandId: string
+  readonly status: WorkspacePtyStatus
+  readonly startedAt: number
+}
 
 const COMMAND_IDS = new Set<string>(WORKSPACE_PTY_COMMAND_IDS)
 

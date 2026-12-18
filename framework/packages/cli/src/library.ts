@@ -19,6 +19,8 @@ export interface LibraryPlugin {
   readonly dependencies: Readonly<Record<string, string>>
   /** npm packages an app needs only to develop or run this plugin's tooling (for example `electron` for the desktop shell). */
   readonly devDependencies?: Readonly<Record<string, string>>
+  /** npm packages the app needs only for this plugin's tooling, declared as optional peers: npm install never fetches them; the plugin installs them on demand. */
+  readonly optionalPeerDependencies?: Readonly<Record<string, string>>
   /** `package.json` scripts the plugin adds; a script the app already has is kept. */
   readonly scripts?: Readonly<Record<string, string>>
   /** Lines the app's `.gitignore` needs for this plugin (added when missing, if the app has a `.gitignore`). */

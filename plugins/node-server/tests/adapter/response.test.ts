@@ -33,7 +33,7 @@ describe('Response', () => {
           })
           res.end(JSON.stringify({ status: 'ok' }))
         })
-          .listen(0)
+          .listen(0, '127.0.0.1')
           .on('listening', () => {
             port = (server.address() as AddressInfo).port
             resolve()
@@ -57,7 +57,7 @@ describe('Response', () => {
     expect(new Response()).toBeInstanceOf(GlobalResponse)
 
     // `fetch()` and `Response` are not changed
-    const fetchRes = await fetch(`http://localhost:${port}`)
+    const fetchRes = await fetch(`http://127.0.0.1:${port}`)
     expect(new Response()).toBeInstanceOf(fetchRes.constructor)
     const resJson = await fetchRes.json()
     expect(fetchRes.headers.get('content-type')).toEqual('application/json charset=UTF-8')
@@ -140,7 +140,7 @@ describe('Response', () => {
   })
 
   it('Should copy headers when rebuilding a response from fetch()', async () => {
-    const upstream = await fetch(`http://localhost:${port}`)
+    const upstream = await fetch(`http://127.0.0.1:${port}`)
     const rebuilt = new Response(upstream.body, upstream)
     rebuilt.headers.set('x-test', '1')
     expect(rebuilt.headers.get('x-test')).toEqual('1')

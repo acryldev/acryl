@@ -7,7 +7,8 @@ import { stdin, stderr } from 'node:process'
 import { existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { createdAppName, forwardCommand, launcherCommand } from './forward.js'
+import { createdAppName, forwardCommand, launcherCommand, readySteps } from './forward.js'
+import { timed } from './timing.mjs'
 import { readSecret } from './secret-input.js'
 import { forwardStopSignals, runtimeCommand, runtimeLauncher, targetFor, targetPackageName } from './runtime.js'
 import { MANAGED, managedEnv, managedSteps, openFolderEnv, runtimeInstallStep, runtimePrefix, surfaceFrom } from './managed.js'
@@ -21,12 +22,14 @@ const selectorVersion = require('./package.json').version
 /** The release the prepared runtimes (terminal agent, old Web, desktop installer) come from; it moves only when they are rebuilt (spec 050 D14). */
 const runtimeVersion = require('./package.json').acrylRuntime ?? selectorVersion
 const args = process.argv.slice(2)
+/** The start of `acryl new`, for the `acryl timing: total` line after the app is ready (spec 001 T101). */
+const started = process.hrtime.bigint()
 // `npx --package=<spec> acryl` leaves the package list in the environment, and every `npm exec <package>` acryl starts (create-acrylblends, acrylblends)
 // would read it and run its argument as a command instead ("@acryldev/create-blends@latest: command not found"). It names this package, never theirs.
 delete process.env.npm_config_package
 
-function run({ command, args: commandArgs }) {
-  const child = spawn(command, commandArgs, { stdio: 'inherit' })
+function run({ command, args: commandArgs }, env = process.env) {
+  const child = spawn(command, commandArgs, { stdio: 'inherit', env })
   const stopForwarding = forwardStopSignals(child)
   child.once('error', cause => {
     stopForwarding()
@@ -300,7 +303,7 @@ async function openTerminalAgent(agentArgs) {
     if (code !== 0) throw new Error(`the download of ${packageName}@${runtimeVersion} failed (exit ${code})`)
     launcher = terminalRuntime()
   }
-  run(runtimeCommand(launcher, agentArgs))
+  run(runtimeCommand(launcher, agentArgs), await appEnvironment())
 }
 
 const fail = cause => {
@@ -317,9 +320,14 @@ if (forwarded?.error) {
   console.error(`acryl: ${forwarded.error}`)
   process.exitCode = 2
 } else if (forwarded?.steps) {
-  // acryl new: make, install through the one install, start (forward.js); the folder decides the list of apps, as below.
-  appEnvironment().then(env => runSteps(forwarded.steps, env)).then(code => {
+  // acryl new: make, install through the one install, start (forward.js); the folder decides the list of apps, as below. The total is printed
+  // once the app is ready, before starting it, so a terminal run that waits on the dev server still gets its line.
+  appEnvironment().then(async env => {
+    const { ready, after } = readySteps(forwarded.steps)
+    const code = await runSteps(ready, env)
+    if (code === 0) timed('total', started)
     process.exitCode = code
+    if (code === 0 && after.length > 0) process.exitCode = await runSteps(after, env)
     return listCreatedApp(args, process.cwd())
   }, fail)
 } else if (forwarded) {

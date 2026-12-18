@@ -18,6 +18,7 @@ export type AcrylCodingCapabilityId =
   | 'authorization'
   | 'acryl-settings'
   | 'workspace'
+  | 'cloud-sessions'
   | 'plugin-admin'
   | 'sign-in'
   | 'launcher-screen'
@@ -51,6 +52,7 @@ export const ACRYL_CODING_CAPABILITIES: readonly AcrylCodingCapabilityDeclaratio
   { id: 'authorization' },
   { id: 'acryl-settings' },
   { id: 'workspace', needsRouter: true },
+  { id: 'cloud-sessions', needsRouter: true },
   { id: 'plugin-admin', needsRouter: true },
   { id: 'sign-in', needsRouter: true },
   { id: 'launcher-screen', needsRouter: true },

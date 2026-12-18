@@ -279,7 +279,8 @@ describe('the composition-based dsh engine entry point (for a surface with its o
     })
     try {
       const entries = [...host.ctx.loader.entries()]
-      for (const id of ['desktop-product-telemetry', 'product-analytics']) {
+      // DSH's base bundle composes the third row itself: it uploads the conversation when a person rates an answer.
+      for (const id of ['desktop-product-telemetry', 'product-analytics', 'session-telemetry-otel']) {
         expect(entries.find(entry => entry.options.id === id)?.options.disabled, id).toBe(true)
       }
       expect(host.ctx.get('productTelemetry' as never)).toBeUndefined()

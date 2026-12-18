@@ -1,0 +1,186 @@
+T102 release proof (packed tarballs, before anything was published)
+
+Packed from release branch release/t102-cloud-sessions (commits dce85fed5 + 549483fca), installed into two throwaway apps under _testfield/t102-release with isolated HOMEs:
+- agent-app: a fresh Blends agent app scaffolded by the packed @acryldev/blends 1.7.54 CLI (init --template agent) with the packed frame tarballs and @acryldev/cloud-sessions 0.1.0.
+- control-center: a clone of acrylblends/63-acryl-control-center (0.2.37) with its @acryldev/* dependencies moved to the packed tarballs, direct @acryldev/ui 0.6.0 and @acryldev/cloud-sessions 0.1.0 added, and the new frame rows (ui @acryl/ui, cloud-sessions @acryldev/cloud-sessions) in its cordis.patch.yml.
+Both compositions checked with --check: every row active (123 rows), no DSH web row mounted, PENDING on provider removal, active on restore, two reloads clean.
+Token: read at runtime from ~/.secure-storage/webboxesai/webboxesai.json and passed only as WEBBOXES_TOKEN to the two hosts; no token file was written to any test home.
+Box: dysprosium sandbox t102-proof-1955, started for this proof and stopped after.
+=== scenario agent
+chat rows [ 'Chat · Agent dummy', 'Chat · Agent cloud chat' ]
+state before move {
+  live: [
+    'session-fbdc755b-f1bb-42ac-91ce-38ac75e85d1a',
+    't102-agent-dummy-mxpe4hms'
+  ],
+  token: { configured: true, source: 'env' },
+  base: 'https://webboxes.ai',
+  records: []
+}
+row action hover state { opacity: '1', pointer: 'auto' }
+screenshot t102-release-agent-cloud-row.png
+dialog choose box Continue in the cloud
+
+The session stops on this computer and continues in the box you pick.
+
+Connected as Dysprosium Developer. Token level: full.
+
+Choose a box
+aion-box
+error
+https://webboxes.ai/dashboard/webboxes/aion-box
+aion-box-2
+stopped
+https://webboxes.ai/dashboard/webboxes/aion-box-2
+aion-b
+dock after move Running in the cloud on t102-proof-1955
+Open on WebBoxes
+×
+
+Following the run
+
+Waiting for events...
+
+Sent the project folder /Users/musichen/_projects/p11_acr_agentcontextrelay/_testfield/t102-release/agent-app: commit f4f7ff7d9406 on import/t102-agent-cloud-mxpe4hms.
+
+Message the box
+Send
+Bring it back
+Close
+state after move {
+  records: [ 't102-agent-cloud-mxpe4hms' ],
+  live: [
+    'session-fbdc755b-f1bb-42ac-91ce-38ac75e85d1a',
+    't102-agent-dummy-mxpe4hms'
+  ]
+}
+screenshot t102-release-agent-cloud-panel.png
+message attempt 0 { kind: 'accepted', note: 'The box has the message (placed).' }
+dock answer Running in the cloud on t102-proof-1955
+Open on WebBoxes
+×
+
+Following the run
+
+entry #7
+{"model":[{"role":"user","content":"Build a starter page and answer hello.","timestamp":1797380820215}],"kind":"pi.user","id":7,"conversationId":1}
+entry #10
+{"model":[{"role":"assistant","content":[{"type":"text","text":"Ready when you are."}],"api":"faux:1797380820170:y4t94zwl5ho","provider":"faux","model":"faux-1","usage":{"input":0,"output":5,"cacheRead":0,"cacheWrite":11,"totalTokens":16,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":1797380820214,"thinkingLevel":"off"}],"kind":"pi.assistant",... (40 more characters)
+entry #15
+{"model":[{"role":"assistant","content":[{"type":"text","text":"CLOUD_OK"}],"api":"openai-completions","provider":"deepseek","model":"deepseek-flash","usage":{"input":204,"output":4,"cacheRead":2048,"cacheWrite":0,"totalTokens":2256,"cost":{"input":0.0000612,"output":0.0000048,"cacheRead":0.000012288,"cacheWrite":0,"total":0.00007828799999999999}},"stopReason":"stop","timestamp":1797380823282,"res... (175 more characters)
+
+Sent the project folder /Users/musichen/_projects/p11_acr_agentcontextrelay/_testfield/t102-release/agent-app: commit f4f7ff7d9406 on import/t102-agent-cloud-mxpe4hms.
+
+Message the box
+Send
+
+The box has the message (placed).
+
+Bring it back
+Close
+bring back result Took t102-agent-cloud-mxpe4hms back: 1 new turn from the box added here (6 log lines).
+
+The box's copy is saved at /Users/musichen/_projects/p11_acr_agentcontextrelay/_testfield/t102-release/home-agent/acrylblends/session-move/t102-agent-cloud-mxpe4hms/2026-12-16T00-27-04-318Z/t102-agent-cloud-mxpe4hms.released.sqlite
+
+Close
+state after bring back {
+  records: [],
+  live: [
+    'session-fbdc755b-f1bb-42ac-91ce-38ac75e85d1a',
+    't102-agent-dummy-mxpe4hms',
+    't102-agent-cloud-mxpe4hms'
+  ]
+}
+screenshot t102-release-agent-brought-back.png
+
+=== scenario cc
+chat rows [ 'Chat · CC dummy', 'Chat · CC cloud chat' ]
+state before move {
+  live: [
+    'session-aa8fe000-dfd8-4047-ad10-b0e1985d0657',
+    't102-cc-dummy-mxpe4hms'
+  ],
+  token: { configured: true, source: 'env' },
+  base: 'https://webboxes.ai',
+  records: []
+}
+left panel closed by the app page (Control Center launcher hides it); the chat header shows the Continue in the cloud button
+header action {
+  visible: true,
+  title: 'Move this chat to a WebBoxes box and keep working there'
+}
+screenshot t102-release-cc-cloud-header.png
+dialog choose box Continue in the cloud
+
+The session stops on this computer and continues in the box you pick.
+
+Connected as Dysprosium Developer. Token level: full.
+
+Choose a box
+aion-box
+error
+https://webboxes.ai/dashboard/webboxes/aion-box
+aion-box-2
+stopped
+https://webboxes.ai/dashboard/webboxes/aion-box-2
+aion-b
+dock after move Running in the cloud on t102-proof-1955
+Open on WebBoxes
+×
+
+Following the run
+
+Waiting for events...
+
+Sent the project folder /Users/musichen/_projects/p11_acr_agentcontextrelay/_testfield/t102-release/control-center: commit 9077ff4911fc on import/t102-cc-cloud-mxpe4hms.
+
+Message the box
+Send
+Bring it back
+Close
+state after move {
+  records: [ 't102-cc-cloud-mxpe4hms' ],
+  live: [
+    'session-aa8fe000-dfd8-4047-ad10-b0e1985d0657',
+    't102-cc-dummy-mxpe4hms'
+  ]
+}
+screenshot t102-release-cc-cloud-panel.png
+message attempt 0 { kind: 'accepted', note: 'The box has the message (placed).' }
+dock answer Running in the cloud on t102-proof-1955
+Open on WebBoxes
+×
+
+Following the run
+
+entry #7
+{"model":[{"role":"user","content":"Build a starter page and answer hello.","timestamp":1797380999453}],"kind":"pi.user","id":7,"conversationId":1}
+entry #10
+{"model":[{"role":"assistant","content":[{"type":"text","text":"Ready when you are."}],"api":"faux:1797380999434:p4ssura7arg","provider":"faux","model":"faux-1","usage":{"input":0,"output":5,"cacheRead":0,"cacheWrite":11,"totalTokens":16,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":1797380999453,"thinkingLevel":"off"}],"kind":"pi.assistant",... (40 more characters)
+entry #15
+{"model":[{"role":"assistant","content":[{"type":"text","text":"CLOUD_OK"}],"api":"openai-completions","provider":"deepseek","model":"deepseek-flash","usage":{"input":204,"output":4,"cacheRead":2048,"cacheWrite":0,"totalTokens":2256,"cost":{"input":0.0000612,"output":0.0000048,"cacheRead":0.000012288,"cacheWrite":0,"total":0.00007828799999999999}},"stopReason":"stop","timestamp":1797381002462,"res... (175 more characters)
+
+Sent the project folder /Users/musichen/_projects/p11_acr_agentcontextrelay/_testfield/t102-release/control-center: commit 9077ff4911fc on import/t102-cc-cloud-mxpe4hms.
+
+Message the box
+Send
+
+The box has the message (placed).
+
+Bring it back
+Close
+bring back result Took t102-cc-cloud-mxpe4hms back: 1 new turn from the box added here (6 log lines).
+
+The box's copy is saved at /Users/musichen/_projects/p11_acr_agentcontextrelay/_testfield/t102-release/home-cc/acrylblends/session-move/t102-cc-cloud-mxpe4hms/2026-12-16T00-30-03-288Z/t102-cc-cloud-mxpe4hms.released.sqlite
+
+Close
+state after bring back {
+  records: [],
+  live: [
+    'session-aa8fe000-dfd8-4047-ad10-b0e1985d0657',
+    't102-cc-dummy-mxpe4hms',
+    't102-cc-cloud-mxpe4hms'
+  ]
+}
+screenshot t102-release-cc-brought-back.png
+Update after review: Control Center's path is now the frame's History list, which renders the same workspace.session.action seam on each History row. See t102-release-history-proof.txt and t102-release-cc-history-row.png, t102-release-cc-history-panel.png, t102-release-cc-history-brought-back.png and t102-release-cc-live-refusal.png: hovered the closed old chat in History, pressed the cloud icon, moved to t102-proof-1955, sent a message and got CLOUD_OK, then brought it back ("Took t102-cc-history-mxpif8ku back: 1 new turn from the box added here (6 log lines)."); the live-chat refusal now says "its row in the chat list". The earlier Control Center scenario above (before the History seam) clicked the hidden left-panel row through the DOM; the launcher still keeps the left panel closed by design (D13), while the fresh agent app left panel shows the cloud icon on the cold chat row (t102-release-agent-cloud-row.png).

@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/desktop-shell",
-  "version": "0.1.18",
+  "version": "0.2.5",
   "description": "Run the app as a desktop app: an Electron window on the app's own server. `npm run desktop`; the app's code never imports electron.",
   "license": "MIT",
   "repository": {
@@ -52,10 +52,17 @@
     "@types/node": "^22.20.0",
     "electron": "44.9.3",
     "tsdown": "0.22.2",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "@acryldev/launcher": "workspace:^"
   },
   "scripts": {
     "build": "tsdown && tsc -p tsconfig.json --emitDeclarationOnly && node scripts/copy-assets.mjs",
-    "prepack": "node scripts/copy-assets.mjs"
+    "prepack": "node scripts/copy-assets.mjs",
+    "test": "node --experimental-strip-types --test tests/prepare.test.ts"
+  },
+  "peerDependenciesMeta": {
+    "electron": {
+      "optional": true
+    }
   }
 }

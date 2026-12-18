@@ -53,6 +53,7 @@ import { productGit, withGitFirst } from './git.ts'
 import { appendHostLog, hostCrashed, hostRestarting, nextRestart } from './host-supervisor.ts'
 import { aboutPlacement, aboutText, hasSettings, settingsPlacement } from './menu.ts'
 import { isBlendCopy, openProductAppForStart, seedSource } from './product.ts'
+import { findProtocolUrl, PENDING_LINKS_MAX, postLink, protocolsOf } from './protocol.ts'
 import { createDesktopShutdown, installShutdownRequests } from './shutdown.ts'
 import {
   COPY_DEADLINE_MS,
@@ -126,6 +127,14 @@ try {
   throw cause
 }
 const projectRoot = chosen.root
+/** The URL schemes this app declares in its package.json (`acrylblends.protocols`): Control Center declares `acryl`. */
+const declaredProtocols = ((): readonly string[] => {
+  try {
+    return protocolsOf(JSON.parse(readFileSync(join(projectRoot, 'package.json'), 'utf8')))
+  } catch {
+    return []
+  }
+})()
 /** Where the Program is: the bundle of a product (its apps' sources hold only the person's files), else the app folder itself. */
 const programRoot = storage === undefined ? projectRoot : bundledRoot
 /** The versions the About window shows: a packed app's own (Electron's stands in for it in an app run from its folder, so none then), its Blend's and the framework's. */
@@ -212,6 +221,59 @@ if (!app.requestSingleInstanceLock()) {
   let updateWindow: BrowserWindow | undefined
   /** A second start came before any window was open: the window is brought forward as soon as there is one. */
   let focusQueued = false
+  /** Where the frame Host answers (its origin), once this start knows it: links from the OS go there. */
+  let hostOrigin: string | undefined
+  /** Links the OS handed this start before the Host answered: the latest few, sent in order once it does. */
+  const pendingLinks: string[] = []
+  /** Bring the app's window forward, or queue that until the app has one. */
+  const focusWindow = (): void => {
+    // macOS: focusing a window of an app in the background does not make the app active; stealing focus does (the browser page that opened the link then blurs).
+    if (process.platform === 'darwin') app.focus({ steal: true })
+    const shown = window ?? updateWindow
+    if (shown === undefined || shown.isDestroyed()) {
+      console.log('desktop: a link asked for the window; none is open yet, so its focus is queued')
+      focusQueued = true
+      return
+    }
+    if (shown.isMinimized()) shown.restore()
+    shown.focus()
+  }
+  /**
+   * Hand one raw link to the launcher Host. The window comes forward only when the Host accepted it (200): a rate-limited link (429) leaves
+   * the window and the pending request alone, so a page firing links in a loop cannot keep pulling the window to the front.
+   */
+  const sendLink = (link: string, bringForward: boolean): void => {
+    const at = hostOrigin
+    if (at === undefined) {
+      if (pendingLinks.length >= PENDING_LINKS_MAX) pendingLinks.shift()
+      pendingLinks.push(link)
+      return
+    }
+    void postLink(at, link).then(
+      (answer) => {
+        if (answer.status === 200) {
+          if (bringForward) focusWindow()
+          else console.log('desktop: a link was handed to the running app')
+        } else if (answer.status === 429) {
+          console.log('desktop: a link was ignored: too many links in a short time')
+        } else {
+          console.warn(`desktop: the launcher refused a link with HTTP ${String(answer.status)}`)
+        }
+      },
+      (cause: unknown) => {
+        console.warn(
+          `desktop: the link could not be handed to the launcher: ${cause instanceof Error ? cause.message : String(cause)}`,
+        )
+      },
+    )
+  }
+  /** A protocol URL among launch arguments, only when this app declares at least one scheme. */
+  const linkIn = (args: readonly string[]): string | undefined =>
+    findProtocolUrl(args, declaredProtocols)
+  const flushLinks = (): void => {
+    if (hostOrigin === undefined) return
+    for (const link of pendingLinks.splice(0)) sendLink(link, true)
+  }
 
   const shutdown = createDesktopShutdown(
     async () => {
@@ -237,7 +299,13 @@ if (!app.requestSingleInstanceLock()) {
     void shutdown.request(code)
   })
 
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv) => {
+    const link = linkIn(argv)
+    if (link !== undefined) {
+      console.log('desktop: a second start brought a link; handing it to the running app')
+      sendLink(link, true)
+      return
+    }
     const shown = window ?? updateWindow
     if (shown === undefined || shown.isDestroyed()) {
       // Nothing to show yet (the update, or the host, is still starting): a silent return here made a second double-click look like a start that did nothing.
@@ -251,6 +319,15 @@ if (!app.requestSingleInstanceLock()) {
     if (shown.isMinimized()) shown.restore()
     shown.focus()
   })
+  // macOS hands a link clicked on a page to the running app (or to a cold start) as open-url; before ready too, so it is registered here.
+  app.on('open-url', (event, url) => {
+    event.preventDefault()
+    const link = linkIn([url])
+    if (link !== undefined) sendLink(link, true)
+  })
+  // Windows and Linux start the app with the link URL as an argument: a cold start carries it in this process's own arguments.
+  const startupLink = process.platform === 'darwin' ? undefined : linkIn(process.argv.slice(1))
+  if (startupLink !== undefined) sendLink(startupLink, true)
   // The window is the app: closing it ends the process on every platform, after the server has stopped.
   app.on('window-all-closed', () => {
     // Closing the update's own window (before the app's exists) must not end the app: found on a walk of the update on Windows, where the start ended there.
@@ -259,6 +336,21 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   const started = app.whenReady().then(async () => {
+    // The installer declares the protocol too (macOS Info.plist, Windows registry, Linux .desktop); this covers a copy unpacked without one (the portable tarball).
+    if (app.isPackaged && declaredProtocols.length > 0) {
+      for (const scheme of declaredProtocols) {
+        try {
+          if (!app.setAsDefaultProtocolClient(scheme))
+            console.warn(
+              `desktop: the ${scheme}:// protocol could not be registered as the default`,
+            )
+        } catch (cause: unknown) {
+          console.warn(
+            `desktop: the ${scheme}:// protocol could not be registered: ${cause instanceof Error ? cause.message : String(cause)}`,
+          )
+        }
+      }
+    }
     if (update !== undefined && product !== undefined) {
       // The first start of a new build copies it over the app's source: behind a window that says so (a copy can take many seconds on a slow disk), after the
       // lock (so a second start never copies at the same time), and a file another program holds is tried again and then said in words, never an exit with nothing shown.
@@ -433,6 +525,7 @@ if (!app.requestSingleInstanceLock()) {
           continue
         }
         origin = new URL(url).origin
+        hostOrigin = origin
         for (const shown of live())
           shown.loadURL(url).catch((cause: unknown) => {
             console.warn(
@@ -485,6 +578,8 @@ if (!app.requestSingleInstanceLock()) {
     }
     // Both change when a product switches to another of its apps (each app has its own port); the handlers below read them when they run.
     let origin = new URL(url).origin
+    hostOrigin = origin
+    flushLinks()
     /** Where a window opens: the frame's address (with its token) for a frame app, else a path of the app (`acrylblends.desktopPath`, else the root). */
     const addressOf = (path: string | undefined): string =>
       frame && path === undefined ? url : new URL(path ?? startPath(), url).href
@@ -550,11 +645,22 @@ if (!app.requestSingleInstanceLock()) {
       created.webContents.on('will-redirect', (event, target, _inPlace, isMainFrame) => {
         if (navigation(target, origin, isMainFrame) !== 'stay') event.preventDefault()
       })
-      created.loadURL(address).catch((cause: unknown) => {
-        console.warn(
-          `desktop: the window could not load ${new URL(address).pathname}: ${cause instanceof Error ? cause.message : String(cause)}`,
+      // The host prints its address as soon as it listens, but the first load can still race its accept under a fresh or slow home: retry it, and say when
+      // the window shows the app, so a smoke can see the window itself rather than only the HTTP page.
+      const open = (attempt: number): void => {
+        void created.loadURL(address).then(
+          () => {
+            console.log(`desktop: the window shows ${new URL(address).pathname}`)
+          },
+          (cause: unknown) => {
+            console.warn(
+              `desktop: the window could not load ${new URL(address).pathname} (attempt ${String(attempt)}): ${cause instanceof Error ? cause.message : String(cause)}`,
+            )
+            if (attempt < 3) setTimeout(() => open(attempt + 1), 500 * attempt)
+          },
         )
-      })
+      }
+      open(1)
       return created
     }
     window = createWindow(frame ? undefined : startPath())
@@ -702,6 +808,7 @@ if (!app.requestSingleInstanceLock()) {
           url = await startHost()
         }
         origin = new URL(url).origin
+        hostOrigin = origin
         app.setName(chosen.name)
         stopDoorShell?.()
         stopDoorShell = startDoorShell(chosen.root, { desktop, log: console.log })

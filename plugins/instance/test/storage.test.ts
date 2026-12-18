@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
@@ -209,6 +218,24 @@ test('a child started with instanceEnv chooses the same app, name, home and star
     'ACRYLBLENDS_PORT',
     'ACRYLBLENDS_ROOT',
   ])
+})
+
+test('a product storage opened with a home under a symlink keeps its paths on the real folder', () => {
+  const real = join(scratch, 'real-home')
+  mkdirSync(real, { recursive: true })
+  const link = join(scratch, 'link-home')
+  symlinkSync(real, link)
+  const storage = openProductStorage({
+    writtenBy: 'test',
+    home: link,
+    product: { name: 'Test Product', named: false },
+  })
+  const realRoot = realpathSync(real)
+  assert.ok(storage.electron.startsWith(`${realRoot}/`), storage.electron)
+  const made = storage.create('First', () => {}, { named: false })
+  const app = storage.open(made.id)
+  assert.ok(app.root.startsWith(`${realRoot}/`), app.root)
+  assert.ok(app.home.startsWith(`${realRoot}/`), app.home)
 })
 
 test("products share the root but each opens only its own apps: ACRYL ADE never opens ACRYL Control Center's", () => {

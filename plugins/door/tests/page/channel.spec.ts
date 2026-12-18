@@ -98,6 +98,7 @@ describe('PageChannel', () => {
     const page = channel()
     page.connect()
     const first = sources[0] as FakeSource
+    first.emit('ready')
     first.readyState = 2
     first.onerror?.(new Event('error'))
     vi.advanceTimersByTime(600)
@@ -107,6 +108,39 @@ describe('PageChannel', () => {
     now = 10_000
     vi.advanceTimersByTime(10_000)
     expect(sources).toHaveLength(2)
+  })
+
+  it('asks the Host why a stream closed before it opened: a refusal ends the channel once, anything else tries again', async () => {
+    const warned: string[] = []
+    const asked: string[] = []
+    const make = (status: number) => new PageChannel(new UiDriver({ document: () => document }), {
+      windowId: 'w-1',
+      focused: () => true,
+      base: '/api/acryl-door',
+      createSource: (url) => { const source = new FakeSource(url); sources.push(source); return source },
+      check: async (url) => { asked.push(url); return status },
+      warn: message => warned.push(message),
+      now: () => now,
+    })
+    const refused = make(403)
+    refused.connect()
+    sources[0]!.readyState = 2
+    sources[0]?.onerror?.(new Event('error'))
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(asked).toEqual(['/api/acryl-door/channel?window=w-1&focused=1'])
+    expect(sources).toHaveLength(1)
+    expect(warned).toHaveLength(1)
+    expect(warned[0]).toContain('refused this page\'s channel (403')
+
+    sources = []
+    const busy = make(502)
+    busy.connect()
+    sources[0]!.readyState = 2
+    sources[0]?.onerror?.(new Event('error'))
+    await vi.advanceTimersByTimeAsync(600)
+    expect(sources).toHaveLength(2)
+    expect(warned).toHaveLength(1)
+    busy.dispose()
   })
 
   it('lets the EventSource retry by itself while it is still connecting', () => {

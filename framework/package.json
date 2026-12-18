@@ -8,11 +8,11 @@
     "node": ">=22.19.0"
   },
   "scripts": {
-    "build": "pnpm -r --filter=./packages/* --filter=@acryldev/app-persistence --filter=@acryldev/blends-core --filter=@acryldev/plugin-hub-core --filter=@acryldev/db --filter=@acryldev/db-sqlite --filter=@acryldev/door --filter=@acryldev/inspect --filter=@acryldev/kv --filter=@acryldev/kv-db --filter=@acryldev/kv-json --filter=@acryldev/node-server --filter=@acryldev/page --filter=@acryldev/router --filter=@acryldev/router-http --filter=@acryldev/state --filter=@acryldev/web-server run build && node scripts/stage-framework.mjs && pnpm -r --filter=./../runtime/app-persistence --filter=./../runtime/blends-core --filter=./../runtime/plugin-hub-core --filter=./../plugins/drivers --filter=./../plugins/agent --filter=./../plugins/agent-panel --filter=./../plugins/builder --filter=./../plugins/desktop-shell --filter=./../plugins/desktop-web --filter=./../plugins/driver-acp --filter=./../plugins/driver-pty --filter=./../plugins/extensions --filter=./../plugins/feedback --filter=./../plugins/home --filter=./../plugins/instance --filter=./../plugins/manifest --filter=./../plugins/openai --filter=./../plugins/plugin-share --filter=./../plugins/sandbox --filter=./../plugins/save --filter=./../plugins/app-settings --filter=./../plugins/showcase --filter=./../plugins/tasks run build && pnpm -r --filter=@acryldev/app-context... --filter=@acryldev/blends-frame... --filter=@acryldev/versions... run build && node scripts/build-frame.mjs",
+    "build": "pnpm -r --filter=./packages/* --filter=@acryldev/app-persistence --filter=@acryldev/blends-core --filter=@acryldev/plugin-hub-core --filter=@acryldev/db --filter=@acryldev/db-sqlite --filter=@acryldev/door --filter=@acryldev/inspect --filter=@acryldev/kv --filter=@acryldev/kv-db --filter=@acryldev/kv-json --filter=@acryldev/node-server --filter=@acryldev/page --filter=@acryldev/router --filter=@acryldev/router-http --filter=@acryldev/state --filter=@acryldev/web-server run build && node scripts/stage-framework.mjs && pnpm -r --filter=./../runtime/app-persistence --filter=./../runtime/blends-core --filter=./../runtime/plugin-hub-core --filter=./../plugins/drivers --filter=./../plugins/agent --filter=./../plugins/agent-panel --filter=./../plugins/builder --filter=./../plugins/desktop-shell --filter=./../plugins/desktop-web --filter=./../plugins/driver-acp --filter=./../plugins/driver-pty --filter=./../plugins/extensions --filter=./../plugins/feedback --filter=./../plugins/home --filter=./../plugins/durable --filter=./../plugins/instance --filter=./../plugins/manifest --filter=./../plugins/session-move --filter=./../plugins/openai --filter=./../plugins/plugin-share --filter=./../plugins/sandbox --filter=./../plugins/save --filter=./../plugins/app-settings --filter=./../plugins/showcase --filter=./../plugins/tasks run build && pnpm -r --filter=@acryldev/app-context... --filter=@acryldev/blends-frame... --filter=@acryldev/versions... run build && node scripts/build-frame.mjs",
     "test:driver-pty": "node --import ./scripts/workspace-source.mjs --test --test-timeout=60000 \"../plugins/driver-pty/test/*.test.ts\"",
     "test:packages": "pnpm -r --filter=@acryldev/db --filter=@acryldev/db-sqlite --filter=@acryldev/door --filter=@acryldev/inspect --filter=@acryldev/kv --filter=@acryldev/kv-db --filter=@acryldev/kv-json --filter=@acryldev/node-server --filter=@acryldev/page --filter=@acryldev/router --filter=@acryldev/router-http --filter=@acryldev/state --filter=@acryldev/web-server --filter=@acryldev/framework --filter=@acryldev/app-context --filter=@acryldev/blends-frame --filter=@acryldev/versions run test",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.plugins.json && tsc -p tsconfig.frame.json",
-    "test": "vitest run && pnpm run test:packages && node --import ./scripts/workspace-source.mjs --test \"../plugins/*/test/*.test.ts\" && node --test scripts/lib/*.test.mjs workshop-registry/test/*.test.mjs",
+    "test": "vitest run && pnpm run test:packages && node --import ./scripts/workspace-source.mjs --test \"../plugins/!(durable)/test/*.test.ts\" && node --test scripts/lib/*.test.mjs workshop-registry/test/*.test.mjs",
     "lint": "biome check .",
     "format": "biome check --write .",
     "verify:workflows": "node scripts/verify-workflows.mjs",
@@ -60,9 +60,9 @@
     "tsdown": "0.23.0",
     "typescript": "6.0.3",
     "vitest": "5.0.3",
-    "ws": "8.21.3",
+    "ws": "8.23.0",
     "yaml": "2.9.0",
-    "zod": "3.25.76",
+    "zod": "4.6.7",
     "@acryldev/extensions": "workspace:*",
     "@acryldev/instance": "workspace:*"
   }

@@ -22,7 +22,16 @@ ACRYL Control Center lists your apps, makes new ones and starts them. Download i
 | Linux (Debian, Ubuntu) | [ACRYL-Control-Center-linux-arm64.deb](https://github.com/acrylblends/63-acryl-control-center/releases/latest/download/ACRYL-Control-Center-linux-arm64.deb) | [ACRYL-Control-Center-linux-x64.deb](https://github.com/acrylblends/63-acryl-control-center/releases/latest/download/ACRYL-Control-Center-linux-x64.deb) |
 
 The apps are not signed yet: on macOS the first start is right-click > Open; on Windows SmartScreen may ask, More info > Run anyway; on Linux
-`sudo apt install ./ACRYL-Control-Center-linux-x64.deb`. Or, with Node.js installed, start it without a download:
+`sudo apt install ./ACRYL-Control-Center-linux-x64.deb`. Or start it without a download. On macOS or Linux with Homebrew
+([formula](https://formulae.brew.sh/formula/acryl)):
+
+```sh
+brew install acryl
+acryl --web    # in your browser
+acryl --gui    # in its own window
+```
+
+`brew upgrade acryl` updates it. Without Homebrew, with Node.js installed, the same commands run through `npx`:
 
 ```sh
 npx acryl --web    # in your browser

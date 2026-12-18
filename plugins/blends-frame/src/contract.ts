@@ -691,6 +691,8 @@ export function parseRealChats(value: unknown): RealChatsView {
 export const FRAME_APP_PATH = `${FRAME_API_PREFIX}/app`
 /** POST `{ session, label, page, selector }`: the element the chat message being sent is about, for the Host to hand to the agent as context. */
 export const FRAME_SELECTION_PATH = `${FRAME_API_PREFIX}/selection`
+/** POST `{ session }` at a send gesture in a shared box (who is starting a turn); GET `?session=` answers `{ turns: { [turn]: name } }` (./speaker.ts). */
+export const FRAME_SPEAKER_PATH = `${FRAME_API_PREFIX}/speaker`
 
 /** Which code the app runs: a new `generation` means the app's files were loaded again; `error` is why the last load was refused (the last good code runs on). */
 export interface AppReloadView {
@@ -816,4 +818,92 @@ export function parseGithubReadiness(value: unknown): GithubReadiness {
   if (value.status === 'missing' && typeof value.say === 'string' && typeof value.link === 'string') return { status: 'missing', say: value.say, link: value.link }
   if (value.status === 'unavailable' && typeof value.say === 'string') return { status: 'unavailable', say: value.say }
   throw new Error('github: not a readiness')
+}
+
+/**
+ * Who has the frame open (WebBoxes spec 039, `./presence.ts`): `GET` with `?tab=<the page's id>` counts the page as here; `&after=<seq>` waits for a change.
+ * A person's own coding agent attached from their machine (`acryl attach`, spec 039 FR-014/015) asks the same way with `&agent=<its name>&status=<status>`
+ * every few seconds; it is a row of its own beside its person.
+ */
+export const FRAME_PRESENCE_PATH = `${FRAME_API_PREFIX}/presence`
+
+/**
+ * An attached agent's session, shared read-only (spec 039 step 6, level 2; `./session-share.ts`). `POST ?tab=&agent=&status=&visibility=1|2[&leave=1]`
+ * with `{"events":[...]}` is the agent's beat (the presence beat plus its new turns), answered `{"last": n}`; `GET ?owner=&tab=&after=` reads it
+ * for the person and people at box level 2 or more. Memory only: it ends when the agent leaves.
+ */
+export const FRAME_PRESENCE_SESSION_PATH = `${FRAME_API_PREFIX}/presence/session`
+export const SESSION_EVENT_TEXT_MAX = 4000
+export const SESSION_EVENTS_PER_CALL = 50
+export const SESSION_BODY_MAX_BYTES = 128 * 1024
+
+/** One turn of a shared session: what the person asked, what the agent said, a tool call, its result, or a note. `n` rises per tab. */
+export interface SessionEvent {
+  readonly n: number
+  readonly at: number
+  readonly kind: 'user' | 'assistant' | 'tool' | 'result' | 'note'
+  readonly text: string
+  readonly tool?: string
+  readonly ok?: boolean
+}
+
+/** What a viewer reads: the events after the one they asked from, oldest first; ask again with `after=last` for more. */
+export interface SessionView {
+  readonly agent: string
+  readonly status: string
+  readonly owner: string
+  readonly name: string | null
+  readonly visibility: 2
+  readonly last: number
+  readonly events: readonly SessionEvent[]
+}
+
+/** One person here. `id`, `name` and `level` come from the gate of a hosted box; on a laptop they are null (the one local person). */
+export interface PresentPerson {
+  readonly id: string | null
+  readonly name: string | null
+  /** 1 watch, 2 prompt, 3 deploy, 4 admin. */
+  readonly level: number | null
+  readonly since: number
+  /** Set on an attached coding agent's row (`Claude Code`): the row is that person's agent, not the person. */
+  readonly agent: string | null
+  readonly status: AgentPresenceStatus | null
+  /** An agent row's attach id, which a viewer reads its shared session by; null on a person's row (a page's own id stays private). */
+  readonly tab: string | null
+  /** The agent shares its session (attach level 2): people at Prompt or more, and its person, may read it. */
+  readonly shared: boolean
+}
+
+/** What an attached agent is doing, as its machine reports it. */
+export const AGENT_PRESENCE_STATUSES = ['working', 'waiting', 'idle', 'attached'] as const
+export type AgentPresenceStatus = (typeof AGENT_PRESENCE_STATUSES)[number]
+export const isAgentPresenceStatus = (value: unknown): value is AgentPresenceStatus => (AGENT_PRESENCE_STATUSES as readonly unknown[]).includes(value)
+
+export interface PresenceView {
+  readonly seq: number
+  readonly people: readonly PresentPerson[]
+  /** The asking page's own person, when it asked with its page id: the page shows "you are watching" from it. */
+  readonly me?: PresentPerson | null
+}
+
+const nullable = <T>(value: unknown, is: (v: unknown) => v is T): value is T | null => value === null || is(value)
+const isString = (v: unknown): v is string => typeof v === 'string'
+const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+
+function parsePresentPerson(value: unknown): PresentPerson {
+  if (!isRecord(value)) throw new Error('presence: person')
+  // An older frame sends no tab or shared: no session to view.
+  const { id, name, level, since, agent = null, status = null, tab = null, shared = false } = value
+  if (!nullable(id, isString) || !nullable(name, isString) || !nullable(level, isNumber) || !isNumber(since)) throw new Error('presence: person fields')
+  if (!nullable(agent, isString) || !nullable(status, isAgentPresenceStatus)) throw new Error('presence: agent fields')
+  if (!nullable(tab, isString) || typeof shared !== 'boolean') throw new Error('presence: session fields')
+  return { id, name, level, since, agent, status, tab, shared }
+}
+
+export function parsePresenceView(value: unknown): PresenceView {
+  if (!isRecord(value)) throw new Error('presence: not an object')
+  const { seq, people, me } = value
+  if (typeof seq !== 'number' || !Number.isInteger(seq) || seq < 0) throw new Error('presence: seq')
+  if (!Array.isArray(people)) throw new Error('presence: people')
+  return { seq, people: people.map(parsePresentPerson), ...(me === undefined ? {} : { me: me === null ? null : parsePresentPerson(me) }) }
 }

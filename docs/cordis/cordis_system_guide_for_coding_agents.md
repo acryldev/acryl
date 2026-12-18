@@ -4545,7 +4545,7 @@ When adding behavior to a Cordis system, make it a plugin only if it benefits fr
 ## Paper
 
 - https://github.com/cordiverse/paper
-- https://github.com/cordiverse/paper/blob/main/paper.pdf
+- https://arxiv.org/abs/2608.25512
 
 Title:
 

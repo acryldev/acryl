@@ -34,6 +34,7 @@ plugins/launcher-desktop/lib/
 plugins/workspace/lib/
 plugins/plugin-admin/lib/
 plugins/support/lib/
+plugins/cloud-sessions/lib/
 plugins/agent-control/lib/
 plugins/app-shell/lib/
 # The framework library's build output (spec 051 T017): its packages live flat in plugins/.
@@ -127,3 +128,4 @@ plugins/app-context/tests/.apps-*/
 .idea/
 z370n@*
 plugins/durable/lib/
+plugins/session-move/lib/

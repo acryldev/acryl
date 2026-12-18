@@ -5,7 +5,10 @@ Copyright (c) 2026 Earendil Inc. The upstream license text is in [LICENSE](LICEN
 checkers inside pi-schema is in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES/typebox-LICENSE).
 
 - Source: `https://github.com/earendil-works/pi`, commit `203feefb97725c489576acdab3669b173778442d` (2026-12-04), packages
-  `durable` (pi-durable 1.8.0), `chord`, `schema`, `telemetry` and `ai` (all 1.8.0).
+  `durable` (pi-durable 1.8.0), `chord`, `schema`, `telemetry` and `ai` (all 1.8.0); brought to commit
+  `fd7752ffd` (2026-12-13, pi-durable 1.10.0) on 2026-12-13: upstream's changes to every ported durable file and test, the
+  retry patterns of `ai/src/utils/retry.ts`, and `codemode/src/names.ts` as `src/codemode/names.ts` (the tool task's
+  name matching needs it; the rest of code mode stays out).
 - Decision: owner, 2026-12-04, webboxesai spec 030 question 1, option C (port, after the spike of option A).
 - The first commit of this directory in git (`durable: verbatim copy of pi-durable 1.8.0 ...`) is the unchanged upstream
   text at the paths below. Every later commit is a change; `git diff <that commit> HEAD -- plugins/durable` reviews all of
@@ -33,7 +36,7 @@ checkers inside pi-schema is in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES/typebo
   here. `Models` is the five methods the Harness calls (`getModel`, `streamSimple`, `completeSimple`, `fetchDeferred`,
   `cancelDeferred`) plus read access to providers, over a provider that is a model list and a stream function. Request
   failures end the stream with an error `AssistantMessage`, as upstream. The OpenAI-compatible adapter uses `fetch` and
-  server-sent events, with no vendor SDK; DeepSeek (`https://api.deepseek.com/v1`, `deepseek-v4-flash`) goes through it.
+  server-sent events, with no vendor SDK; DeepSeek (`https://api.deepseek.com/v1`, default `deepseek-flash`, with `deepseek-v4-flash` kept as its retired alias) goes through it.
 - **No pi attribution.** `DEFAULT_HARNESS_IDENTITY` is `{ attribution: null }` (upstream: `PI_ATTRIBUTION`, which sends pi.dev
   to OpenRouter, NVIDIA and OpenCode as app headers); `PI_ATTRIBUTION` is removed; the `User-Agent` is
   `acryldev-durable/<version>`.
@@ -44,6 +47,9 @@ checkers inside pi-schema is in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES/typebo
   interface the reader uses.
 - `src/session/writer.ts`: one cast, because `@types/node` declares no `MessagePort.onmessage` (a path used only where there is no
   `setImmediate`).
+- **No machine home in `src/env/node.ts`**: `NodeExecutionEnv` takes an optional `home` and expands a leading `~` against it. Upstream called
+  `os.homedir()`; here an app's home comes only from its instance (`tests/bulkhead.spec.ts`), and without `home` a `~` stays an ordinary
+  relative path.
 - **Telemetry**: kept as upstream's package (spans and metrics stay no-op unless a host passes a context). The `ai.*` spans pi-ai
   adds around each model request (`observeModelRequest`) are not ported.
 

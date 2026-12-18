@@ -163,10 +163,14 @@ const HMR_OFF: PatchOptions = { id: 'hmr', disabled: true }
  * to DeepSeek's collector. ACRYL is not that product: they are off on every surface, at the first mount and at every reload, instead of
  * depending on a profile name. Mounted, the Host row also failed its config at every start, since only DeepSeek's shell sets its
  * `serviceVersion` (`DSH_CLIENT_VERSION`).
+ *
+ * The same for `session-telemetry-otel`: DSH uploads the conversation so far to DeepSeek's collector when a person rates an answer or gives
+ * feedback, whatever model provider they use (owner, 2026-12-10: ACRYL sends nothing).
  */
 export const UPSTREAM_PRODUCT_ANALYTICS_OFF: readonly PatchOptions[] = Object.freeze([
   { id: 'desktop-product-telemetry', disabled: true },
   { id: 'product-analytics', disabled: true },
+  { id: 'session-telemetry-otel', disabled: true },
 ])
 
 /**

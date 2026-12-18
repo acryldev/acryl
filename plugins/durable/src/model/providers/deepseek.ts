@@ -26,8 +26,19 @@ export function deepseekProvider(options: DeepSeekProviderOptions = {}): Provide
 		dialect: { replayReasoningContent: true, thinkingFormat: "deepseek" },
 		models: [
 			{
+				// DeepSeek's current Flash id (its pricing page, 2026-12-10); "deepseek-v4-flash" below is a retired alias it still serves.
+				id: "deepseek-flash",
+				name: "DeepSeek Flash",
+				reasoning: true,
+				thinkingLevelMap: FLASH_THINKING,
+				input: ["text"],
+				cost: { input: 0.3, output: 1.2, cacheRead: 0.006, cacheWrite: 0 },
+				contextWindow: 1_000_000,
+				maxTokens: 384_000,
+			},
+			{
 				id: "deepseek-v4-flash",
-				name: "DeepSeek V4 Flash",
+				name: "DeepSeek V4 Flash (retired alias)",
 				reasoning: true,
 				thinkingLevelMap: FLASH_THINKING,
 				input: ["text"],

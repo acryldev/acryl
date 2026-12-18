@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { addApp, saveGithub, saveModelKey, TEAM_RELEASE_CLI, toolDirs } from '@acryldev/launcher'
 import { LauncherRefusal, LauncherService, type LauncherPorts } from '../src/service.ts'
 import { appEnvironment, type Command, type Run } from '../src/runner.ts'
@@ -603,5 +603,69 @@ describe('the assistant\'s folder', () => {
     expect(service.assistantFolder()).toBe(appsFolder)
     expect(existsSync(appsFolder)).toBe(true)
     expect(service.assistantFolder()).toBe(appsFolder)
+  })
+})
+
+describe('links from the OS (T111)', () => {
+  it('accepts a Blend in the catalog as the one pending request, without making an app or running anything', async () => {
+    const { service, runs, registry } = setup()
+    const incoming = await service.openLink('acryl://blend/acrylblends.notes')
+    expect(incoming?.blend?.id).toBe('acrylblends.notes')
+    expect(incoming?.problem).toBeUndefined()
+    expect(incoming?.nonce).toMatch(/^[0-9a-f-]{36}$/u)
+    expect(service.state().incoming).toEqual(incoming)
+    expect(runs).toHaveLength(0)
+    expect(registry.calls).toBeGreaterThan(0)
+  })
+
+  it('refuses an unknown id, a malformed link and an unreadable registry as values, installing nothing', async () => {
+    const { service, runs } = setup()
+    const unknown = await service.openLink('acryl://blend/acrylblends.unknown')
+    expect(unknown?.blend).toBeUndefined()
+    expect(unknown?.problem).toBe('That link names a Blend that is not in the registry: acrylblends.unknown. Nothing was installed.')
+    expect(service.state().incoming).toEqual(unknown)
+    const malformed = await service.openLink('acryl://new?blend=acrylblends.notes')
+    expect(malformed?.problem).toMatch(/^That link is not an acryl:\/\/blend\/<registry id> link/u)
+    expect(malformed?.nonce).not.toBe(unknown?.nonce)
+    const down = setup({ blends: async () => { throw new Error('offline') } })
+    const unreadable = await down.service.openLink('acryl://blend/acrylblends.notes')
+    expect(unreadable?.problem).toBe('The Blend registry could not be read, so the link could not be checked. Nothing was installed.')
+    expect(runs).toHaveLength(0)
+    expect(down.runs).toHaveLength(0)
+  })
+
+  it('acknowledges the pending request only by its nonce, and a newer link replaces an older one', async () => {
+    const { service } = setup()
+    const first = await service.openLink('acryl://blend/acrylblends.notes')
+    const second = await service.openLink('acryl://blend/acrylblends.unknown')
+    expect(service.state().incoming?.nonce).toBe(second?.nonce)
+    service.ackIncoming('stale-nonce')
+    expect(service.state().incoming?.nonce).toBe(second?.nonce)
+    service.ackIncoming(first?.nonce ?? '')
+    expect(service.state().incoming?.nonce).toBe(second?.nonce)
+    service.ackIncoming(second?.nonce ?? '')
+    expect(service.state().incoming).toBeUndefined()
+  })
+
+  it('ignores more than 5 links in 10 s, leaving the pending request as it was', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-12-18T12:00:00Z'))
+      const { service } = setup()
+      const accepted = []
+      for (let i = 0; i < 5; i += 1) accepted.push(await service.openLink('acryl://blend/acrylblends.notes'))
+      const pending = service.state().incoming?.nonce
+      expect(pending).toBe(accepted.at(-1)?.nonce)
+      expect(await service.openLink('acryl://blend/acrylblends.notes')).toBeUndefined()
+      expect(service.state().incoming?.nonce).toBe(pending)
+      vi.setSystemTime(new Date('2026-12-18T12:00:09.999Z'))
+      expect(await service.openLink('acryl://blend/acrylblends.notes')).toBeUndefined()
+      vi.setSystemTime(new Date('2026-12-18T12:00:10.001Z'))
+      const after = await service.openLink('acryl://blend/acrylblends.notes')
+      expect(after?.blend?.id).toBe('acrylblends.notes')
+      expect(after?.nonce).not.toBe(pending)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

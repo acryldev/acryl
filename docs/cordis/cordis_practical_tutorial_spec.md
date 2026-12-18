@@ -3527,7 +3527,7 @@ Primary source material used to assemble this specification:
 - Cordis repository: https://github.com/cordiverse/cordis
 - Cordis packages: https://github.com/cordiverse/cordis/tree/main/packages
 - Cordis paper repository: https://github.com/cordiverse/paper
-- Paper PDF: https://github.com/cordiverse/paper/blob/main/paper.pdf
+- Paper (arXiv): https://arxiv.org/abs/2608.25512
 - DeepSeek Harness Cordis tutorial: https://deepseek-harness.github.io/deepseek-harness/en/develop/cordis-tutorial/
 - Cordis Primer: https://deepseek-harness.github.io/deepseek-harness/en/reference/cordis-primer
 - Cordis API: https://deepseek-harness.github.io/deepseek-harness/en/reference/cordis-api/context

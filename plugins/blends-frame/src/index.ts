@@ -18,6 +18,10 @@ import type {} from '@acryldev/blends/cordis/router-http'
 import { Acryl } from '@acryldev/blends'
 import { error } from '@acryldev/loopback-http'
 import { INVALID_JSON, jsonBody, ownPage, privateApi, readJson } from '@acryldev/loopback-http/router'
+import { currentPerson } from '@acryldev/node-server/person'
+import { Presence, validAgent, validTab } from './presence.ts'
+import { parseSessionEvents } from './session-share.ts'
+import { startedTurn, TurnSpeakers } from './speaker.ts'
 import { storeRootOf } from '@acryldev/plugin-hub-core'
 import { GitRunner, Versions } from '@acryldev/versions'
 import * as workspaceHost from '@acryldev/workspace'
@@ -45,6 +49,10 @@ import { branchChatsFile, createBranchChatsStore, type BranchChatsRecord } from 
 import {
   FRAME_API_PREFIX,
   FRAME_APP_PATH,
+  FRAME_PRESENCE_PATH,
+  FRAME_PRESENCE_SESSION_PATH,
+  SESSION_BODY_MAX_BYTES,
+  SESSION_EVENTS_PER_CALL,
   FRAME_APP_ICON_PATH,
   branchNameProblem,
   FRAME_BRANCHES_NEW_PATH,
@@ -52,6 +60,7 @@ import {
   FRAME_REAL_CHATS_PATH,
   FRAME_BRANCH_CHATS_PATH,
   FRAME_SELECTION_PATH,
+  FRAME_SPEAKER_PATH,
   FRAME_BRANCHES_SWITCH_PATH,
   FRAME_FEEDBACK_PATH,
   FRAME_FEEDBACK_SEEN_PATH,
@@ -99,6 +108,7 @@ import {
   type GithubReadiness,
   type GitRemoteState,
   type GitSyncResult,
+  isAgentPresenceStatus,
 } from './contract.ts'
 import { GitSync, upstreamHead } from './git-sync.ts'
 import { githubHome } from '@acryldev/app-persistence'
@@ -420,6 +430,10 @@ export interface FrameRoutesDeps {
   /** The capture a Save point starts with. */
   readonly snapshot?: Pick<AppSnapshotService, 'captureForSave'>
   readonly appReload?: AppReloadPort
+  /** Who has the frame open (WebBoxes spec 039). */
+  readonly presence?: Presence
+  /** Who wrote each chat message in a shared box (./speaker.ts). */
+  readonly speakers?: TurnSpeakers
   /** The element picks waiting for the step that reads the message they belong to (./selection-context.ts). */
   readonly selection?: SelectionInbox
   /** Share the whole app to GitHub (Settings > Share), through the app's own share command. */
@@ -430,7 +444,7 @@ export interface FrameRoutesDeps {
   readonly appIconRoot?: string
 }
 
-export function frameRoutes({ state, report = () => {}, plugins, graph, feedback, branches, branchChats, chatSaves, shared, realChats, gitSync, snapshot, appReload, selection, appShare, teamRelease, appIconRoot }: FrameRoutesDeps): Acryl {
+export function frameRoutes({ state, report = () => {}, plugins, graph, feedback, branches, branchChats, chatSaves, shared, realChats, gitSync, snapshot, appReload, selection, appShare, teamRelease, appIconRoot, presence, speakers }: FrameRoutesDeps): Acryl {
   const app = new Acryl()
   if (teamRelease !== undefined) {
     app.get(FRAME_APP_TEAM_RELEASE_PATH, ownPage, c => c.json(teamRelease.view()))
@@ -491,6 +505,62 @@ export function frameRoutes({ state, report = () => {}, plugins, graph, feedback
         report(cause)
         return c.json(error('the icon could not be saved'), 500)
       }
+    })
+  }
+  if (presence !== undefined) {
+    // Who asks, from the query and the gate's person: a page (`tab`), or an attached agent (`tab`, `agent`, `status`).
+    const askerOf = (query: (name: string) => string | undefined) => {
+      const tab = query('tab')
+      const person = currentPerson()
+      const agent = query('agent')
+      const status = query('status')
+      const attached = validAgent(agent) ? { agent, status: isAgentPresenceStatus(status) ? status : 'attached' as const } : {}
+      return validTab(tab) ? { tab, id: person?.id, name: person?.name, level: person?.level, ...attached } : undefined
+    }
+    // Asking is being here: a page sends its own id each time; `leave=1` says it is going (closed, detached).
+    app.get(FRAME_PRESENCE_PATH, ownPage, async (c) => {
+      const asker = askerOf(name => c.req.query(name))
+      if (asker !== undefined && c.req.query('leave') === '1') {
+        presence.left(asker.tab)
+        return c.json(presence.view())
+      }
+      if (asker !== undefined) presence.seen(asker)
+      const after = Number(c.req.query('after'))
+      const view = c.req.query('after') !== undefined && Number.isInteger(after) ? await presence.wait(after, APP_POLL_MS) : presence.view()
+      if (asker !== undefined) presence.seen(asker)
+      const me = asker === undefined ? undefined : { id: asker.id ?? null, name: asker.name ?? null, level: asker.level ?? null, since: Date.now(), agent: null, status: null, tab: null, shared: false }
+      return c.json(me === undefined ? view : { ...presence.view(), me })
+    })
+    // An attached agent's beat with its new turns (spec 039 step 6): the presence beat first, then the session at visibility 2.
+    app.post(FRAME_PRESENCE_SESSION_PATH, ownPage, jsonBody(SESSION_BODY_MAX_BYTES), async (c) => {
+      const asker = askerOf(name => c.req.query(name))
+      if (asker?.agent === undefined) return c.json(error('a session beat needs tab and agent'), 400)
+      const visibility = c.req.query('visibility')
+      if (visibility !== '1' && visibility !== '2') return c.json(error('visibility is 1 or 2'), 400)
+      if (c.req.query('leave') === '1') {
+        presence.left(asker.tab)
+        return c.json({ last: 0 })
+      }
+      const body = await readJson(c)
+      if (body === INVALID_JSON) return c.json(error('the body is not JSON'), 400)
+      const events = parseSessionEvents(body, SESSION_EVENTS_PER_CALL)
+      if (typeof events === 'string') return c.json(error(events), 400)
+      presence.seen(asker)
+      const last = presence.share({ tab: asker.tab, owner: asker.id ?? null, name: asker.name ?? null, agent: asker.agent, status: asker.status, visibility: visibility === '2' ? 2 : 1, events })
+      return c.json({ last })
+    })
+    // A shared session, read by its person or by people at box level 2 or more; "not here" and "not shared" answer the same 404.
+    app.get(FRAME_PRESENCE_SESSION_PATH, ownPage, (c) => {
+      const tab = c.req.query('tab')
+      const owner = c.req.query('owner')
+      const after = Number(c.req.query('after') ?? '0')
+      if (!validTab(tab) || owner === undefined || owner === '' || !Number.isInteger(after) || after < 0) return c.json(error('a session read needs owner, tab and after'), 400)
+      const viewer = currentPerson()
+      const view = presence.sessions.read({ tab, owner, after, viewer: viewer?.id ?? null, level: viewer?.level ?? null })
+      c.header('cache-control', 'no-store')
+      if (view === 'refused') return c.json(error('a shared session is for its person and people with Prompt access'), 403)
+      if (view === undefined) return c.json(error('no shared session here'), 404)
+      return c.json(view)
     })
   }
   if (appReload !== undefined) {
@@ -809,6 +879,22 @@ export function frameRoutes({ state, report = () => {}, plugins, graph, feedback
       }
     })
   }
+  if (speakers !== undefined) {
+    // The composer's send gesture in a shared box: the gate's person is about to start a turn in this chat. Nothing to note without a gate.
+    app.post(FRAME_SPEAKER_PATH, ownPage, jsonBody(), async (c) => {
+      const session = sessionOf(await readJson(c))
+      if (session === undefined) return c.json(error('the note needs its chat'), 400)
+      const person = currentPerson()
+      if (person?.name !== undefined) speakers.note(session, { id: person.id, name: person.name })
+      return c.json({ ok: true }, 202)
+    })
+    // Who asked each turn of a chat, for the line under its answers.
+    app.get(FRAME_SPEAKER_PATH, ownPage, (c) => {
+      const session = c.req.query('session')
+      if (session === undefined || session === '') return c.json(error('which chat?'), 400)
+      return c.json({ turns: speakers.of(session) })
+    })
+  }
   if (selection !== undefined) {
     // The composer's send gesture posts the pick here before the message reaches the Host: the next pre-step of that chat takes it once
     // (./selection-context.ts). Answered as accepted, never as applied: the message goes whether or not the pick arrives.
@@ -1084,7 +1170,13 @@ export function apply(ctx: Context, config: FrameConfig = {}): void {
       report,
     })
     // DSH announces every event of every chat session here; `workspace/changes` is the one that says a turn changed files.
-    const stopListening = (ctx as unknown as SessionEvents).on('session/event', (session, event) => { autoSave.observe(session.id, event) })
+    // Who asked each turn in a shared box (./speaker.ts): noted at the send gesture, given to the chat's next turn/start.
+    const speakers = new TurnSpeakers()
+    const stopListening = (ctx as unknown as SessionEvents).on('session/event', (session, event) => {
+      autoSave.observe(session.id, event)
+      const turn = startedTurn(event)
+      if (turn !== undefined) speakers.started(session.id, turn)
+    })
     // No tool call may hold a chat forever (./tool-call-guard.ts).
     const stopGuard = guardToolCalls(ctx as unknown as ToolCallEvents, line => { ctx.logger.warn(line) }, hostIdentity(ctx.appInstance))
     // Nothing the agent runs sends the person's work out (git push, gh repo create, npm publish) without their yes (./outward-guard.ts).
@@ -1103,6 +1195,9 @@ export function apply(ctx: Context, config: FrameConfig = {}): void {
     // or writing a route sees it live, with no reason to restart the host. A plugin the app pulled and installs live is not loaded again (./applied-live.ts).
     // The app's pluginShare is reached from the host (its service is not isolated): it knows the digest of a pull from a local file, too.
     const pulledDigest = pulledDigestOf(() => ctx.get('pluginShare'))
+    // Who has the frame open (./presence.ts): a page that stops asking is dropped by this sweep even when nobody else asks.
+    const presence = new Presence()
+    const presenceSweep = setInterval(() => { presence.sweep() }, 10_000)
     const stopWatching = appReload === undefined ? () => {} : watchAppFiles(root, () => { void appReload.reload() }, { report, pulledDigest })
     /** git's own line as the message a person reads: the runner keeps it as the failure's detail. */
     const gitReason = (cause: unknown, fallback: string): Error => {
@@ -1121,6 +1216,7 @@ export function apply(ctx: Context, config: FrameConfig = {}): void {
     ctx.router.route('/', frameRoutes({
       state,
       selection: selectionInbox,
+      speakers,
       report: (cause) => {
         ctx.logger.error(`@acryldev/blends-frame: request failed: ${cause instanceof Error ? cause.message : String(cause)}`)
       },
@@ -1169,6 +1265,7 @@ export function apply(ctx: Context, config: FrameConfig = {}): void {
       },
       chatSaves,
       ...(appReload === undefined ? {} : { appReload }),
+      presence,
       shared: (hashes) => sharedVersions(git, root, hashes),
       realChats: { read: () => realChatList.read() },
       gitSync,
@@ -1193,6 +1290,7 @@ export function apply(ctx: Context, config: FrameConfig = {}): void {
       stopGuard()
       stopOutwardGuard()
       stopWatching()
+      clearInterval(presenceSweep)
       void autoSave.settled().then(() => git.dispose())
     }
   }, '@acryldev/blends-frame: git runner and state route')

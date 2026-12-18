@@ -112,14 +112,26 @@ export async function stopChrome(child) {
 }
 
 /**
- * Start a headless Chrome on `profile` and wait, bounded, for its own DevTools endpoint.
+ * A cold Chrome start on a hosted Windows runner. Three frame gates failed there with "did not open its DevTools endpoint within 60000 ms" (2026-11-25, 2026-12-04,
+ * 2026-12-11; no other OS ever did). The one whose log kept Chrome's output shows Chrome running (its own "No machine level policy manager exists" line) and then
+ * nothing until the deadline: no crash and no DevToolsActivePort. (The "exit 1" in those messages was the gate's own taskkill, not Chrome's.) A fresh profile's
+ * first start there, beside the app's host and its children, is the slow part; the code cannot show more than that, so this is a longer bound with an error that
+ * now says whether Chrome exited by itself or was still running.
+ */
+export const WINDOWS_CHROME_START_MS = 180_000
+
+/**
+ * Start a headless Chrome on `profile` and wait, bounded, for its own DevTools endpoint. The bound is longer on Windows ({@link WINDOWS_CHROME_START_MS}).
  *
  * The port is Chrome's (`--remote-debugging-port=0`, read from the profile's DevToolsActivePort file), never a guess, so a port another process holds can
  * never stall the gate. Chrome's stderr and its `--enable-logging=stderr` output are kept and returned in the error, so a browser that will not start says
  * why (Defender, a first-run dialog, a profile lock) instead of only that it did not. On failure the whole tree is killed, the profile state is named
  * (exit code, DevToolsActivePort present or missing and its content), and the error carries the browser's last output.
  */
-export async function startChrome(profile, { args = [], timeoutMs = 60_000 } = {}) {
+export async function startChrome(
+  profile,
+  { args = [], timeoutMs = process.platform === 'win32' ? WINDOWS_CHROME_START_MS : 60_000 } = {},
+) {
   const chrome = findChrome()
   if (chrome === undefined)
     throw new Error('no Chrome or Chromium on this machine (set CHROME_BIN)')
@@ -153,6 +165,12 @@ export async function startChrome(profile, { args = [], timeoutMs = 60_000 } = {
     if (!ready) await sleep(100)
   }
   if (!ready) {
+    // Before the kill below: its exit code (1 on Windows) is ours, not Chrome's. A Chrome that exited by itself crashed; one still running at the deadline
+    // was only slow, and the two need different fixes.
+    const how =
+      child.exitCode === null
+        ? `still running after ${String(Date.now() - (deadline - timeoutMs))} ms, ended by this gate`
+        : `exited by itself with code ${String(child.exitCode)}`
     const portFile = join(profile, 'DevToolsActivePort')
     const state = existsSync(portFile)
       ? `present ${JSON.stringify(readFileSync(portFile, 'utf8').slice(0, 120))}`
@@ -167,7 +185,7 @@ export async function startChrome(profile, { args = [], timeoutMs = 60_000 } = {
       // A read-only temp folder only costs the artifact; the message below still carries the output.
     }
     throw new Error(
-      `headless Chrome did not open its DevTools endpoint within ${String(timeoutMs)} ms (exit ${String(child.exitCode)}; DevToolsActivePort ${state}; ${port === undefined ? 'no port' : `port ${String(port)} did not answer /json/version`}; log ${log}):\n${output}`,
+      `headless Chrome did not open its DevTools endpoint within ${String(timeoutMs)} ms (Chrome ${how}; DevToolsActivePort ${state}; ${port === undefined ? 'no port' : `port ${String(port)} did not answer /json/version`}; log ${log}):\n${output}`,
     )
   }
   return { child, port, output: () => output, stop: () => stopChrome(child) }

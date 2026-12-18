@@ -3,7 +3,8 @@
  * lists and sends what a person asks for; the rules (what an app is, what a name may be, how an app starts) are the Host's.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { MAKEABLE_SURFACES, SURFACES, webboxesDeployBlendUrl, webboxesDeployUrl, type AppSharePlanView, type AppShareResponse, type AppView, type BlendView, type NewAppRequest, type PluginView, type PublishPlanView, type PublishResponse, type StateResponse, type Surface } from '../contract.ts'
+import { MAKEABLE_SURFACES, SURFACES, type AppSharePlanView, type AppShareResponse, type AppView, type BlendView, type IncomingLink, type NewAppRequest, type PluginView, type PublishPlanView, type PublishResponse, type StateResponse, type Surface } from '../contract.ts'
+import { webboxesBoxesUrl, webboxesDeployBlendUrl, webboxesDeployUrl } from '../webboxes.ts'
 import type { HealthResponse, LauncherApi } from './api.ts'
 import { blendAppName, folderName, iconColor, storeCategories, initial, runsLine, SURFACE_LABEL, surfaceNote, tilesOf, visibleApps, type SurfaceFilter } from './model.ts'
 import { SITE_FONT_FACES } from './fonts.ts'
@@ -37,6 +38,9 @@ export function LauncherScreen({ api, visibility, openExternal, adeUnderneath = 
   const [state, setState] = useState<StateResponse | undefined>(undefined)
   const [problem, setProblem] = useState<string | undefined>(undefined)
   const [view, setView] = useState<View>('apps')
+  /** The link from the OS that the store view is showing (its confirm or its refusal), until it is consumed. */
+  const [linkRequest, setLinkRequest] = useState<IncomingLink | undefined>(undefined)
+  const consumeLink = useCallback(() => { setLinkRequest(undefined) }, [])
   // Each "Check for Updates..." from the menu opens the Updates place and checks again (a new key mounts a fresh check).
   const [checks, setChecks] = useState(0)
   useEffect(() => {
@@ -52,15 +56,27 @@ export function LauncherScreen({ api, visibility, openExternal, adeUnderneath = 
   const [dark, setDark] = useState(true)
   const [rail, setRail] = useState<boolean>(() => readRail())
 
-  // The list is read again every two seconds while the screen is open: an app starting or ending shows without a click.
+  // The list is read again every two seconds while the screen is mounted: an app starting or ending shows without a click, and a link from the OS
+  // that arrives while the screen is closed (ACRYL ADE underneath) still reaches it and brings the screen back.
   useEffect(() => {
-    if (!open) return undefined
     let live = true
     const read = (): void => { api.state().then((next) => { if (live) { setState(next); setProblem(undefined) } }, (cause: unknown) => { if (live) setProblem(message(cause)) }) }
     read()
     const timer = setInterval(read, POLL_MS)
     return () => { live = false; clearInterval(timer) }
-  }, [api, open])
+  }, [api])
+
+  // A link from the OS arrives in the polled state: open the screen on the store with that request and acknowledge it once, so the next poll does not show it again.
+  const handledLink = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    const incoming = state?.incoming
+    if (incoming === undefined || handledLink.current === incoming.nonce) return
+    handledLink.current = incoming.nonce
+    setLinkRequest(incoming)
+    visibility.set(true)
+    setView('store')
+    void api.openLinkAck(incoming.nonce).catch(() => {})
+  }, [state, api, visibility])
 
   // The acryl.dev skin carries its own typefaces (embedded, so it works offline): added while that skin is shown, removed after.
   useEffect(() => {
@@ -135,9 +151,9 @@ export function LauncherScreen({ api, visibility, openExternal, adeUnderneath = 
         {view === 'drafts' && <DraftsView apps={apps.filter(app => app.madeBy === 'agent')} />}
         {view === 'updates' && <UpdatesSection key={checks} api={api} />}
         {view === 'updates' && <UpdatesView apps={apps.filter(app => app.update !== undefined)} onUpdate={id => act(() => api.update(id))} />}
-        {view === 'store' && <StoreView api={api} state={state} openExternal={openExternal} onCreate={async (request) => { const refused = await create(request); if (refused === undefined) setView('apps'); return refused }} />}
+        {view === 'store' && <StoreView api={api} state={state} openExternal={openExternal} incoming={linkRequest} onIncomingConsumed={consumeLink} onCreate={async (request) => { const refused = await create(request); if (refused === undefined) { consumeLink(); setView('apps') } return refused }} />}
         {view === 'plugins' && <PluginStoreView api={api} apps={apps} onStart={id => act(() => api.start(id))} openExternal={openExternal} />}
-        {view === 'cloud' && <Empty title="On WebBoxes.ai" text="Put an app online at <name>.webboxes.ai: Share it to GitHub as Public (its card, Share), then press Deploy to WebBoxes.ai on its card. WebBoxes.ai opens with the app filled in: sign in, press Create, then Publish." />}
+        {view === 'cloud' && <Empty title="On WebBoxes.ai" text="Put an app online at <name>.webboxes.ai: Share it to GitHub as Public (its panel, Share), then press Deploy to WebBoxes.ai beside Share. WebBoxes.ai opens with the app filled in: sign in, press Create, then Publish." />}
         {view === 'health' && <HealthView api={api} />}
         {view === 'settings' && <SettingsView api={api} appsFolder={state?.appsFolder ?? ''} skin={skin} onSkin={(next) => { setSkin(next); saveSkin(next) }} />}
       </main>
@@ -310,6 +326,9 @@ function Detail({ api, app, onStart, onUpdate, onBuild, onTeamRelease, onStop, o
             ? <><button type="button" className="acrylHomeBtn" data-primary={app.surface === 'desktop' ? undefined : ''} disabled={app.address === undefined} onClick={() => { if (app.address !== undefined) openExternal(app.address) }}>Open in the browser</button><button type="button" className="acrylHomeBtn" onClick={() => { void onStop(app.id) }}>Stop</button></>
             : <button type="button" className="acrylHomeBtn" data-primary disabled={app.state === 'missing'} onClick={() => { void onStart(app.id) }}>Start</button>}
           {app.update === undefined ? null : <button type="button" className="acrylHomeBtn" data-primary title={`${app.blend} ${app.update} is out: bring it into this app, keeping your changes (a git merge), then npm install`} onClick={() => { void onUpdate(app.id) }}>Update to {app.update}</button>}
+          <button type="button" className="acrylHomeBtn" disabled={app.state === 'missing' || app.github === undefined}
+            title={app.github === undefined ? 'Share it to GitHub first: WebBoxes.ai deploys an app from its GitHub repository' : `Opens WebBoxes.ai's New WebBox form with ${app.github} filled in`}
+            onClick={() => { if (app.github !== undefined) openExternal(webboxesDeployUrl(app.github, app.name)) }}>Deploy to WebBoxes.ai</button>
           <button type="button" className="acrylHomeBtn" disabled={app.state === 'missing'} aria-expanded={sharing} title="Every way to share or move this app: save it to GitHub, build an installer, deploy it to WebBoxes.ai, publish a plugin" onClick={() => { setSharing(open => !open) }}>Share</button>
           <button type="button" className="acrylHomeBtn" disabled={app.state === 'missing'} title={app.inApplications === true ? 'Takes the launcher out of your Applications (Spotlight, the Start menu, the app menu); the app itself stays' : 'Puts a launcher for this app where your computer looks for apps (Spotlight, the Start menu, the app menu)'}
             onClick={() => { void onApplications(app.id, app.inApplications !== true) }}>{app.inApplications === true ? 'Remove from Applications' : 'Add to Applications'}</button>
@@ -317,6 +336,7 @@ function Detail({ api, app, onStart, onUpdate, onBuild, onTeamRelease, onStop, o
           <button type="button" className="acrylHomeBtn" onClick={() => { void onRemove(app.id) }} title="Takes it off this list; the folder stays">Remove from list</button>
         </div>
       </div>
+      {app.github === undefined ? <p className="acrylHomeNote">WebBoxes.ai deploys an app from GitHub: share it to GitHub first (Share, above).</p> : null}
       <dl className="acrylHomeKv">
         <dt>Blend</dt><dd>{app.blend === '' ? 'none named' : `${app.blend}${app.version === undefined ? '' : ` ${app.version}`}${app.update === undefined ? '' : ` (${app.update} is out)`}`}</dd>
         <dt>Surface</dt><dd>{SURFACE_LABEL[app.surface]}</dd>
@@ -463,7 +483,14 @@ function SharePanel({ api, app, onBuild, onTeamRelease, onClose, openExternal }:
       <p className="acrylHomeNote">Share with team: GitHub builds the installers for macOS, Windows and Linux (about 20 minutes) and puts them on one page of the app's repository, the link to send. {app.github === undefined ? 'It needs the app on GitHub first (step 1).' : ''}</p>
       <h4 className="acrylHomeShareStep">3. Deploy to WebBoxes.ai</h4>
       <p className="acrylHomeNote">{app.github === undefined ? 'Runs the app in the cloud, at an address anyone can open. It deploys from the app\'s GitHub repository: save it to GitHub (public) first.' : `Runs the app in the cloud from ${app.github}, at an address anyone can open.`}</p>
-      <div className="acrylHomeActs"><button type="button" className="acrylHomeBtn" disabled={app.github === undefined} onClick={() => { if (app.github !== undefined) openExternal(webboxesDeployUrl(app.github, app.name)) }}>Deploy to WebBoxes.ai</button></div>
+      {app.github === undefined ? <p className="acrylHomeNote">WebBoxes.ai can deploy only a public repository: choose Public in step 1.</p> : null}
+      <div className="acrylHomeActs">
+        <button type="button" className="acrylHomeBtn" disabled={app.github === undefined} onClick={() => { if (app.github !== undefined) openExternal(webboxesDeployUrl(app.github, app.name)) }}>Deploy to WebBoxes.ai</button>
+        <button type="button" className="acrylHomeBtn" disabled={app.github === undefined}
+          title={app.github === undefined ? 'Deploy it from GitHub first: a box made from the repository updates from GitHub' : `Opens WebBoxes.ai on the boxes made from ${app.github}, each with Update from GitHub`}
+          onClick={() => { if (app.github !== undefined) openExternal(webboxesBoxesUrl(app.github)) }}>Update the box on WebBoxes.ai</button>
+      </div>
+      {app.github === undefined ? null : <p className="acrylHomeNote">A box made from this repository does not update when you push. On WebBoxes.ai, open the box made from it and press Update from GitHub: the box must be running and you need the Deploy level on the box. Uncommitted changes or a conflicting merge are refused with the reason.</p>}
       <h4 className="acrylHomeShareStep">4. Publish a plugin</h4>
       <p className="acrylHomeNote">{app.state === 'running' ? 'A plugin made in this app goes to the plugin registry from its Plugins, below: Share plugin shows exactly what would be published first.' : `Start ${app.name}: its Plugins, below, then publish a plugin made in it to the plugin registry.`}</p>
     </div>
@@ -575,7 +602,7 @@ function PluginsPanel({ api, app, openExternal }: { api: LauncherApi, app: AppVi
   )
 }
 
-function NewAppForm({ state, blend, onCreate, onCancel }: { state: StateResponse, blend?: BlendView, onCreate: (request: NewAppRequest) => Promise<string | undefined>, onCancel: () => void }): ReactNode {
+function NewAppForm({ state, blend, fromLink = false, onCreate, onCancel }: { state: StateResponse, blend?: BlendView, fromLink?: boolean, onCreate: (request: NewAppRequest) => Promise<string | undefined>, onCancel: () => void }): ReactNode {
   const [where, setWhere] = useState(state.appsFolder)
   // What the person types; the folder (and the app's id) is made from it.
   const [name, setName] = useState(blend === undefined ? '' : blendAppName(blend.id))
@@ -584,14 +611,18 @@ function NewAppForm({ state, blend, onCreate, onCancel }: { state: StateResponse
   const [starter, setStarter] = useState(state.starters[0]?.value ?? 'blank')
   const [surface, setSurface] = useState<Surface>('web')
   const [busy, setBusy] = useState(false)
+  /** A Community Blend's code is not reviewed by ACRYL: the person ticks that they trust its source before Make it is enabled. */
+  const [trusted, setTrusted] = useState(false)
+  const community = blend !== undefined && blend.origin === 'community'
   const line = `cd ${where} && acryl new ${folder === '' ? '<name>' : folder} ${blend === undefined ? starter : `--from ${blend.source ?? blend.id}`}`
   return (
-    <form className="acrylHomePanel acrylHomeForm" onSubmit={(event) => { event.preventDefault(); setRefused(undefined); setBusy(true); void onCreate({ where, name: folder, surface, ...blend === undefined ? { starter } : { blend: blend.source ?? blend.id } }).then(setRefused).finally(() => { setBusy(false) }) }}>
+    <form className="acrylHomePanel acrylHomeForm" onSubmit={(event) => { event.preventDefault(); if (busy || folder === '' || (community && !trusted)) return; setRefused(undefined); setBusy(true); void onCreate({ where, name: folder, surface, ...blend === undefined ? { starter } : { blend: blend.source ?? blend.id } }).then(setRefused).finally(() => { setBusy(false) }) }}>
       <div className="acrylHomePanelTop"><h3>{blend === undefined ? 'New app' : `New app from ${blend.name}`}</h3></div>
+      {fromLink ? <p className="acrylHomeNote" role="status">Opened from a link: nothing has been installed yet. Check this Blend, then press Make it to install it.</p> : null}
       <label className="acrylHomeField"><span>Where does it go?</span><input className="acrylHomeInput" data-mono value={where} onChange={(event) => { setWhere(event.target.value) }} aria-label="Where does it go" /></label>
       <label className="acrylHomeField"><span>Name</span><input className="acrylHomeInput" value={name} placeholder="My app" autoFocus onChange={(event) => { setName(event.target.value); setRefused(undefined) }} aria-label="Name" /></label>
       <p className="acrylHomeNote">{folder === '' ? 'Type a name with at least one letter.' : <>Folder <span className="acrylHomeMeta">{`${where.replace(/[\\/]+$/u, '')}/${folder}`}</span></>}</p>
-      {blend !== undefined && blend.origin === 'community' ? <p className="acrylHomeNote" data-warn role="note">A Community Blend: released by someone outside the ACRYL project, from {blend.source}. Its code is not reviewed; make it only if you trust who released it.</p> : null}
+      {community ? <p className="acrylHomeNote" data-warn role="note">A Community Blend: released by someone outside the ACRYL project, from {blend.source}. Its code is not reviewed by ACRYL; make it only if you trust who released it.</p> : null}
       {blend !== undefined ? <p className="acrylHomeNote">{blend.description}</p> : <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
         <legend className="acrylHomeField"><span>Starter</span></legend>
         <div className="acrylHomeChoices">
@@ -615,7 +646,8 @@ function NewAppForm({ state, blend, onCreate, onCancel }: { state: StateResponse
         </div>
       </fieldset>
       <p className="acrylHomeNote">Same as typing <span className="acrylHomeMeta">{line}</span></p>
-      <div className="acrylHomeActs"><button type="submit" className="acrylHomeBtn" data-primary disabled={busy || folder === ''}>{busy ? 'Making it...' : 'Make it'}</button><button type="button" className="acrylHomeBtn" disabled={busy} onClick={onCancel}>Cancel</button></div>
+      {community ? <label className="acrylHomeNote" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', cursor: 'pointer' }}><input type="checkbox" checked={trusted} onChange={(event) => { setTrusted(event.target.checked) }} /><span>I trust this source: its code is not reviewed by ACRYL.</span></label> : null}
+      <div className="acrylHomeActs"><button type="submit" className="acrylHomeBtn" data-primary disabled={busy || folder === '' || (community && !trusted)}>{busy ? 'Making it...' : 'Make it'}</button><button type="button" className="acrylHomeBtn" disabled={busy} onClick={onCancel}>Cancel</button></div>
       {busy ? <p className="acrylHomeNote" role="status">Making {folder} in {where}: copying {blend === undefined ? 'the starter' : blend.name} and installing its packages. This can take a minute or two.</p> : null}
       {refused === undefined ? null : <p className="acrylHomeNote" data-error role="alert">Not made: {refused}</p>}
     </form>
@@ -626,7 +658,7 @@ function NewAppForm({ state, blend, onCreate, onCancel }: { state: StateResponse
  * The public registry's Blends, read when the store opens: browsed by the store's categories and subcategories, by who released them and by search; a
  * card opens the Blend's page (its picture, what it is, where it sits), and "Make an app" opens the New app form for it.
  */
-function StoreView({ api, state, onCreate, openExternal }: { api: LauncherApi, state: StateResponse | undefined, onCreate: (request: NewAppRequest) => Promise<string | undefined>, openExternal: (url: string) => void }): ReactNode {
+function StoreView({ api, state, onCreate, openExternal, incoming, onIncomingConsumed }: { api: LauncherApi, state: StateResponse | undefined, onCreate: (request: NewAppRequest) => Promise<string | undefined>, openExternal: (url: string) => void, incoming?: IncomingLink | undefined, onIncomingConsumed?: (() => void) | undefined }): ReactNode {
   const [blends, setBlends] = useState<readonly BlendView[] | undefined>(undefined)
   const [failed, setFailed] = useState<string | undefined>(undefined)
   const [search, setSearch] = useState('')
@@ -636,6 +668,19 @@ function StoreView({ api, state, onCreate, openExternal }: { api: LauncherApi, s
   const [viewing, setViewing] = useState<BlendView | undefined>(undefined)
   const [chosen, setChosen] = useState<BlendView | undefined>(undefined)
   const [attempt, setAttempt] = useState(0)
+  /** A refusal from a link from the OS, shown until the person moves on. */
+  const [linkProblem, setLinkProblem] = useState<string | undefined>(undefined)
+  /** True while the New app form was opened by a link from the OS (its note and its confirmation before anything is installed). */
+  const [fromLink, setFromLink] = useState(false)
+  useEffect(() => {
+    if (incoming === undefined) return
+    if (incoming.problem !== undefined) {
+      setLinkProblem(incoming.problem); setFromLink(false); setViewing(undefined); setChosen(undefined)
+    } else if (incoming.blend !== undefined) {
+      setLinkProblem(undefined); setViewing(incoming.blend); setChosen(incoming.blend); setFromLink(true)
+    }
+    onIncomingConsumed?.()
+  }, [incoming, onIncomingConsumed])
   useEffect(() => {
     let live = true
     setFailed(undefined)
@@ -649,9 +694,10 @@ function StoreView({ api, state, onCreate, openExternal }: { api: LauncherApi, s
   const shown = byOrigin.filter(blend => (category === undefined || blend.place?.category === category) && (subcategory === undefined || blend.place?.subcategory === subcategory) && (needle === '' || `${blend.name} ${blend.id} ${blend.category} ${blend.description}`.toLowerCase().includes(needle)))
   const count = (which: BlendView['origin']): number => (blends ?? []).filter(blend => blend.origin === which).length
   const choose = (name: string | undefined): void => { setCategory(name); setSubcategory(undefined) }
-  const makeForm = chosen !== undefined && state !== undefined ? <NewAppForm key={chosen.id} state={state} blend={chosen} onCreate={onCreate} onCancel={() => { setChosen(undefined) }} /> : null
+  const makeForm = chosen !== undefined && state !== undefined ? <NewAppForm key={chosen.id} state={state} blend={chosen} fromLink={fromLink} onCreate={onCreate} onCancel={() => { setChosen(undefined); setFromLink(false) }} /> : null
   if (viewing !== undefined) return (
     <section className="acrylHomeForm">
+      {linkProblem === undefined ? null : <p className="acrylHomeNote" data-error role="alert">{linkProblem}</p>}
       <div className="acrylHomeRow"><button type="button" className="acrylHomeBtn" data-small onClick={() => { setViewing(undefined); setChosen(undefined) }}>‹ All Blends</button>{viewing.place === undefined ? null : <span className="acrylHomeMeta">{viewing.place.category}{viewing.place.subcategory === '' ? '' : ` › ${viewing.place.subcategory}`}</span>}</div>
       <BlendPage blend={viewing} />
       {makeForm}
@@ -665,6 +711,7 @@ function StoreView({ api, state, onCreate, openExternal }: { api: LauncherApi, s
   return (
     <section className="acrylHomeForm">
       <h3 style={{ margin: 0 }}>Blends store</h3>
+      {linkProblem === undefined ? null : <p className="acrylHomeNote" data-error role="alert">{linkProblem}</p>}
       <p className="acrylHomeNote">Ready-made apps from the public registry (acrylblends.github.io/blends). Open one to see what it is; making one is the same as <span className="acrylHomeMeta">acryl new &lt;name&gt; --from &lt;id&gt;</span>.</p>
       {makeForm}
       <input className="acrylHomeSearch" type="search" value={search} placeholder="Search Blends..." aria-label="Search Blends" onChange={(event) => { setSearch(event.target.value) }} />
@@ -736,7 +783,7 @@ function BlendPage({ blend }: { blend: BlendView }): ReactNode {
         ? <img src={blend.screenshot} alt={`${blend.name}, its first page`} loading="lazy" onError={() => { setPictured(false) }} style={{ display: 'block', width: '100%', maxHeight: 420, objectFit: 'cover', objectPosition: 'top', border: '1px solid var(--h-border)', borderRadius: 12 }} />
         : <p className="acrylHomeNote">No picture of this Blend yet.</p>}
       <p className="acrylHomeDesc" style={{ WebkitLineClamp: 'unset', display: 'block' }}>{blend.description}</p>
-      {blend.origin === 'community' ? <p className="acrylHomeNote" data-warn role="note">A Community Blend: released by someone outside the ACRYL project. Its code is not reviewed; make it only if you trust who released it.</p> : null}
+      {blend.origin === 'community' ? <p className="acrylHomeNote" data-warn role="note">A Community Blend: released by someone outside the ACRYL project. Its code is not reviewed by ACRYL; make it only if you trust who released it.</p> : null}
     </article>
   )
 }

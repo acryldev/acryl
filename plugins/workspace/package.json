@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/workspace",
-  "version": "0.2.7",
+  "version": "0.4.1",
   "description": "ACRYL's first-party workspace shell (spec 040-agentic-multiplexer-ade): a worktree-aware sidebar, a tile-based main canvas (chat/terminal/file/browser/diff/kanban/doc), and a git-aware details panel, required in advanced desktop mode",
   "license": "MIT",
   "repository": {
@@ -79,7 +79,7 @@
     "@xterm/xterm": "5.5.0",
     "codemirror": "6.0.2",
     "node-pty": "1.2.0-beta.15",
-    "ws": "8.22.0"
+    "ws": "8.23.0"
   },
   "peerDependencies": {
     "@acryldev/blends": "^1.0.0",
@@ -116,7 +116,7 @@
     "react-dom": "18.3.1",
     "tsdown": "0.22.2",
     "typescript": "6.0.3",
-    "vitest": "4.1.11"
+    "vitest": "4.1.12"
   },
   "acryl": {
     "schemaVersion": 1,

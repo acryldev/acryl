@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/ui-tui",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "ACRYL UI library for the terminal (CLI): pi-tui components with the same names and contracts as @acryldev/ui (Stack, Card, Field, SwitchField, SettingsRow, SelectField, Segmented, Tabs, Dialog, EmptyState), themed by the shared semantic roles",
   "license": "MIT",
   "type": "module",

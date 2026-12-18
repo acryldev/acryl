@@ -18,7 +18,7 @@ import {
 	stat,
 	writeFile,
 } from "node:fs/promises";
-import { homedir, constants as osConstants, tmpdir } from "node:os";
+import { constants as osConstants, tmpdir } from "node:os";
 import { basename, isAbsolute, join, resolve, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Context } from "../kernel/context/index.ts";
@@ -70,12 +70,13 @@ function resolveTimeoutMs(timeout: number | undefined): Result<number | undefine
 	return ok(timeoutMs);
 }
 
-function resolvePath(cwd: string, path: string): string {
+/** `~` and `~/x` mean `home`; with no `home` they are ordinary relative paths (the machine's home is not a source: an app's home comes from its instance). */
+function resolvePath(cwd: string, path: string, home: string | undefined): string {
 	let normalized = path;
-	if (normalized === "~") {
-		normalized = homedir();
-	} else if (normalized.startsWith("~/") || (process.platform === "win32" && normalized.startsWith("~\\"))) {
-		normalized = join(homedir(), normalized.slice(2));
+	if (home !== undefined && normalized === "~") {
+		normalized = home;
+	} else if (home !== undefined && (normalized.startsWith("~/") || (process.platform === "win32" && normalized.startsWith("~\\")))) {
+		normalized = join(home, normalized.slice(2));
 	} else if (normalized.startsWith("file://")) {
 		try {
 			normalized = fileURLToPath(normalized);
@@ -656,13 +657,16 @@ export class NodeExecutionEnv implements ExecutionEnv {
 	/** Every local environment sees the same files. */
 	readonly id: string = "node:local";
 	cwd: string;
+	/** What a leading `~` means; absent: nothing. */
+	private home: string | undefined;
 	private shellPath?: string;
 	private shellEnv?: NodeJS.ProcessEnv;
 	private watchOptions: NodeWatchOptions;
 	private activeChildPids = new Set<number>();
 
-	constructor(options: { cwd: string; shellPath?: string; shellEnv?: NodeJS.ProcessEnv; watch?: NodeWatchOptions }) {
+	constructor(options: { cwd: string; home?: string; shellPath?: string; shellEnv?: NodeJS.ProcessEnv; watch?: NodeWatchOptions }) {
 		this.cwd = options.cwd;
+		this.home = options.home;
 		this.shellPath = options.shellPath;
 		this.shellEnv = options.shellEnv;
 		this.watchOptions = options.watch ?? {};
@@ -678,7 +682,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 		try {
 			const watcher = await NodeFileWatcher.open(
 				targets,
-				(path) => resolvePath(this.cwd, path),
+				(path) => resolvePath(this.cwd, path, this.home),
 				onChange,
 				this.watchOptions,
 			);
@@ -694,7 +698,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 	}
 
 	async absolutePath(path: string, _context: Context): Promise<Result<string, FileError>> {
-		return ok(resolvePath(this.cwd, path));
+		return ok(resolvePath(this.cwd, path, this.home));
 	}
 
 	async joinPath(parts: string[], _context: Context): Promise<Result<string, FileError>> {
@@ -712,7 +716,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 		if (!timeoutMsResult.ok) return err(timeoutMsResult.error);
 		const timeoutMs = timeoutMsResult.value;
 
-		const cwd = options?.cwd ? resolvePath(this.cwd, options.cwd) : this.cwd;
+		const cwd = options?.cwd ? resolvePath(this.cwd, options.cwd, this.home) : this.cwd;
 		// A string runs through the shell; an argv array runs its program directly, without shell parsing.
 		let program: string;
 		let args: readonly string[];
@@ -952,7 +956,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 	}
 
 	async openTextLineReader(path: string, context: Context): Promise<Result<TextLineReader, FileError>> {
-		const resolved = resolvePath(this.cwd, path);
+		const resolved = resolvePath(this.cwd, path, this.home);
 		const aborted = abortResult<TextLineReader>(context.abortSignal, resolved);
 		if (aborted) return aborted;
 		try {
@@ -969,7 +973,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 	}
 
 	async readTextFile(path: string, context: Context): Promise<Result<string, FileError>> {
-		const resolved = resolvePath(this.cwd, path);
+		const resolved = resolvePath(this.cwd, path, this.home);
 		const signal = context.abortSignal;
 		const aborted = abortResult<string>(signal, resolved);
 		if (aborted) return aborted;
@@ -1003,7 +1007,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 	}
 
 	async readBinaryFile(path: string, context: Context): Promise<Result<Uint8Array, FileError>> {
-		const resolved = resolvePath(this.cwd, path);
+		const resolved = resolvePath(this.cwd, path, this.home);
 		const signal = context.abortSignal;
 		const aborted = abortResult<Uint8Array>(signal, resolved);
 		if (aborted) return aborted;
@@ -1019,7 +1023,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 		options: { noFollow?: boolean } | undefined,
 		context: Context,
 	): Promise<Result<BinaryReader, FileError>> {
-		const resolved = resolvePath(this.cwd, path);
+		const resolved = resolvePath(this.cwd, path, this.home);
 		const aborted = abortResult<BinaryReader>(context.abortSignal, resolved);
 		if (aborted) return aborted;
 		const noFollow = options?.noFollow === true;
@@ -1061,7 +1065,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 	}
 
 	async writeFile(path: string, content: string | Uint8Array, context: Context): Promise<Result<void, FileError>> {
-		const resolved = resolvePath(this.cwd, path);
+		const resolved = resolvePath(this.cwd, path, this.home);
 		const signal = context.abortSignal;
 		const aborted = abortResult<void>(signal, resolved);
 		if (aborted) return aborted;
@@ -1077,7 +1081,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 	}
 
 	async appendFile(path: string, content: string | Uint8Array, context: Context): Promise<Result<void, FileError>> {
-		const resolved = resolvePath(this.cwd, path);
+		const resolved = resolvePath(this.cwd, path, this.home);
 		const signal = context.abortSignal;
 		const aborted = abortResult<void>(signal, resolved);
 		if (aborted) return aborted;
@@ -1094,7 +1098,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 	}
 
 	async truncateFile(path: string, size: number, context: Context): Promise<Result<void, FileError>> {
-		const resolved = resolvePath(this.cwd, path);
+		const resolved = resolvePath(this.cwd, path, this.home);
 		const signal = context.abortSignal;
 		const aborted = abortResult<void>(signal, resolved);
 		if (aborted) return aborted;
@@ -1115,7 +1119,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 	}
 
 	async flushFile(path: string, context: Context): Promise<Result<void, FileError>> {
-		const resolved = resolvePath(this.cwd, path);
+		const resolved = resolvePath(this.cwd, path, this.home);
 		const signal = context.abortSignal;
 		const aborted = abortResult<void>(signal, resolved);
 		if (aborted) return aborted;
@@ -1135,7 +1139,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 	}
 
 	async flushDir(path: string, context: Context): Promise<Result<void, FileError>> {
-		const resolved = resolvePath(this.cwd, path);
+		const resolved = resolvePath(this.cwd, path, this.home);
 		const signal = context.abortSignal;
 		const aborted = abortResult<void>(signal, resolved);
 		if (aborted) return aborted;
@@ -1167,8 +1171,8 @@ export class NodeExecutionEnv implements ExecutionEnv {
 	}
 
 	async renameFile(sourcePath: string, destinationPath: string, context: Context): Promise<Result<void, FileError>> {
-		const source = resolvePath(this.cwd, sourcePath);
-		const destination = resolvePath(this.cwd, destinationPath);
+		const source = resolvePath(this.cwd, sourcePath, this.home);
+		const destination = resolvePath(this.cwd, destinationPath, this.home);
 		const aborted = abortResult<void>(context.abortSignal, destination);
 		if (aborted) return aborted;
 		try {
@@ -1180,7 +1184,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 	}
 
 	async fileInfo(path: string, context: Context): Promise<Result<FileInfo, FileError>> {
-		const resolved = resolvePath(this.cwd, path);
+		const resolved = resolvePath(this.cwd, path, this.home);
 		const aborted = abortResult<FileInfo>(context.abortSignal, resolved);
 		if (aborted) return aborted;
 		try {
@@ -1191,7 +1195,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 	}
 
 	async listDir(path: string, context: Context): Promise<Result<FileInfo[], FileError>> {
-		const resolved = resolvePath(this.cwd, path);
+		const resolved = resolvePath(this.cwd, path, this.home);
 		const signal = context.abortSignal;
 		const aborted = abortResult<FileInfo[]>(signal, resolved);
 		if (aborted) return aborted;
@@ -1218,7 +1222,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 	}
 
 	async openDirReader(path: string, context: Context): Promise<Result<DirReader, FileError>> {
-		const resolved = resolvePath(this.cwd, path);
+		const resolved = resolvePath(this.cwd, path, this.home);
 		const aborted = abortResult<DirReader>(context.abortSignal, resolved);
 		if (aborted) return aborted;
 		try {
@@ -1235,7 +1239,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 	}
 
 	async canonicalPath(path: string, context: Context): Promise<Result<string, FileError>> {
-		const resolved = resolvePath(this.cwd, path);
+		const resolved = resolvePath(this.cwd, path, this.home);
 		const aborted = abortResult<string>(context.abortSignal, resolved);
 		if (aborted) return aborted;
 		try {
@@ -1257,7 +1261,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 		options: { recursive?: boolean } | undefined,
 		context: Context,
 	): Promise<Result<void, FileError>> {
-		const resolved = resolvePath(this.cwd, path);
+		const resolved = resolvePath(this.cwd, path, this.home);
 		const aborted = abortResult<void>(context.abortSignal, resolved);
 		if (aborted) return aborted;
 		try {
@@ -1273,7 +1277,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 		options: { recursive?: boolean; force?: boolean } | undefined,
 		context: Context,
 	): Promise<Result<void, FileError>> {
-		const resolved = resolvePath(this.cwd, path);
+		const resolved = resolvePath(this.cwd, path, this.home);
 		const aborted = abortResult<void>(context.abortSignal, resolved);
 		if (aborted) return aborted;
 		try {
