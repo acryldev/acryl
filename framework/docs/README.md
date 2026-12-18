@@ -84,6 +84,8 @@ generated Blend app the same names are the vendored plugin source in `plugins/ro
 - [Release notes @acryldev/create-blends 1.7.54](release-notes/create-blends-1.7.54.md) - released with blends 1.7.54
 - [Release notes @acryldev/blends 1.7.55](release-notes/blends-1.7.55.md) - Continue in the cloud moves real terminal sessions (cloud-sessions 0.1.1 on session-move 0.3.1)
 - [Release notes @acryldev/create-blends 1.7.55](release-notes/create-blends-1.7.55.md) - released with blends 1.7.55
+- [Release notes @acryldev/blends 1.7.56](release-notes/blends-1.7.56.md) - Continue in the cloud moves a live chat mid-task (cloud-sessions 0.1.2 on session-move 0.3.3)
+- [Release notes @acryldev/create-blends 1.7.56](release-notes/create-blends-1.7.56.md) - released with blends 1.7.56
 - [Release notes @acryldev/blends 1.7.51](release-notes/blends-1.7.51.md) - a refused page channel stops retrying; a hosted frame says where it runs; skill-mcp-manager 1.3.3
 - [Release notes @acryldev/create-blends 1.7.51](release-notes/create-blends-1.7.51.md) - released with blends 1.7.51
 - [Release notes @acryldev/blends 1.7.50](release-notes/blends-1.7.50.md) - the editor bar shows an attached agent's shared session, read-only (blends-frame 0.5.0)

@@ -90,7 +90,7 @@
       "path": "../plugins/blends-frame"
     },
     "@acryldev/cloud-sessions": {
-      "version": "0.1.1",
+      "version": "0.1.2",
       "path": "../plugins/cloud-sessions"
     }
   },

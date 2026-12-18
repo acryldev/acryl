@@ -647,3 +647,10 @@ pnpm patch and `plugins/cloud-sessions`; the terminal needs an in-process comman
   - **Status (2026-12-18): Open.** Next: implement the bridge `close` and the `/cloud` TUI command overlay in
     the terminal agent; needs an `acryl-terminal` change and a rebuilt terminal runtime. Not built in
     `feat/t102-live-move`.
+
+## Remove the Control Center stopgap patch after upstream
+
+- [ ] T114 Remove the Control Center `postinstall` patch once DeepSeek Harness ships `SessionController.close`.
+  - **Finding**: released Control Center 0.2.40 applies the DSH `SessionController.close` patch at npm install through its own `postinstall` (`scripts/patch-dependencies.mjs`, `patches/@deepseek-ai__dsh-api-session-controller@0.2.0-rc.2.patch`), because the monorepo pnpm patch cannot reach an app that installs DSH from npm. The guard checks the exact package version 0.2.0-rc.2 and file hashes before and after; on any mismatch it changes nothing and prints one clear line, and `cloud-sessions` falls back to the exact refusal sentence. Stopgap only; other Blends keep that refusal until upstream ships `close()`.
+  - **Remove when upstream ships `close()`**: the ready PR text is `pr-dsh-session-controller-close.md`; once a DSH release carries `SessionController.close`, bump `framework/frame/packages.json` and Control Center to it, delete the CC patch file, `scripts/patch-dependencies.mjs`, its test and the `postinstall` script, and update `plugins/cloud-sessions/README.md`.
+  - **Status (2026-12-18): Open.**
