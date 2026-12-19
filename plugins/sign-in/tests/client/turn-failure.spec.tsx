@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/src/client/index.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apply } from '../../src/client/index.ts'
 import { en } from '../../src/client/locales.ts'

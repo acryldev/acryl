@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/src/client/index.ts'
 import { describe, expect, it } from 'vitest'
 import { apply } from '../../src/client/index.ts'
 import { SkipPreviewNotice } from '../../src/client/SkipPreviewNotice.tsx'

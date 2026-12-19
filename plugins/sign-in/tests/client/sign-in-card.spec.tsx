@@ -79,7 +79,7 @@ describe('SignInCard', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Sign in' })[0]!)
     await screen.findByText('Continue in your browser')
     expect(signIn.begin).toHaveBeenCalledWith('llm-pi-ai/anthropic', 'oauth', 'zh-CN')
-    expect(openExternal).toHaveBeenCalledTimes(1)
+    await waitFor(() => { expect(openExternal).toHaveBeenCalledTimes(1) })
     fireEvent.click(screen.getByRole('button', { name: 'Open sign-in page' }))
     expect(openExternal).toHaveBeenLastCalledWith('https://claude.ai/oauth/authorize?x=1')
   })
