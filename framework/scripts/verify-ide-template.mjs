@@ -2244,6 +2244,75 @@ async function checkTileInBrowser(url, origin, jar, output, mock, restartHost) {
         }
         if (plugins.search !== true) fail('Settings > Plugins has no search')
         log(`Settings > Plugins lists ${String(plugins.rows)} plugins with its search`)
+        // The plugin graph and cytoscape are one package-local chunk (`client.GraphView.js`): the first page must not fetch it, the Graph tab
+        // must fetch it once, and the host must serve it from the package.
+        const graphChunkPath = '/plugins/@acryldev/blends-frame/client.GraphView.js'
+        const chunkRequested = () =>
+          cdp
+            .events()
+            .filter(
+              (message) =>
+                message.method === 'Network.requestWillBeSent' &&
+                String(message.params?.request?.url ?? '').includes(graphChunkPath),
+            )
+        if (chunkRequested().length > 0)
+          fail(
+            `the first page fetched the plugin graph chunk before the Graph tab was opened: ${String(chunkRequested()[0].params.request.url)}`,
+          )
+        const graph = await until(async () => {
+          const state = await evaluate(`(() => {
+            const view = document.querySelector('.acrylBlendsPlugins')
+            if (view === null) return undefined
+            const tab = [...view.querySelectorAll('[role=tab]')].find((button) => /Graph/u.test(button.textContent ?? ''))
+            if (tab === undefined) return { missing: true }
+            if (tab.getAttribute('aria-selected') !== 'true') { tab.click(); return { clicked: true } }
+            const alert = view.querySelector('[role=alert]')
+            if (alert !== null) return { alert: alert.textContent }
+            const graph = view.querySelector('.acrylBlendsGraph')
+            if (graph === null) return { waiting: view.innerText.slice(0, 160) }
+            return {
+              canvas: graph.querySelector('.acrylBlendsGraphCanvas') !== null,
+              count: graph.querySelector('.acrylBlendsGraphCount')?.textContent ?? '',
+            }
+          })()`)
+          if (state?.missing === true) fail('Settings > Plugins has no Graph tab')
+          if (state?.alert !== undefined)
+            fail(`Settings > Plugins > Graph failed: ${String(state.alert)}`)
+          if (state?.canvas === true) return state
+          return undefined
+        }, 20_000)
+        if (graph === undefined) {
+          const detail = await evaluate(
+            `document.querySelector('.acrylBlendsPlugins')?.innerText.slice(0, 400) ?? null`,
+          )
+          fail(
+            `Settings > Plugins > Graph did not load the plugin graph: ${JSON.stringify(detail)}`,
+          )
+        }
+        if (!/\d+ fibers/u.test(String(graph.count))) {
+          fail(`Settings > Plugins > Graph rendered no counts: ${JSON.stringify(graph)}`)
+        }
+        const graphRequests = chunkRequested()
+        const graphResponse = cdp
+          .events()
+          .find(
+            (message) =>
+              message.method === 'Network.responseReceived' &&
+              String(message.params?.response?.url ?? '').includes(graphChunkPath),
+          )
+        if (graphRequests.length !== 1 || graphResponse === undefined) {
+          fail(
+            `Settings > Plugins > Graph fetched the chunk ${String(graphRequests.length)} times (response: ${String(graphResponse?.params?.response?.status ?? 'none')})`,
+          )
+        }
+        if (Number(graphResponse.params.response.status) !== 200) {
+          fail(
+            `the host served the graph chunk ${String(graphResponse.params.response.status)}: ${String(graphRequests[0].params.request.url)}`,
+          )
+        }
+        log(
+          `Settings > Plugins > Graph loads ${graphChunkPath} on demand (${String(graphResponse.params.response.status)}, ${String(graph.count)})`,
+        )
         await pressEscape()
       }
       // The browser's session is gone (its cookie is deleted, as Chrome loses it after a restart inside its flush window) and the host restarts

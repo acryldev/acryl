@@ -18,12 +18,14 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { brotliDecompressSync } from 'node:zlib'
 import { FRAME_PACKAGES } from '../packages/cli/src/ide-profile.ts'
 import { frameFolders } from './lib/frame-folders.mjs'
 
@@ -226,13 +228,16 @@ function rewritePublishedNames(dir) {
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
 
-/** A `files` negation (`!lib/**\/*.map`) as a test over relative paths. */
+/** A `files` negation (`!lib/**\/*.map`) as a test over relative paths; `**` matches zero or more whole folders. */
 const patternTest = (pattern) =>
   new RegExp(
     `^${pattern
       .split('/')
-      .map((part) => (part === '**' ? '(?:.*/)?' : escapeRegExp(part).replaceAll('\\*', '[^/]*')))
-      .join('/')}$`,
+      .map((part, index, parts) => {
+        if (part === '**') return index === parts.length - 1 ? '.*' : '(?:[^/]+/)*'
+        return escapeRegExp(part).replaceAll('\\*', '[^/]*') + (index < parts.length - 1 ? '/' : '')
+      })
+      .join('')}$`,
     'u',
   )
 
@@ -324,6 +329,10 @@ function pack(key) {
       if (!excluded.some((test) => test.test(file))) wanted.add(file)
     }
   }
+  // A package-local client chunk (`lib/client.<name>.js`) is loaded on demand: staging must carry every built chunk, not only client.js.
+  for (const file of readdirSync(join(folder, 'lib')))
+    if (/^client\.[A-Za-z0-9][A-Za-z0-9._-]*\.js$/u.test(file) && !wanted.has(`lib/${file}`))
+      fail(`${folder}: built client chunk lib/${file} is not in the tarball`)
   for (const file of wanted) {
     if (file === 'package.json') continue
     const from = join(folder, file)
@@ -506,28 +515,33 @@ try {
     HOME: home,
     npm_config_cache: join(scratch, 'npm-cache'),
   }
-  devProcess = start(app, ['run', 'dev'], env)
-  const dev = devProcess
-  let url
-  const deadline = Date.now() + 240_000
-  while (Date.now() < deadline) {
-    url = /(http:\/\/127\.0\.0\.1:\d+\/?\S*)/u.exec(dev.output)?.[1]
-    if (url !== undefined) break
-    if (/startup failed|Error:/u.test(dev.output) && /failed/u.test(dev.output)) break
-    await sleep(500)
+  const bootHost = async (label) => {
+    const child = start(app, ['run', 'dev'], env)
+    devProcess = child
+    let booted
+    const deadline = Date.now() + 240_000
+    while (Date.now() < deadline) {
+      booted = /(http:\/\/127\.0\.0\.1:\d+\/?\S*)/u.exec(child.output)?.[1]
+      if (booted !== undefined) break
+      if (/startup failed|Error:/u.test(child.output) && /failed/u.test(child.output)) break
+      await sleep(500)
+    }
+    if (booted === undefined) {
+      const output = child.output
+      await stop(child, port)
+      fail(`the frame did not boot ${label}:\n${output.slice(-4000)}`)
+    }
+    if (/did not activate|failed to import/u.test(child.output)) {
+      const output = child.output
+      await stop(child, port)
+      fail(`a frame row did not activate ${label}:\n${output.slice(0, 4000)}`)
+    }
+    if (Number(new URL(booted).port) !== port)
+      fail(`the host did not take ACRYLBLENDS_PORT ${String(port)}: it answered at ${booted}`)
+    return { child, url: booted }
   }
-  if (url === undefined) {
-    const output = dev.output
-    await stop(dev, port)
-    fail(`the frame did not boot from the tarballs:\n${output.slice(-4000)}`)
-  }
-  if (/did not activate|failed to import/u.test(dev.output)) {
-    const output = dev.output
-    await stop(dev, port)
-    fail(`a frame row did not activate from the tarballs:\n${output.slice(0, 4000)}`)
-  }
-  if (Number(new URL(url).port) !== port)
-    fail(`the host did not take ACRYLBLENDS_PORT ${String(port)}: it answered at ${url}`)
+  let booted = await bootHost('from the tarballs')
+  let url = booted.url
   const origin = new URL(url).origin
   const jar = join(scratch, 'cookies.txt')
   const get = (path) => {
@@ -558,9 +572,96 @@ try {
   if (appAtPrefix === undefined)
     fail(`the app does not answer at /app inside the frame from the tarballs (${origin})`)
   log(`the app answers at ${appAtPrefix.path}: ${appAtPrefix.body.slice(0, 80).trim()}`)
-  if ((await stop(dev, port)) !== true)
+  if ((await stop(booted.child, port)) !== true)
     fail(`port ${String(port)} did not free after the frame was stopped`)
   devStopped = true
+
+  // An app's own copy of the frame (spec 052 D18): `acrylblends own blends-frame` copies the installed package with its source and build config,
+  // builds it in app/plugins/blends-frame and mounts that copy. Its build must emit the graph chunk, and the host must serve the chunk from the
+  // owned folder: the shared install's chunk is set aside so only the owned copy can answer the request.
+  const installedCli = join(app, 'node_modules', '@acryldev', 'blends', 'bin', 'acrylblends.js')
+  if (!existsSync(installedCli)) fail(`the installed CLI is missing at ${installedCli}`)
+  const own = run(process.execPath, [installedCli, 'own', 'blends-frame'], {
+    cwd: app,
+    env: { ...process.env, ...frameEnv },
+  })
+  if (own.status !== 0) fail(`acrylblends own blends-frame failed:\n${own.out.slice(-4000)}`)
+  const owned = join(app, 'plugins', 'blends-frame')
+  const ownedEntry = join(owned, 'lib', 'client.js')
+  const ownedChunk = join(owned, 'lib', 'client.GraphView.js')
+  if (!existsSync(ownedEntry) || !existsSync(ownedChunk))
+    fail(
+      `the owned build did not emit client.js and client.GraphView.js: ${readdirSync(join(owned, 'lib')).join(', ')}`,
+    )
+  const ownedEntrySource = readFileSync(ownedEntry, 'utf8')
+  if (!/require\.async\([`"']\.\/client\.GraphView\.js[`"']\)/u.test(ownedEntrySource))
+    fail('the owned build entry does not load the graph chunk')
+  if (ownedEntrySource.includes('cytoscape')) fail('the owned build entry still carries cytoscape')
+  if (
+    !readFileSync(join(app, 'cordis.patch.yml'), 'utf8').includes(
+      './plugins/blends-frame/lib/index.js',
+    )
+  )
+    fail('owning blends-frame did not point its profile row at the owned build')
+  const sharedChunk = join(
+    app,
+    'node_modules',
+    '@acryldev',
+    'blends-frame',
+    'lib',
+    'client.GraphView.js',
+  )
+  renameSync(sharedChunk, `${sharedChunk}.shared`)
+  devStopped = false
+  booted = await bootHost('from the owned build')
+  url = booted.url
+  run('curl', ['-sL', '-b', jar, '-c', jar, '-o', '/dev/null', url])
+  const ownedPage = get('/')
+  if (ownedPage.status !== 200)
+    fail(`the owned frame page answered ${String(ownedPage.status)} at ${origin}`)
+  const bootMatch = /globalThis\["__DSH_BOOT__"\] = (\{.*?\})<\/script>/su.exec(ownedPage.body)
+  if (bootMatch === null) fail('the page did not carry its boot graph')
+  const bootGraph = JSON.parse(bootMatch[1])
+  const frameEntry = bootGraph.entries?.find((entry) => entry.id === '@acryldev/blends-frame')
+  if (typeof frameEntry?.rev !== 'string')
+    fail('the boot graph has no @acryldev/blends-frame entry')
+  const headersFile = join(scratch, 'chunk-headers.txt')
+  const bodyFile = join(scratch, 'chunk-body.js')
+  const chunkUrl = `/plugins/@acryldev/blends-frame/client.GraphView.js?rev=${encodeURIComponent(frameEntry.rev)}`
+  const chunk = spawnSync('curl', [
+    '-s',
+    '-D',
+    headersFile,
+    '-o',
+    bodyFile,
+    '-H',
+    'Accept-Encoding: br',
+    '-b',
+    jar,
+    '-c',
+    jar,
+    `${origin}${chunkUrl}`,
+  ])
+  if (chunk.status !== 0) fail(`fetching the owned graph chunk failed: ${String(chunk.stderr)}`)
+  const headers = readFileSync(headersFile, 'utf8')
+  if (!/^HTTP\/\S+ 200\b/u.test(headers))
+    fail(
+      `the host did not serve the owned graph chunk: ${headers.split('\r\n')[0] ?? headers.split('\n')[0]}`,
+    )
+  if (!/cache-control:[^\r\n]*immutable/iu.test(headers))
+    fail(`the owned graph chunk is not immutable: ${headers.slice(0, 600)}`)
+  if (!/content-encoding:\s*br\b/iu.test(headers))
+    fail(`the host did not brotli-compress the owned graph chunk: ${headers.slice(0, 600)}`)
+  const chunkSource = brotliDecompressSync(readFileSync(bodyFile)).toString('utf8')
+  if (
+    !chunkSource.includes('cytoscape') ||
+    !/chunk:\s*[`"']client\.GraphView\.js[`"']/u.test(chunkSource)
+  )
+    fail('the served owned chunk is not the graph chunk')
+  if ((await stop(booted.child, port)) !== true)
+    fail(`port ${String(port)} did not free after the owned frame was stopped`)
+  devStopped = true
+  log('own blends-frame emits the graph chunk and the host serves it from the app copy')
   log(
     `all ${String(packed.length)} packages packed; the npm org ${scope.slice(1)} must exist before the owner publishes`,
   )
