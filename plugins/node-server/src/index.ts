@@ -21,7 +21,7 @@ import { Request as AdapterRequest } from './adapter/request.ts'
 import { RAW_RESPONSE_HANDLED, RAW_UPGRADE_HANDLED, type RawUpgradeRequest } from './adapter/raw.ts'
 import { createAdaptorServer } from './adapter/server.ts'
 import { UpgradeHub, type UpgradeHubOptions } from './upgrade-hub.ts'
-import { LEVELS_PATH, mayRequest, mayUpgrade, personOf, refusal, runAs } from './person.ts'
+import { filterWatcherResponse, LEVELS_PATH, mayRequest, mayUpgrade, personOf, refusal, runAs, WATCH_LEVEL } from './person.ts'
 import type { UpgradeWebSocket } from '@acryldev/router/helpers'
 import type { WebSocketLike } from './adapter/websocket-types.ts'
 
@@ -177,6 +177,9 @@ export class NodeServer extends Service {
         const person = personOf(incoming.headers)
         if (pathnameOf(incoming.url) === LEVELS_PATH) return new Response(null, { status: 204, headers: { 'x-webbox-levels': '1', 'cache-control': 'no-store' } })
         if (person !== undefined && !mayRequest(person, incoming.method ?? 'GET', incoming.url)) return refusal(request as unknown as Request)
+        const watching = person !== undefined && person.level <= WATCH_LEVEL
+        const deliver = (answer: Response | Promise<Response>): Response | Promise<Response> =>
+          watching ? Promise.resolve(answer).then(value => filterWatcherResponse(value)) : answer
         return runAs(person, () => {
           // A gate decides before raw routes and the router (a host that keeps an app's URLs under a prefix answers a navigation the frame's root would
           // otherwise claim, and sends the app's own sub-resources to the router so a raw prefix cannot answer for the app): its answer is the request's.
@@ -185,7 +188,7 @@ export class NodeServer extends Service {
             const connection: ConnectionInfo = { remoteAddress: incoming.socket.remoteAddress, localPort: incoming.socket.localPort }
             for (const gate of this.gates) {
               const answer = gate(requestLike, connection)
-              if (answer !== undefined) return answer
+              if (answer !== undefined) return deliver(answer)
             }
           }
           const raw = this.rawFor(incoming)
@@ -206,12 +209,13 @@ export class NodeServer extends Service {
             remoteAddress: incoming.socket.remoteAddress,
             localPort: incoming.socket.localPort,
           })
+          const answered = watching ? response.then(value => filterWatcherResponse(value)) : response
           return this.timing
-            ? response.then((value) => {
+            ? answered.then((value) => {
                 this.markServed()
                 return value
               })
-            : response
+            : answered
         })
       },
       hostname: config.hostname,

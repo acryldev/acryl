@@ -101,11 +101,30 @@ const pathOf = (target: string | undefined): string => {
 const SECRET_FILE = /^(\.env(\..*)?|.*\.(pem|key|p12|pfx|keystore|jks)|id_(rsa|dsa|ecdsa|ed25519)(\.pub)?|\.npmrc|\.netrc|\.pgpass|credentials(\.json)?|secrets?\.(json|ya?ml|toml))$/iu
 /** The workspace's file reads, whose `file` query names the file. */
 const FILE_READS = /^\/api\/acryl-workspace\/files\/(read|entry)$/u
+/** The workspace's per-file diff, whose `file` query names the file. */
+const GIT_DIFF = /^\/api\/acryl-workspace\/git\/diff$/u
+/**
+ * POST paths that write even though their last segment looks like a read verb: a watcher may look at the project list, a brief or an agent's
+ * status with GET, never change them with POST. (files/entry renames or deletes a file; left open, a watcher could rename a .env to a plain name
+ * and read it.)
+ */
+const WATCH_REFUSED_POST = new Set([
+  '/api/acryl-workspace/files/entry',
+  '/api/acryl-workspace/projects',
+  '/api/acryl-workspace/brief',
+  '/api/acryl-workspace/agent-status',
+])
 
 /** Whether a file, by its path in the workspace, is one a watcher does not read. */
 export function isSecretFile(file: string): boolean {
-  const name = file.split(/[\\/]/u).pop() ?? ''
+  const parts = file.split(/[\\/]+/u).filter(part => part !== '' && part !== '.')
+  const name = parts.at(-1) ?? ''
   return SECRET_FILE.test(name)
+}
+
+/** Whether the request names a secret file in its `file` query. */
+function secretFileQuery(path: string, target: string | undefined): boolean {
+  return (FILE_READS.test(path) || GIT_DIFF.test(path)) && isSecretFile(searchOf(target).get('file') ?? '')
 }
 
 /** Whether a person of this level may make this request. Today only the watch level is limited: everything above it is as before. */
@@ -116,10 +135,11 @@ export function mayRequest(person: Person, method: string, target: string | unde
   const verb = method.toUpperCase()
   if (verb === 'GET' || verb === 'HEAD' || verb === 'OPTIONS') {
     if (GET_THAT_ACTS.test(path)) return false
-    if (FILE_READS.test(path) && isSecretFile(searchOf(target).get('file') ?? '')) return false
+    if (secretFileQuery(path, target)) return false
     // the one GET that acts by a query: the remote's state is read, `fetch=1` also fetches it
     return !(GIT_REMOTE.test(path) && searchOf(target).get('fetch') === '1')
   }
+  if (WATCH_REFUSED_POST.has(path)) return false
   return READ_VERBS.has(path.slice(path.lastIndexOf('/') + 1))
 }
 
@@ -139,7 +159,7 @@ const SECRET_MESSAGE = 'This file holds secrets: watchers of this box do not rea
  */
 export async function refusal(request: Request): Promise<Response> {
   const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-webbox-refused': 'watch' }
-  const secret = FILE_READS.test(pathOf(request.url)) && isSecretFile(searchOf(request.url).get('file') ?? '')
+  const secret = secretFileQuery(pathOf(request.url), request.url)
   const error = secret ? { code: 'watch_secret', message: SECRET_MESSAGE } : { code: 'watch_only', message: WATCH_MESSAGE }
   if (request.method === 'POST' && Number(request.headers.get('content-length') ?? 0) <= 262_144) {
     try {
@@ -151,4 +171,151 @@ export async function refusal(request: Request): Promise<Response> {
     }
   }
   return new Response(JSON.stringify({ error, message: error.message }), { status: 403, headers })
+}
+
+
+const SECRET_PATH_KEYS = ['path', 'file', 'oldPath', 'display', 'absolutePath', 'filePath', 'dir'] as const
+const SECRET_STRING_ARRAYS = new Set(['files', 'paths'])
+const SECRET_NAME_ARRAYS = new Set(['entries', 'files'])
+
+function isRecordValue(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function recordNamesSecretFile(record: Record<string, unknown>): boolean {
+  for (const key of SECRET_PATH_KEYS) {
+    const value = record[key]
+    if (typeof value === 'string' && value !== '' && isSecretFile(value)) return true
+  }
+  return false
+}
+
+interface RemovedChangedFile {
+  readonly added: number
+  readonly deleted: number
+}
+
+/** One JSON value cleaned for a watcher: secret file paths are dropped from collections, and a response about one secret file is refused. */
+export interface WatcherJsonFilter {
+  readonly value: unknown
+  /** True when the response describes a secret file's content (a diff, a read, file metadata) and must be refused as a whole. */
+  readonly secret: boolean
+}
+
+function filterArray(items: readonly unknown[], key: string): { value: unknown[]; secret: boolean; removed: RemovedChangedFile[] } {
+  const kept: unknown[] = []
+  const removed: RemovedChangedFile[] = []
+  for (const item of items) {
+    if (typeof item === 'string') {
+      if (SECRET_STRING_ARRAYS.has(key) && isSecretFile(item)) continue
+      kept.push(item)
+      continue
+    }
+    if (Array.isArray(item)) {
+      const nested = filterArray(item, key)
+      if (nested.secret) return { value: [], secret: true, removed }
+      kept.push(nested.value)
+      continue
+    }
+    if (isRecordValue(item)) {
+      const named = recordNamesSecretFile(item) || (SECRET_NAME_ARRAYS.has(key) && typeof item.name === 'string' && isSecretFile(item.name))
+      if (named) {
+        if (key === 'files' && typeof item.added === 'number' && typeof item.deleted === 'number') removed.push({ added: item.added, deleted: item.deleted })
+        continue
+      }
+      const nested = filterObject(item)
+      if (nested.secret) return { value: [], secret: true, removed }
+      kept.push(nested.value)
+      continue
+    }
+    kept.push(item)
+  }
+  return { value: kept, secret: false, removed }
+}
+
+function filterObject(record: Record<string, unknown>): { value: Record<string, unknown>; secret: boolean } {
+  if (recordNamesSecretFile(record)) return { value: {}, secret: true }
+  const kept: Record<string, unknown> = {}
+  let removedFiles: RemovedChangedFile[] | undefined
+  for (const [key, value] of Object.entries(record)) {
+    if (Array.isArray(value)) {
+      const nested = filterArray(value, key)
+      if (nested.secret) return { value: {}, secret: true }
+      kept[key] = nested.value
+      if (key === 'files' && nested.removed.length > 0) removedFiles = nested.removed
+    } else if (isRecordValue(value)) {
+      const nested = filterObject(value)
+      if (nested.secret) return { value: {}, secret: true }
+      kept[key] = nested.value
+    } else {
+      kept[key] = value
+    }
+  }
+  if (removedFiles !== undefined && typeof record.total === 'number' && Number.isSafeInteger(record.total)) {
+    kept.total = Math.max(0, record.total - removedFiles.length)
+    if (typeof record.added === 'number') kept.added = Math.max(0, record.added - removedFiles.reduce((sum, file) => sum + file.added, 0))
+    if (typeof record.deleted === 'number') kept.deleted = Math.max(0, record.deleted - removedFiles.reduce((sum, file) => sum + file.deleted, 0))
+  }
+  return { value: kept, secret: false }
+}
+
+/**
+ * Clean one JSON response before a watcher-level person receives it. Secret file entries are dropped from every diff, search, status, tree,
+ * changes summary, chat-save or RPC list (including the entries' content), and a response describing one secret file (a diff or read) is marked
+ * secret so the caller refuses it. Prompt-level and local persons are never filtered.
+ */
+export function filterWatcherJson(value: unknown): WatcherJsonFilter {
+  if (Array.isArray(value)) {
+    const { value: filtered, secret } = filterArray(value, '')
+    return { value: filtered, secret }
+  }
+  if (isRecordValue(value)) return filterObject(value)
+  return { value, secret: false }
+}
+
+/** The plain 403 a watcher gets when a response describes a secret file's content. */
+export const SECRET_REFUSAL = {
+  status: 403,
+  headers: {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-webbox-refused': 'watch',
+  },
+  body: JSON.stringify({ error: { code: 'watch_secret', message: SECRET_MESSAGE }, message: SECRET_MESSAGE }),
+} as const
+
+/** A 403 Response for a secret file's content refused to a watcher. */
+export function secretRefusal(): Response {
+  return new Response(SECRET_REFUSAL.body, { status: SECRET_REFUSAL.status, headers: SECRET_REFUSAL.headers })
+}
+
+/**
+ * Filter a Fetch response for a watcher-level person: JSON responses have secret file entries removed, and a response describing a secret file
+ * itself becomes the 403 secret refusal. Non-JSON and already encoded responses pass unchanged.
+ */
+export async function filterWatcherResponse(response: Response): Promise<Response> {
+  const type = response.headers.get('content-type') ?? ''
+  if (!/^application\/(?:json|[^;]+\+json)(?:;|$)/iu.test(type.trim())) return response
+  if (response.headers.get('content-encoding') !== null) return response
+  let text: string
+  try {
+    text = await response.text()
+  } catch {
+    return response
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text) as unknown
+  } catch {
+    const headers = new Headers(response.headers)
+    headers.delete('content-length')
+    return new Response(text, { status: response.status, statusText: response.statusText, headers })
+  }
+  const filtered = filterWatcherJson(parsed)
+  if (filtered.secret) return secretRefusal()
+  const headers = new Headers(response.headers)
+  headers.delete('content-length')
+  headers.delete('etag')
+  headers.delete('content-encoding')
+  return new Response(JSON.stringify(filtered.value), { status: response.status, statusText: response.statusText, headers })
 }

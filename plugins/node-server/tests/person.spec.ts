@@ -1,5 +1,9 @@
 /** Who is attached and what a watcher may do (WebBoxes spec 039): the headers a gate sets, the one rule, and the server applying it to requests and upgrades. */
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { Acryl, apply as routerApply, name as routerName } from '@acryldev/router'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -122,8 +126,146 @@ describe('secret files: a watcher reads every file but these', () => {
       expect(mayRequest(watcher, 'GET', read(file)), file).toBe(true)
     expect(mayRequest({ ...watcher, level: 2 }, 'GET', read('.env'))).toBe(true)
     expect(isSecretFile('a\\b\\.env')).toBe(true)
+    for (const path of ['.env/', '.env/.', 'config/.env/']) expect(isSecretFile(path), path).toBe(true)
     const body = await (await refusal(new Request(`http://host.invalid${read('.env')}`))).json() as { error: { code: string } }
     expect(body.error.code).toBe('watch_secret')
+  })
+})
+
+describe('watcher responses never carry a secret file', () => {
+  it('drops secret paths from every diff, search, status, tree, chat-save, changes summary and RPC list, and refuses their content', async () => {
+    const repo = mkdtempSync(join(tmpdir(), 'acryl-watch-secret-'))
+    const git = (...args: string[]): string => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+      cwd: repo, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' },
+    })
+    git('init', '-q', '-b', 'main')
+    writeFileSync(join(repo, '.env'), 'API_TOKEN=OLD_SECRET_VALUE_123\n')
+    writeFileSync(join(repo, 'keep.txt'), 'readable\n')
+    git('add', '.env', 'keep.txt')
+    git('commit', '-q', '-m', 'init')
+    writeFileSync(join(repo, '.env'), 'API_TOKEN=NEW_SECRET_VALUE_456\n')
+    git('add', '.env')
+    git('commit', '-q', '-m', 'change the env')
+    const committedDiff = git('diff', 'HEAD~1', 'HEAD', '--', '.env')
+    writeFileSync(join(repo, '.env'), 'API_TOKEN=NEW_SECRET_VALUE_456\nEXTRA_SECRET=WORKING_SECRET_789\n')
+    const workingDiff = git('diff', 'HEAD', '--', '.env')
+    expect(committedDiff).toContain('OLD_SECRET_VALUE_123')
+    expect(committedDiff).toContain('NEW_SECRET_VALUE_456')
+    expect(workingDiff).toContain('WORKING_SECRET_789')
+
+    const ctx = new Context()
+    contexts.push(ctx)
+    await ctx.plugin({ name: routerName, apply: routerApply })
+    await ctx.plugin(nodeServer, {})
+    const leak = ['OLD_SECRET_VALUE_123', 'NEW_SECRET_VALUE_456', 'WORKING_SECRET_789']
+    const app = new Acryl()
+      .get('/api/acryl-workspace/git/diff', (c) => {
+        const file = c.req.query('file') ?? ''
+        return c.json({ path: repo, file, text: file === '.env' ? workingDiff : 'readable diff\n', binary: false, truncated: false })
+      })
+      .get('/api/acryl-workspace/git/status', c => c.json({
+        path: repo, branch: 'main', truncated: false,
+        changes: [
+          { path: '.env', code: 'M', staged: false, added: 1, removed: 1 },
+          { path: 'renamed.txt', oldPath: '.env', code: 'R', staged: true, added: 0, removed: 0 },
+          { path: 'keep.txt', code: 'M', staged: false, added: 1, removed: 0 },
+        ],
+      }))
+      .get('/api/acryl-workspace/files/tree', c => c.json({
+        path: repo, dir: '', truncated: false,
+        entries: [{ name: '.env', kind: 'file' }, { name: 'keep.txt', kind: 'file' }, { name: 'certs', kind: 'dir' }],
+      }))
+      .get('/api/acryl-workspace/git/search', c => c.json({
+        path: repo, query: 'SECRET', mode: 'content', truncated: false,
+        hits: [{ file: '.env', line: 1, text: 'API_TOKEN=NEW_SECRET_VALUE_456' }, { file: 'keep.txt', line: 1, text: 'readable match' }],
+      }))
+      .get('/api/acryl-blends-frame/chat-saves', c => c.json({
+        saves: [{ turn: 1, files: ['.env', 'keep.txt'], hash: 'abc1234', version: 1, subject: 'turn' }],
+      }))
+      .get('/api/changes.summary', c => c.json({
+        turn: 1, cwd: repo, total: 2, added: 2, deleted: 1,
+        files: [
+          { path: '.env', display: '.env', added: 1, deleted: 1 },
+          { path: 'keep.txt', display: 'keep.txt', added: 1, deleted: 0 },
+        ],
+      }))
+      .get('/api/changes.diff', c => c.json({
+        kind: 'text', path: '.env', display: '.env', before: true, after: true, coarse: false,
+        hunks: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ['-API_TOKEN=OLD_SECRET_VALUE_123', '+API_TOKEN=NEW_SECRET_VALUE_456'] }],
+      }))
+      .post('/api/workspaceFiles/read', c => c.json({
+        type: 'server-response', rpcId: 'r1',
+        result: { ok: true, value: { absolutePath: join(repo, '.env'), version: 'v1', offset: 1, text: 'API_TOKEN=NEW_SECRET_VALUE_456', lines: 1, eof: true } },
+      }))
+      .post('/api/workspaceFiles/list', c => c.json({
+        type: 'server-response', rpcId: 'r2',
+        result: { ok: true, value: { path: '', truncated: false, entries: [{ name: '.env', type: 'file' }, { name: 'keep.txt', type: 'file' }] } },
+      }))
+      .post('/api/workspaceFiles/search', c => c.json({
+        type: 'server-response', rpcId: 'r3',
+        result: { ok: true, value: { truncated: false, incomplete: false, matches: [{ path: '.env', type: 'file' }, { path: 'keep.txt', type: 'file' }] } },
+      }))
+    ctx.router.route('/', app)
+    const ask = (path: string, headers: Record<string, string>, method = 'GET') => fetch(`${ctx.nodeServer.url}${path}`, { method, headers })
+    try {
+      const diff = await ask(`/api/acryl-workspace/git/diff?path=${encodeURIComponent(repo)}&file=.env`, gate(1))
+      expect(diff.status).toBe(403)
+      expect(diff.headers.get('x-webbox-refused')).toBe('watch')
+      const diffText = await diff.text()
+      expect(diffText).not.toContain('.env')
+      for (const value of leak) expect(diffText).not.toContain(value)
+      expect((JSON.parse(diffText) as { error: { code: string } }).error.code).toBe('watch_secret')
+      expect(await (await ask(`/api/acryl-workspace/git/diff?path=${encodeURIComponent(repo)}&file=keep.txt`, gate(1))).json()).toMatchObject({ file: 'keep.txt', text: 'readable diff\n' })
+      expect(await (await ask(`/api/acryl-workspace/git/diff?path=${encodeURIComponent(repo)}&file=.env`, gate(2))).text()).toContain('WORKING_SECRET_789')
+
+      const status = await (await ask('/api/acryl-workspace/git/status', gate(1))).json() as { changes: Array<{ path: string; oldPath?: string }> }
+      expect(status.changes.map(change => change.path)).toEqual(['keep.txt'])
+      const tree = await (await ask('/api/acryl-workspace/files/tree', gate(1))).json() as { entries: Array<{ name: string }> }
+      expect(tree.entries.map(entry => entry.name)).toEqual(['keep.txt', 'certs'])
+      const search = await (await ask('/api/acryl-workspace/git/search', gate(1))).json() as { hits: Array<{ file: string; text?: string }> }
+      expect(search.hits).toEqual([{ file: 'keep.txt', line: 1, text: 'readable match' }])
+      const saves = await (await ask('/api/acryl-blends-frame/chat-saves', gate(1))).json() as { saves: Array<{ files: string[] }> }
+      expect(saves.saves[0]?.files).toEqual(['keep.txt'])
+      const summary = await (await ask('/api/changes.summary', gate(1))).json() as { files: Array<{ path: string }>; total: number; added: number; deleted: number }
+      expect(summary.files.map(file => file.path)).toEqual(['keep.txt'])
+      expect(summary).toMatchObject({ total: 1, added: 1, deleted: 0 })
+      const changeDiff = await ask('/api/changes.diff', gate(1))
+      expect(changeDiff.status).toBe(403)
+      for (const value of leak) expect(await changeDiff.clone().text()).not.toContain(value)
+
+      for (const [path, method] of [
+        ['/api/workspaceFiles/read', 'POST'],
+        ['/api/workspaceFiles/list', 'POST'],
+        ['/api/workspaceFiles/search', 'POST'],
+      ] as const) {
+        const answer = await ask(path, { ...gate(1), 'content-type': 'application/json' }, method)
+        const text = await answer.text()
+        for (const value of leak) expect(text, path).not.toContain(value)
+        expect(text, path).not.toContain('.env')
+      }
+      expect(await (await ask('/api/workspaceFiles/read', { ...gate(1), 'content-type': 'application/json' }, 'POST')).status).toBe(403)
+      const list = await (await ask('/api/workspaceFiles/list', { ...gate(1), 'content-type': 'application/json' }, 'POST')).json() as { result: { value: { entries: Array<{ name: string }> } } }
+      expect(list.result.value.entries.map(entry => entry.name)).toEqual(['keep.txt'])
+      const matches = await (await ask('/api/workspaceFiles/search', { ...gate(1), 'content-type': 'application/json' }, 'POST')).json() as { result: { value: { matches: Array<{ path: string }> } } }
+      expect(matches.result.value.matches.map(match => match.path)).toEqual(['keep.txt'])
+
+      // Prompt-level and local callers still get the full answers.
+      expect(await (await ask('/api/workspaceFiles/read', { ...gate(2), 'content-type': 'application/json' }, 'POST')).text()).toContain('NEW_SECRET_VALUE_456')
+      expect(await (await ask('/api/changes.diff', gate(2))).text()).toContain('OLD_SECRET_VALUE_123')
+      const promptSummary = await (await ask('/api/changes.summary', gate(2))).json() as { files: Array<{ path: string }>; total: number }
+      expect(promptSummary.files.map(file => file.path)).toEqual(['.env', 'keep.txt'])
+      expect(promptSummary.total).toBe(2)
+
+      // POSTs that write under a read-looking last segment are refused at the watch level (renaming .env must not make it readable).
+      for (const path of ['/api/acryl-workspace/files/entry', '/api/acryl-workspace/projects', '/api/acryl-workspace/brief', '/api/acryl-workspace/agent-status']) {
+        expect(mayRequest(watch, 'POST', path), path).toBe(false)
+        const refused = await ask(path, { ...gate(1), 'content-type': 'application/json' }, 'POST')
+        expect(refused.status, path).toBe(403)
+        expect(refused.headers.get('x-webbox-refused'), path).toBe('watch')
+      }
+    } finally {
+      rmSync(repo, { recursive: true, force: true })
+    }
   })
 })
 
