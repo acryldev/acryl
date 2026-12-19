@@ -21,6 +21,11 @@ Groups A and B together remove 1,170,482 B decoded (13.8% of the application com
 184.7 KB brotli q11 (241.8 KB q4) from the fresh first page. Group D stays measure-only; C1
 removes the five display rows from first paint while its two live rows remain booted.
 
+## First-page duplicate RPCs (measured 2026-12-19; not built)
+
+- **Duplicate first-page RPCs:** a fresh blank app calls `agentPresets/list` 4 times (three independent `ui-agent-preset` stores plus the first `connection/reset` refresh; 165 B decoded / 339 B wire each) and `settings/describe` twice (eager mirror read plus first-reset rerun; deliberate per DSH `startup-rpc-budget.e2e.ts`). The calls start after first paint (FCP median 78 ms vs RPC starts 162-301 ms).
+- **Why not:** an optimistic frame-side cache simulation (4->1 and 2->1) moved frame-ready 302.9 -> 288.5 ms (within run noise) and saved ~7.3 KB of 1,680,232 B first-page wire (0.4%); a safe generation-aware cache only reaches 4->2 (678 B). Do not build; ask upstream DSH to coalesce `agentPresets/list` across its stores and keep `settings/describe` at 2.
+
 ## Cordis mini-design
 
 ### 1. Capability and plugin boundary
