@@ -28,6 +28,14 @@
     "./ui": {
       "types": "./lib/types/client/ui.d.ts",
       "default": "./lib/ui.js"
+    },
+    "./ui/core": {
+      "types": "./lib/types/client/ui-core.d.ts",
+      "default": "./lib/ui-core.js"
+    },
+    "./ui/terminal": {
+      "types": "./lib/types/client/ui-terminal.d.ts",
+      "default": "./lib/ui-terminal.js"
     }
   },
   "dsh": {

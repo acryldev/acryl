@@ -1885,7 +1885,20 @@ async function checkTileInBrowser(url, origin, jar, output, mock, restartHost) {
       log("the Git tab shows the app's changes and versions")
 
       // A terminal tab runs a real PTY in the right panel (mockup scenario 3's tool half; starting Claude itself is the trust-prompt case the driver
-      // gate covers, and this gate never drives an account).
+      // gate covers, and this gate never drives an account). The terminal layer (xterm) is a package-local chunk loaded only when that tab opens.
+      const terminalChunkPath = '/plugins/@acryldev/blends-frame/client.TerminalRuntime.js'
+      const terminalChunkRequested = () =>
+        cdp
+          .events()
+          .filter(
+            (message) =>
+              message.method === 'Network.requestWillBeSent' &&
+              String(message.params?.request?.url ?? '').includes(terminalChunkPath),
+          )
+      if (terminalChunkRequested().length > 0)
+        fail(
+          `the page fetched the terminal chunk before a terminal tab opened: ${String(terminalChunkRequested()[0].params.request.url)}`,
+        )
       if ((await openPlus()) !== true) fail('the + menu did not open for the terminal')
       if ((await pick('Terminal')) !== true) fail('the + menu has no Terminal item')
       const terminal = await until(async () => {
@@ -1896,7 +1909,28 @@ async function checkTileInBrowser(url, origin, jar, output, mock, restartHost) {
         return snapshot
       }, 20_000)
       if (terminal === undefined) fail('a terminal tab did not open its PTY view')
-      log(`a terminal tab opened its PTY view (${terminal.tabs.join(' | ')})`)
+      const terminalResponse = await until(async () => {
+        if (terminalChunkRequested().length > 1)
+          fail(`the terminal chunk was fetched ${String(terminalChunkRequested().length)} times`)
+        return cdp
+          .events()
+          .find(
+            (message) =>
+              message.method === 'Network.responseReceived' &&
+              String(message.params?.response?.url ?? '').includes(terminalChunkPath),
+          )
+      }, 10_000)
+      if (terminalChunkRequested().length !== 1 || terminalResponse === undefined)
+        fail(
+          `the terminal chunk was fetched ${String(terminalChunkRequested().length)} times (response: ${String(terminalResponse?.params?.response?.status ?? 'none')})`,
+        )
+      if (Number(terminalResponse.params.response.status) !== 200)
+        fail(
+          `the host served the terminal chunk ${String(terminalResponse.params.response.status)}: ${String(terminalChunkRequested()[0].params.request.url)}`,
+        )
+      log(
+        `a terminal tab opened its PTY view (${terminal.tabs.join(' | ')}) and loaded ${terminalChunkPath} on demand`,
+      )
 
       // Mockup scenario 5 (chat history): the chat's History lists the branch's chats, and the button closes it again.
       await evaluate(`(() => {

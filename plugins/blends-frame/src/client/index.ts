@@ -24,7 +24,7 @@ import { SpeakerNote, type SpeakerNoteProps } from './SpeakerNote.tsx'
 import { AskedBy } from './AskedBy.tsx'
 import { FrameStateStore, shouldReadOnTick } from './frame-state.ts'
 import { FILES_SEARCH_EVENT } from './FilesView.tsx'
-import { AgentsState, agentsSettingsPlugin, createWorkspaceAgentsApi, settingsSharedPlugin } from '@acryldev/workspace/ui'
+import { AgentsState, agentsSettingsPlugin, createWorkspaceAgentsApi, settingsSharedPlugin } from '@acryldev/workspace/ui/core'
 import { ShortcutsRow } from './ShortcutsRow.tsx'
 import { createBranchesApi } from './branches.ts'
 import { BranchChatsStore, createBranchChatsApi } from './branch-chats.ts'
@@ -51,7 +51,7 @@ import { createGraphApi } from './graph-api.ts'
 import type { GraphViewInjected } from './GraphView.tsx'
 import { FILES_TAB, fileTab, FrameTabs, tabOfTerminal, terminalTab } from './tabs.ts'
 import { SwitchRequests } from './switch-request.ts'
-import { createFrameTools, installXtermStyles } from './tools.ts'
+import { createFrameTools } from './tools.ts'
 import { createSharedVersionsApi } from './versions.ts'
 import { createGitSyncApi, type GitSyncPort } from './git-sync.ts'
 import { createSnapshotApi } from './snapshot.ts'
@@ -234,7 +234,6 @@ export function apply(ctx: ClientContext): void {
   }, '@acryldev/blends-frame: strip the launch token')
 
   ctx.effect(() => installFrameStyles(), '@acryldev/blends-frame: styles')
-  ctx.effect(() => installXtermStyles(), '@acryldev/blends-frame: terminal styles')
   // The box's terminals are everyone's (WebBoxes spec 039): a shell someone else opened shows up in this page's strip too, without being shown over what
   // this person looks at. Agents in a terminal (Claude Code, Codex, Pi) run on their starter's own login and stay theirs (spec 039 FR-006a).
   ctx.effect(() => {

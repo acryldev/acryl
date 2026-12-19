@@ -5,7 +5,7 @@
  * to the branch it was opened on: the strip shows the checked-out branch's tabs, and the others stay (a terminal keeps running) out of the list.
  */
 
-import { KNOWN_AGENTS, type KnownAgentId } from '@acryldev/workspace/ui'
+import { KNOWN_AGENTS, type KnownAgentId } from '@acryldev/workspace/ui/core'
 import type { ViewStorage } from './view-state.ts'
 
 /** The three agents with their own short tab labels; the + menu lists every installed enabled catalog agent instead. */
