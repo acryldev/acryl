@@ -297,7 +297,7 @@ if [ -z "$PACK_OUT" ]; then
   node framework/scripts/release-owed.mjs list --workspace "$work/workspace.tsv" --repo "$repo" --releasing "$ALL_NAMES $EXTRA" > "$work/owed.tsv" || die "could not list the owed @acryldev packages"
   deps_of_tgz_all() { tar -xzOf "$1" package/package.json | node -e 'const m=JSON.parse(require("fs").readFileSync(0));const seen=new Set();for(const f of ["dependencies","peerDependencies","optionalDependencies"])for(const[k,v]of Object.entries(m[f]??{}))if(k.startsWith("@acryldev/")&&!seen.has(k)){seen.add(k);console.log(k+" "+v)}'; }
   closure_has() { case " $ALL_NAMES $EXTRA " in *" $1 "*) return 0;; esac; return 1; }
-  ws_version_of() { local dir; dir=$(ws_dir_of "$1"); [ -n "$dir" ] || return 1; node -p 'require(process.argv[1]).version' "$repo/$dir/package.json"; }
+  ws_version_of() { local dir; dir=$(ws_dir_of "$1"); [ -n "$dir" ] || return 1; node -p 'require(process.argv[1]).version' "$dir/package.json"; }
   owed_seen_version() { [ -f "$work/owed-seen.tsv" ] || return 0; awk -F'\t' -v n="$1" '$1 == n { print $2; exit }' "$work/owed-seen.tsv"; }
   check_owed_deps() { # $1 label, $2 tarball
     local label=$1 tgz=$2 dep range have found

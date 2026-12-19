@@ -6,9 +6,9 @@
 // `pins` checks every @acryldev pin of Control Center and ADE main on npm before a release says it is done.
 import { execFile } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
-import { missingProductPins, owedListing, productPins } from './lib/release-owed.mjs'
+import { missingProductPins, owedListing, productPins, workspaceDir } from './lib/release-owed.mjs'
 
 const execFileAsync = promisify(execFile)
 const args = process.argv.slice(2)
@@ -62,8 +62,9 @@ async function list() {
     .split('\n')
     .filter(Boolean)
     .map((line) => {
-      const [name, dir] = line.split('\t')
-      const manifest = JSON.parse(readFileSync(join(repo, dir, 'package.json'), 'utf8'))
+      const [name, given] = line.split('\t')
+      const dir = workspaceDir(repo, given)
+      const manifest = JSON.parse(readFileSync(resolve(repo, dir, 'package.json'), 'utf8'))
       return { name, version: manifest.version, dir, manifest }
     })
     .filter((entry) => entry.name.startsWith('@acryldev/'))

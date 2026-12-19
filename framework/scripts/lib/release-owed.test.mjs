@@ -7,6 +7,7 @@ import {
   owedPackages,
   pkgTag,
   productPins,
+  workspaceDir,
 } from './release-owed.mjs'
 
 test('owed packages are public @acryldev packages whose exact version npm lacks, minus the closure release', () => {
@@ -65,6 +66,11 @@ test('the listing puts owed packages in publish order with their pkg tags', () =
     listed.map((entry) => `${entry.name}@${entry.version} ${entry.tag}`),
     ['@acryldev/bar@1.0.0 pkg/runtime/bar/v1.0.0', '@acryldev/foo@1.2.0 pkg/plugins/foo/v1.2.0'],
   )
+})
+
+test('workspace folders are normalised to repo-relative paths for tags and packing', () => {
+  assert.equal(workspaceDir('/repo/acryl', '/repo/acryl/plugins/door'), 'plugins/door')
+  assert.equal(workspaceDir('/repo/acryl', 'runtime/harness-runtime'), 'runtime/harness-runtime')
 })
 
 test('the package tag is pkg/<folder>/v<version>', () => {

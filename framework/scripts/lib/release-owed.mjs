@@ -1,7 +1,14 @@
+import { isAbsolute, relative, resolve } from 'node:path'
+
 /**
  * The @acryldev packages a release still owes after its closure: public packages on the release commit whose version npm lacks,
  * that the closure (CLI, creator and its dependencies) does not publish. Pure parts only, so the listing is tested without npm.
  */
+
+/** A package folder relative to the repository root, whether the workspace list gave it relative or absolute. */
+export function workspaceDir(repo, dir) {
+  return relative(repo, isAbsolute(dir) ? dir : resolve(repo, dir))
+}
 
 /** The tag whose push makes npm-publish.yml pack and publish one package outside the framework's release. */
 export function pkgTag(entry) {
