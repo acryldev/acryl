@@ -34,6 +34,7 @@ describe('AgentInstaller.view', () => {
     // Not installed: no version. The registry could not be asked: no newest version, and the row still exists.
     expect(view.agents.find(a => a.id === 'codex')).toMatchObject({ version: null, latest: null })
     expect(view.agents.find(a => a.id === 'goose')).toMatchObject({ recipe: 'binary', version: null, latest: '1.64.0', managed: false })
+    expect(view.agents.find(a => a.id === 'kimi')).toMatchObject({ recipe: 'npm', version: null, latest: '2.10.1', managed: false })
   })
 
   it('says why this host cannot install: npm missing, or the agents folder not writable without root', async () => {
@@ -60,6 +61,21 @@ describe('AgentInstaller.install and remove', () => {
       'npm install -g @anthropic-ai/claude-code@latest', 'npm cache clean --force',
       'npm install -g @anthropic-ai/claude-code@latest', 'npm cache clean --force',
     ])
+  })
+
+  it('installs a pinned npm recipe at its exact version, including pinned runtimes', async () => {
+    const m = fresh()
+    const installer = new AgentInstaller(m.ports)
+    await installer.install('kimi')
+    await installer.install('mimo-code')
+    await installer.install('omp')
+    expect(mutating(m)).toEqual([
+      'npm install -g @moonshot-ai/kimi-code@2.10.1', 'npm cache clean --force',
+      'npm install -g @mimo-ai/cli@0.1.18', 'npm cache clean --force',
+      'npm install -g @oh-my-pi/pi-coding-agent@19.8.4 bun@1.5.0', 'npm cache clean --force',
+    ])
+    await installer.remove('omp')
+    expect(mutating(m).at(-2)).toBe('npm uninstall -g @oh-my-pi/pi-coding-agent bun')
   })
 
   it('reports why an npm install failed, and still empties the cache', async () => {

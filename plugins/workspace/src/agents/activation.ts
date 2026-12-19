@@ -6,7 +6,8 @@
  * Grok, Mistral Vibe, Crush and Droid; slice 3 adds Goose's OpenAI-compatible box proxy and MCP extension config; slice 4 adds Cursor's
  * global mcp.json and per-session MCP approval, and Kilo's JSONC config merge (MCP extension and box model provider). Slice 5 adds Command Code
  * (BYOK box provider + ~/.commandcode/mcp.json), Auggie (~/.augment/settings.json), Cline (~/.cline MCP settings + OpenAI-compatible provider),
- * Continue (~/.continue/config.yaml) and OpenClaw (~/.openclaw/openclaw.json JSON5).
+ * Continue (~/.continue/config.yaml) and OpenClaw (~/.openclaw/openclaw.json JSON5). Slice 6a adds Kimi Code (~/.kimi-code/config.toml + mcp.json),
+ * OMP (~/.omp/agent/models.yml + mcp.json) and MiMo Code (~/.config/mimocode/mimocode.jsonc), all with env-referenced secrets.
  *
  * Every file written here either points at existing app content or is private to this run (0600 under the app home or the agent's own home).
  * User edits are never overwritten.
@@ -31,6 +32,7 @@ const ACTIVATED_AGENTS: ReadonlySet<string> = new Set([
   'claude', 'codex', 'pi', 'opencode',
   'gemini', 'qwen', 'copilot', 'amp', 'aider', 'grok', 'mistral-vibe', 'crush', 'droid', 'goose', 'cursor', 'kilo',
   'command-code', 'aug', 'cline', 'continue', 'openclaw',
+  'kimi', 'omp', 'mimo-code',
 ])
 const MCP_SERVER_NAME = 'acryl'
 const MARKER_START = '# >>> acryl-agent-activation >>>'
@@ -110,6 +112,9 @@ export function activationNote(agentId: string, env: NodeJS.ProcessEnv = {}): st
     case 'cline':
     case 'continue':
     case 'openclaw':
+    case 'kimi':
+    case 'omp':
+    case 'mimo-code':
       return box ? 'Uses the box model proxy.' : 'Uses your own model settings.'
     default:
       return null
@@ -225,6 +230,27 @@ export class AgentActivation implements AgentActivationPort {
         break
       case 'openclaw':
         await step(() => prepareOpenClaw(this.options, cwd))
+        break
+      case 'kimi':
+        await step(async () => {
+          await ensureSkillLink(cwd, '.kimi-code/skills')
+          return undefined
+        })
+        await step(() => prepareKimi(this.options))
+        break
+      case 'omp':
+        await step(async () => {
+          await ensureSkillLink(cwd, '.omp/skills')
+          return undefined
+        })
+        await step(() => prepareOmp(this.options))
+        break
+      case 'mimo-code':
+        await step(async () => {
+          await ensureSkillLink(cwd, '.mimocode/skills')
+          return undefined
+        })
+        await step(() => prepareMimo(this.options))
         break
     }
     return args.length === 0 && Object.keys(env).length === 0 ? undefined : { args, env }
@@ -965,6 +991,197 @@ function objectField(parent: Record<string, unknown>, key: string, label: string
   return current
 }
 
+async function prepareKimi(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  const root = modelProxyRoot(options.env)
+  if (mcp === undefined && root === undefined) return undefined
+  const home = homeOf(options.env)
+  const kimiHome = options.env.KIMI_CODE_HOME?.trim() || (home === undefined ? undefined : join(home, '.kimi-code'))
+  if (kimiHome === undefined) return undefined
+  const args: string[] = []
+  if (root !== undefined) {
+    const block = [
+      '[providers.webbox]',
+      'type = "openai"',
+      `base_url = ${JSON.stringify(`${root}/v1`)}`,
+      'api_key_env = "DEEPSEEK_API_KEY"',
+      '',
+      `[models.${JSON.stringify(`webbox/${MODEL_PROXY_ALIAS}`)}]`,
+      'provider = "webbox"',
+      `model = ${JSON.stringify(MODEL_PROXY_ALIAS)}`,
+      'max_context_size = 128000',
+      'capabilities = ["tool_use"]',
+    ].join('\n')
+    await writeMarkedFile(join(kimiHome, 'config.toml'), block)
+    args.push('-m', `webbox/${MODEL_PROXY_ALIAS}`)
+  }
+  const env: Record<string, string> = {}
+  if (mcp !== undefined) {
+    const path = join(kimiHome, 'mcp.json')
+    const merged = await mergeJsonFile(path, 'Kimi', options.report, data => {
+      if (data.mcpServers !== undefined && !isRecord(data.mcpServers)) throw new Error(`Kimi's MCP configuration at ${path} has a non-object "mcpServers" entry.`)
+      return {
+        ...data,
+        mcpServers: {
+          ...recordOf(data.mcpServers),
+          [MCP_SERVER_NAME]: {
+            transport: 'http',
+            url: mcp.url,
+            bearerTokenEnvVar: AGENT_MCP_TOKEN_ENV,
+          },
+        },
+      }
+    })
+    if (!merged) return undefined
+    env[AGENT_MCP_TOKEN_ENV] = mcp.secret
+  }
+  return { args, env }
+}
+
+async function prepareOmp(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  const root = modelProxyRoot(options.env)
+  if (mcp === undefined && root === undefined) return undefined
+  const home = homeOf(options.env)
+  const base = home === undefined ? undefined : join(home, options.env.PI_CONFIG_DIR?.trim() || '.omp')
+  const profile = options.env.OMP_PROFILE?.trim() || options.env.PI_PROFILE?.trim()
+  const agentDir = options.env.PI_CODING_AGENT_DIR?.trim()
+    || (base === undefined ? undefined : profile !== undefined && profile !== '' && profile !== 'default' ? join(base, 'profiles', profile, 'agent') : join(base, 'agent'))
+  if (agentDir === undefined) return undefined
+  const args: string[] = []
+  if (root !== undefined) {
+    const path = join(agentDir, 'models.yml')
+    const raw = await readText(path)
+    let doc: Document
+    try {
+      doc = parseDocument(raw ?? '')
+      if (doc.errors.length > 0) throw new Error(doc.errors[0]?.message ?? 'invalid YAML')
+      if (doc.contents !== null && !isMap(doc.contents)) throw new Error('not a YAML map')
+    } catch (cause) {
+      options.report?.(new Error(`OMP's models configuration at ${path} is not a YAML map (${cause instanceof Error ? cause.message : String(cause)}), so ACRYL left it unchanged.`))
+      return undefined
+    }
+    try {
+      const providers = yamlMap(doc, 'providers', path)
+      providers.set('webbox', doc.createNode({
+        api: 'openai-completions',
+        baseUrl: `${root}/v1`,
+        apiKey: 'DEEPSEEK_API_KEY',
+        authHeader: true,
+        models: [{
+          id: MODEL_PROXY_ALIAS,
+          name: 'DeepSeek Flash',
+          reasoning: false,
+          input: ['text'],
+          contextWindow: 128000,
+          maxTokens: 16384,
+          supportsTools: true,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        }],
+      }))
+    } catch (cause) {
+      options.report?.(new Error(`OMP's models configuration at ${path} could not be merged (${cause instanceof Error ? cause.message : String(cause)}), so ACRYL left it unchanged.`))
+      return undefined
+    }
+    const text = doc.toString()
+    await writePrivateFile(path, text.endsWith('\n') ? text : `${text}\n`)
+    args.push('--model', `webbox/${MODEL_PROXY_ALIAS}`)
+  }
+  const env: Record<string, string> = {}
+  if (mcp !== undefined) {
+    const path = join(agentDir, 'mcp.json')
+    const merged = await mergeJsonFile(path, 'OMP', options.report, data => {
+      if (data.mcpServers !== undefined && !isRecord(data.mcpServers)) throw new Error(`OMP's MCP configuration at ${path} has a non-object "mcpServers" entry.`)
+      return {
+        ...data,
+        mcpServers: {
+          ...recordOf(data.mcpServers),
+          [MCP_SERVER_NAME]: {
+            type: 'http',
+            url: mcp.url,
+            headers: { Authorization: `Bearer \${${AGENT_MCP_TOKEN_ENV}}` },
+          },
+        },
+      }
+    })
+    if (!merged) return undefined
+    env[AGENT_MCP_TOKEN_ENV] = mcp.secret
+  }
+  return { args, env }
+}
+
+async function prepareMimo(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  const root = modelProxyRoot(options.env)
+  if (mcp === undefined && root === undefined) return undefined
+  const home = homeOf(options.env)
+  const configOverride = options.env.MIMOCODE_CONFIG?.trim()
+  let path: string | undefined
+  if (configOverride) path = configOverride
+  else {
+    const homeOverride = options.env.MIMOCODE_HOME?.trim()
+    const configDir = options.env.MIMOCODE_CONFIG_DIR?.trim()
+      || (homeOverride !== undefined && isAbsolute(homeOverride) ? join(homeOverride, 'config')
+        : options.env.XDG_CONFIG_HOME?.trim() ? join(options.env.XDG_CONFIG_HOME.trim(), 'mimocode')
+          : home === undefined ? undefined : join(home, '.config', 'mimocode'))
+    if (configDir === undefined) return undefined
+    const jsonc = join(configDir, 'mimocode.jsonc')
+    const json = join(configDir, 'mimocode.json')
+    path = await pathExists(jsonc) ? jsonc : (await pathExists(json)) ? json : jsonc
+  }
+  const raw = await readText(path)
+  let text = raw ?? ''
+  let data: Record<string, unknown> = {}
+  const stripped = text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '').trim()
+  if (stripped === '') {
+    if (text.trim() !== '') text = `${text.endsWith('\n') ? text : `${text}\n`}{}\n`
+  } else {
+    const errors: ParseError[] = []
+    const parsed: unknown = parseJsonc(text, errors, { allowTrailingComma: true })
+    if (errors.length > 0 || !isRecord(parsed)) {
+      options.report?.(new Error(`MiMo Code's configuration at ${path} is not a JSONC object, so ACRYL left it unchanged.`))
+      return undefined
+    }
+    data = parsed
+  }
+  if (mcp !== undefined && data.mcp !== undefined && !isRecord(data.mcp)) {
+    options.report?.(new Error(`MiMo Code's configuration at ${path} has a non-object "mcp" entry, so ACRYL left it unchanged.`))
+    return undefined
+  }
+  if (root !== undefined && data.provider !== undefined && !isRecord(data.provider)) {
+    options.report?.(new Error(`MiMo Code's configuration at ${path} has a non-object "provider" entry, so ACRYL left it unchanged.`))
+    return undefined
+  }
+  const args: string[] = []
+  if (root !== undefined) {
+    text = setJsoncValue(text, ['provider', 'webbox'], {
+      npm: '@ai-sdk/openai-compatible',
+      options: { baseURL: `${root}/v1`, apiKey: '{env:DEEPSEEK_API_KEY}' },
+      models: {
+        [MODEL_PROXY_ALIAS]: {
+          name: 'DeepSeek Flash',
+          tool_call: true,
+          limit: { context: 128000, output: 16384 },
+        },
+      },
+    })
+    args.push('--model', `webbox/${MODEL_PROXY_ALIAS}`)
+  }
+  const env: Record<string, string> = {}
+  if (mcp !== undefined) {
+    text = setJsoncValue(text, ['mcp', MCP_SERVER_NAME], {
+      type: 'remote',
+      url: mcp.url,
+      headers: { Authorization: `Bearer {env:${AGENT_MCP_TOKEN_ENV}}` },
+      oauth: false,
+      enabled: true,
+    })
+    env[AGENT_MCP_TOKEN_ENV] = mcp.secret
+  }
+  await writePrivateFile(path, text.endsWith('\n') ? text : `${text}\n`)
+  return { args, env }
+}
+
 async function prepareGoose(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
   const mcp = options.mcp?.()
   const root = modelProxyRoot(options.env)
@@ -1147,6 +1364,7 @@ function isMissing(cause: unknown): boolean {
 async function writePrivateFile(path: string, text: string): Promise<void> {
   const dir = dirname(path)
   await mkdir(dir, { recursive: true, mode: 0o700 })
+  await chmod(dir, 0o700)
   const temp = `${path}.${randomUUID()}.tmp`
   try {
     await writeFile(temp, text, { mode: 0o600 })

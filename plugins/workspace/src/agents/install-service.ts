@@ -85,7 +85,7 @@ export class AgentInstaller {
   /** Install the agent, or update it to the newest release. @throws AgentInstallError */
   install(id: string): Promise<AgentInstallView> {
     return this.exclusive(id, async (agent, recipe, prefix) => {
-      if (recipe.kind === 'npm') await this.installNpm(recipe.name)
+      if (recipe.kind === 'npm') await this.installNpm([recipe.name, ...(recipe.runtimes ?? []).map(runtime => runtime.name)].map((name, index) => { const version = index === 0 ? recipe.version : (recipe.runtimes ?? [])[index - 1]?.version; return version === undefined ? name : `${name}@${version}` }))
       else if (this.ports.platform === 'win32') throw new AgentInstallError('install_not_possible', 'This agent installs with pip or a download, which is not supported on Windows yet.')
       else if (recipe.kind === 'pip') await this.installPip(agent, recipe.name, recipe.entry, prefix)
       else await this.installBinary(agent, recipe, prefix)
@@ -96,7 +96,7 @@ export class AgentInstaller {
   remove(id: string): Promise<AgentInstallView> {
     return this.exclusive(id, async (agent, recipe, prefix) => {
       if (recipe.kind === 'npm') {
-        await this.must(await this.ports.run('npm', ['uninstall', '-g', recipe.name], this.stop.signal), `npm could not remove ${recipe.name}`)
+        await this.must(await this.ports.run('npm', ['uninstall', '-g', recipe.name, ...(recipe.runtimes ?? []).map(runtime => runtime.name)], this.stop.signal), `npm could not remove ${recipe.name}`)
         await this.emptyCache()
       } else if (recipe.kind === 'pip') {
         const link = join(prefix, 'bin', agent.command)
@@ -175,6 +175,7 @@ export class AgentInstaller {
       if (typeof body.info?.version !== 'string') throw new Error('PyPI sent no version')
       return { version: body.info.version, sizeBytes: null }
     }
+    if (recipe.version !== undefined) return { version: recipe.version, sizeBytes: null }
     const body = await this.ports.getJson(`${this.ports.npmRegistry}/${encodeURIComponent(recipe.name)}/latest`, signal) as { version?: unknown; dist?: { unpackedSize?: unknown } }
     if (typeof body.version !== 'string') throw new Error('the registry sent no version')
     return { version: body.version, sizeBytes: typeof body.dist?.unpackedSize === 'number' ? body.dist.unpackedSize : null }
@@ -189,9 +190,10 @@ export class AgentInstaller {
     await this.ports.run('npm', ['cache', 'clean', '--force'], this.stop.signal).catch((cause: unknown) => { if (this.stop.signal.aborted) throw cause })
   }
 
-  private async installNpm(name: string): Promise<void> {
+  private async installNpm(specs: readonly string[]): Promise<void> {
+    const args = specs.map((spec, index) => index === 0 && !spec.includes('@', 1) ? `${spec}@latest` : spec)
     try {
-      await this.must(await this.ports.run('npm', ['install', '-g', `${name}@latest`], this.stop.signal), `npm could not install ${name}`)
+      await this.must(await this.ports.run('npm', ['install', '-g', ...args], this.stop.signal), `npm could not install ${args.join(' ')}`)
     } finally {
       await this.emptyCache()
     }

@@ -8,6 +8,8 @@ describe('install recipe validation', () => {
   it.each<InstallRecipe>([
     { kind: 'npm', name: 'opencode-ai' },
     { kind: 'npm', name: '@openai/codex' },
+    { kind: 'npm', name: '@moonshot-ai/kimi-code', version: '2.10.1' },
+    { kind: 'npm', name: '@oh-my-pi/pi-coding-agent', version: '19.8.4', runtimes: [{ name: 'bun', version: '1.5.0' }] },
     { kind: 'pip', name: 'aider-chat', entry: 'aider' },
     { kind: 'binary', version: '1.2.3', files: { 'linux-x64': { url: 'https://example.test/agent', sha256: sha } } },
     { kind: 'binary', version: '1.2.3', files: { 'linux-x64': { url: 'https://example.test/agent.tar.gz', sha256: sha, archive: { format: 'tar.gz', member: 'bin/agent' } } } },
@@ -17,6 +19,12 @@ describe('install recipe validation', () => {
     ['an npm name with a shell metacharacter', { kind: 'npm', name: 'pkg; rm -rf ~' }],
     ['an npm name that is an option', { kind: 'npm', name: '--global' }],
     ['an npm URL', { kind: 'npm', name: 'https://example.test/x.tgz' }],
+    ['an npm version range', { kind: 'npm', name: 'x', version: '^1.2.3' }],
+    ['an npm version tagged latest', { kind: 'npm', name: 'x', version: 'latest' }],
+    ['an npm version with shell text', { kind: 'npm', name: 'x', version: '1.2.3; rm -rf ~' }],
+    ['an npm runtime with an invalid name', { kind: 'npm', name: 'x', runtimes: [{ name: '../bun', version: '1.5.0' }] }],
+    ['an npm runtime range', { kind: 'npm', name: 'x', runtimes: [{ name: 'bun', version: '^1.5.0' }] }],
+    ['an empty npm runtime list', { kind: 'npm', name: 'x', runtimes: [] }],
     ['a pip name with a path', { kind: 'pip', name: '../evil', entry: 'x' }],
     ['a pip entry with a slash', { kind: 'pip', name: 'aider-chat', entry: 'bin/aider' }],
     ['a binary without a checksum', { kind: 'binary', version: '1', files: { 'linux-x64': { url: 'https://example.test/a', sha256: '' } } }],
@@ -50,8 +58,16 @@ describe('the catalog recipes', () => {
 
   it('say in one line how to install by hand', () => {
     expect(describeInstall({ kind: 'npm', name: '@openai/codex' })).toBe('npm install -g @openai/codex')
+    expect(describeInstall({ kind: 'npm', name: '@moonshot-ai/kimi-code', version: '2.10.1' })).toBe('npm install -g @moonshot-ai/kimi-code@2.10.1')
+    expect(describeInstall({ kind: 'npm', name: '@oh-my-pi/pi-coding-agent', version: '19.8.4', runtimes: [{ name: 'bun', version: '1.5.0' }] })).toBe('npm install -g @oh-my-pi/pi-coding-agent@19.8.4 bun@1.5.0')
     expect(describeInstall({ kind: 'pip', name: 'aider-chat', entry: 'aider' })).toBe('pip install aider-chat')
     expect(describeInstall({ kind: 'binary', version: '1.64.0', files: {} })).toBe('download the 1.64.0 release')
+  })
+
+  it('pins the slice 6a npm packages and OMP release to exact versions', () => {
+    expect(KNOWN_AGENTS.find(agent => agent.id === 'kimi')?.install).toEqual({ kind: 'npm', name: '@moonshot-ai/kimi-code', version: '2.10.1' })
+    expect(KNOWN_AGENTS.find(agent => agent.id === 'mimo-code')?.install).toEqual({ kind: 'npm', name: '@mimo-ai/cli', version: '0.1.18' })
+    expect(KNOWN_AGENTS.find(agent => agent.id === 'omp')?.install).toEqual({ kind: 'npm', name: '@oh-my-pi/pi-coding-agent', version: '19.8.4', runtimes: [{ name: 'bun', version: '1.5.0' }] })
   })
 
   it('gives Goose a pinned release archive with published checksums for all four platforms', () => {

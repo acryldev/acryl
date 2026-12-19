@@ -7,9 +7,14 @@
  * into `<prefix>/bin` after a checksum check. Nothing is written outside the prefix.
  */
 
+export interface NpmRuntime {
+  readonly name: string
+  readonly version?: string
+}
+
 export type InstallRecipe =
-  /** `npm install -g <name>`. */
-  | { readonly kind: 'npm'; readonly name: string }
+  /** `npm install -g <name>` and any pinned runtimes it needs; exact versions pin the install instead of following `latest`. */
+  | { readonly kind: 'npm'; readonly name: string; readonly version?: string; readonly runtimes?: readonly NpmRuntime[] }
   /** A venv named after `name` holds the package; `entry` is the script linked into the prefix's `bin`. */
   | { readonly kind: 'pip'; readonly name: string; readonly entry: string }
   /** A pinned release: the file at `url` for this platform, written as the agent's own executable once its sha256 matches. */
@@ -34,6 +39,7 @@ export const BINARY_PLATFORMS = ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'l
 
 // Names go into argument lists and file paths: only characters a registry name can have, no leading dot or dash.
 const NPM_NAME = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/
+const NPM_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z][0-9A-Za-z.-]*)?(?:\+[0-9A-Za-z-]+)?$/
 const PIP_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const ENTRY_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const SHA256 = /^[0-9a-f]{64}$/
@@ -47,6 +53,12 @@ function validArchiveMember(member: string): boolean {
 export function assertInstallRecipe(recipe: InstallRecipe): void {
   if (recipe.kind === 'npm') {
     if (!NPM_NAME.test(recipe.name)) throw new Error(`invalid npm package name: ${recipe.name}`)
+    if (recipe.version !== undefined && !NPM_VERSION.test(recipe.version)) throw new Error(`invalid npm version: ${recipe.version}`)
+    if (recipe.runtimes !== undefined && recipe.runtimes.length === 0) throw new Error('an npm recipe needs at least one runtime when it names runtimes')
+    for (const runtime of recipe.runtimes ?? []) {
+      if (!NPM_NAME.test(runtime.name)) throw new Error(`invalid npm runtime name: ${runtime.name}`)
+      if (runtime.version !== undefined && !NPM_VERSION.test(runtime.version)) throw new Error(`invalid npm runtime version: ${runtime.version}`)
+    }
   } else if (recipe.kind === 'pip') {
     if (!PIP_NAME.test(recipe.name)) throw new Error(`invalid pip package name: ${recipe.name}`)
     if (!ENTRY_NAME.test(recipe.entry)) throw new Error(`invalid entry script: ${recipe.entry}`)
@@ -68,7 +80,7 @@ export function assertInstallRecipe(recipe: InstallRecipe): void {
 
 /** One line a person can read, for the launcher's "not found" hint. */
 export function describeInstall(recipe: InstallRecipe): string {
-  if (recipe.kind === 'npm') return `npm install -g ${recipe.name}`
+  if (recipe.kind === 'npm') return `npm install -g ${[recipe.name, ...(recipe.runtimes ?? []).map(runtime => runtime.name)].map((name, index) => { const version = index === 0 ? recipe.version : (recipe.runtimes ?? [])[index - 1]?.version; return version === undefined ? name : `${name}@${version}` }).join(' ')}`
   if (recipe.kind === 'pip') return `pip install ${recipe.name}`
   return `download the ${recipe.version} release`
 }
