@@ -112,6 +112,15 @@ export function isNewerVersion(latest: string, installed: string): boolean {
   return false
 }
 
+/** @returns the plain-words version line for Settings > Agents: never says "up to date" when the installed version differs from ACRYL's checked one. */
+export function versionRowText(installed: string, latest: string | null): string {
+  if (latest === null) return installed
+  if (installed === latest) return `${installed} · up to date`
+  if (isNewerVersion(installed, latest)) return `${installed}, newer than ACRYL's checked ${latest}`
+  if (isNewerVersion(latest, installed)) return `${installed}, older than ACRYL's checked ${latest}`
+  return `${installed}, differs from ACRYL's checked ${latest}`
+}
+
 /** @returns what one row offers; the install view is null until the Host answers (then the plain outside link stays). */
 export function installState(entry: AgentSettingsEntry, installs: AgentInstallView | null): InstallState {
   if (entry.kind === 'custom') return { kind: 'none' }

@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import type { AgentSettingsEntry } from '../../agents/contract.ts'
-import { formatSize, type InstallState } from './agents-section-model.ts'
+import { formatSize, versionRowText, type InstallState } from './agents-section-model.ts'
 import { ExternalLinkIcon } from './controls.tsx'
 
 export interface InstallControlsProps {
@@ -35,8 +35,8 @@ export function InstallControls({ entry, state, onInstall, onUninstall }: Instal
       {state.kind === 'installed' && (
         <>
           {state.version !== null && (
-            <span className="dshAgentsVersion" data-outdated={state.outdated || undefined} title={state.latest === null ? 'The newest release could not be checked' : `Newest release: ${state.latest}`}>
-              {state.version}{state.latest !== null && (state.outdated ? ` · ${state.latest} is out` : ' · up to date')}
+            <span className="dshAgentsVersion" data-outdated={state.outdated || undefined} title={state.latest === null ? 'ACRYL could not check the release version' : `ACRYL's checked version: ${state.latest}`}>
+              {versionRowText(state.version, state.latest)}
             </span>
           )}
           {state.canUpdate && (

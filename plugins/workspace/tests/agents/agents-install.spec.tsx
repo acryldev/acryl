@@ -7,7 +7,7 @@ import type { AgentInstallStatus, AgentInstallView, InstallHost } from '../../sr
 import { AgentsPanel } from '../../src/client/agents/AgentsSection.tsx'
 import { AgentsState } from '../../src/client/agents/agents-state.ts'
 import type { WorkspaceAgentsApi } from '../../src/client/agents/agents-api.ts'
-import { formatSize, installState, isNewerVersion } from '../../src/client/agents/agents-section-model.ts'
+import { formatSize, installState, isNewerVersion, versionRowText } from '../../src/client/agents/agents-section-model.ts'
 import { entry, view } from './fixtures.ts'
 
 afterEach(cleanup)
@@ -52,6 +52,15 @@ describe('installState: the three row states', () => {
     expect(formatSize(292_000_000)).toBe('292 MB')
     expect(formatSize(1_500_000_000)).toBe('1.5 GB')
   })
+
+  it('describes versions that differ from the checked one in either direction, never as up to date', () => {
+    expect(versionRowText('1.1.0', '1.1.0')).toBe('1.1.0 · up to date')
+    expect(versionRowText('1.7.0', '1.6.1')).toBe("1.7.0, newer than ACRYL's checked 1.6.1")
+    expect(versionRowText('1.0.0', '1.1.0')).toBe("1.0.0, older than ACRYL's checked 1.1.0")
+    expect(versionRowText('2.0.0-beta', '2.0.0')).toBe("2.0.0-beta, differs from ACRYL's checked 2.0.0")
+    expect(versionRowText('1.0.0', null)).toBe('1.0.0')
+    expect(installState(entry('claude'), installs([status('claude', { version: '1.7.0', latest: '1.6.1' })]))).toMatchObject({ outdated: false })
+  })
 })
 
 function fakeApi(settings: AgentSettingsView, first: AgentInstallView | Error) {
@@ -91,7 +100,7 @@ describe('Settings > Agents install controls', () => {
   it('shows the three states: version with Update and Remove, Install, and the outside link with its reason', async () => {
     await renderPanel(settings, host)
     const claude = row('claude')
-    expect(within(claude).getByText(/1\.0\.0 · 1\.1\.0 is out/)).toBeTruthy()
+    expect(within(claude).getByText("1.0.0, older than ACRYL's checked 1.1.0")).toBeTruthy()
     expect(within(claude).getByRole('button', { name: 'Update Claude' })).toBeTruthy()
     expect(within(claude).getByRole('button', { name: 'Remove Claude' })).toBeTruthy()
     const aider = row('aider')
@@ -104,9 +113,16 @@ describe('Settings > Agents install controls', () => {
     expect(within(goose).queryByRole('button')).toBeNull()
   })
 
-  it('says "up to date" when nothing newer is out', async () => {
+  it('says "up to date" when the installed version matches the checked one', async () => {
     await renderPanel(settings, installs([status('claude', { version: '1.1.0', latest: '1.1.0' })]))
     expect(within(row('claude')).getByText(/1\.1\.0 · up to date/)).toBeTruthy()
+  })
+
+  it('says in plain words when the installed version is newer than the checked one', async () => {
+    await renderPanel(settings, installs([status('claude', { version: '1.7.0', latest: '1.6.1' })]))
+    const claude = row('claude')
+    expect(within(claude).getByText("1.7.0, newer than ACRYL's checked 1.6.1")).toBeTruthy()
+    expect(within(claude).queryByText(/up to date/)).toBeNull()
   })
 
   it('on a host without rights offers no Install, only the link with the host\'s reason', async () => {
