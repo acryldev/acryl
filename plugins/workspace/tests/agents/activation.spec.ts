@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  AGENT_MCP_TOKEN_ENV, AgentActivation, activationNote, ensureClaudeInstructions, modelProxyRoot, type AgentActivationOptions,
+  AGENT_MCP_TOKEN_ENV, AgentActivation, activationNote, ensureAiderInstructions, ensureClaudeInstructions, ensureCopilotInstructions,
+  ensureGeminiInstructions, ensureQwenInstructions, modelProxyRoot, type AgentActivationOptions,
 } from '../../src/agents/activation.ts'
 import { AgentCatalog } from '../../src/agents/catalog.ts'
 import { AgentSettings } from '../../src/agents/settings.ts'
@@ -50,6 +51,17 @@ describe('the box model proxy note', () => {
     expect(activationNote('opencode', BOX_ENV)).toBe('Uses the box model proxy.')
     expect(activationNote('pi', BOX_ENV)).toBe('Uses the box model proxy.')
     expect(activationNote('claude', {})).toBe('Sign in with your own account.')
+    expect(activationNote('gemini', BOX_ENV)).toBe('Sign in inside the box.')
+    expect(activationNote('copilot', BOX_ENV)).toBe('Sign in inside the box.')
+    expect(activationNote('amp', BOX_ENV)).toBe('Sign in inside the box.')
+    expect(activationNote('droid', BOX_ENV)).toBe('Sign in inside the box.')
+    expect(activationNote('qwen', BOX_ENV)).toBe('Uses the box model proxy.')
+    expect(activationNote('aider', BOX_ENV)).toBe('Uses the box model proxy.')
+    expect(activationNote('grok', BOX_ENV)).toBe('Uses the box model proxy.')
+    expect(activationNote('mistral-vibe', BOX_ENV)).toBe('Uses the box model proxy.')
+    expect(activationNote('crush', BOX_ENV)).toBe('Uses the box model proxy.')
+    expect(activationNote('gemini', {})).toBe('Sign in with your own account.')
+    expect(activationNote('qwen', {})).toBe('Uses your own model settings.')
     expect(activationNote('goose', BOX_ENV)).toBeNull()
   })
 
@@ -185,5 +197,232 @@ describe('starting the four acceptance agents in an app folder', () => {
     expect(await noMcp.activate('claude', appFolder())).toBeUndefined()
     expect(await noMcp.activate('goose', appFolder())).toBeUndefined()
     expect(existsSync(join(root, 'app-home', 'agent-activation', 'claude-mcp.json'))).toBe(false)
+  })
+})
+
+describe('slice 2 instructions for agents with their own file convention', () => {
+  it('writes GEMINI.md and links .gemini/skills, and QWEN.md and links .qwen/skills', async () => {
+    const app = appFolder()
+    await ensureGeminiInstructions(app)
+    await ensureQwenInstructions(app)
+    expect(readFileSync(join(app, 'GEMINI.md'), 'utf8')).toBe('@AGENTS.md\n')
+    expect(readFileSync(join(app, 'QWEN.md'), 'utf8')).toBe('@AGENTS.md\n')
+    expect(lstatSync(join(app, '.gemini', 'skills')).isSymbolicLink()).toBe(true)
+    expect(lstatSync(join(app, '.qwen', 'skills')).isSymbolicLink()).toBe(true)
+    if (process.platform !== 'win32') {
+      expect(readlinkSync(join(app, '.gemini', 'skills'))).toBe(join('..', '.agents', 'skills'))
+      expect(readlinkSync(join(app, '.qwen', 'skills'))).toBe(join('..', '.agents', 'skills'))
+    }
+    expect(readFileSync(join(app, '.qwen', 'skills', 'acryl-app', 'SKILL.md'), 'utf8')).toBe('# Skill\n')
+  })
+
+  it('writes a Copilot pointer and links .github/skills, and an Aider CONVENTIONS.md pointer', async () => {
+    const app = appFolder()
+    await ensureCopilotInstructions(app)
+    await ensureAiderInstructions(app)
+    expect(readFileSync(join(app, '.github', 'copilot-instructions.md'), 'utf8')).toBe('Read AGENTS.md in the project root.\n')
+    expect(readFileSync(join(app, 'CONVENTIONS.md'), 'utf8')).toBe('Read AGENTS.md in the project root.\n')
+    expect(lstatSync(join(app, '.github', 'skills')).isSymbolicLink()).toBe(true)
+  })
+
+  it('never overwrites a user-edited GEMINI.md, copilot instructions or CONVENTIONS.md', async () => {
+    const app = appFolder()
+    mkdirSync(join(app, '.github'), { recursive: true })
+    writeFileSync(join(app, 'GEMINI.md'), '# Mine\n')
+    writeFileSync(join(app, '.github', 'copilot-instructions.md'), '# Copilot mine\n')
+    writeFileSync(join(app, 'CONVENTIONS.md'), '# Conventions mine\n')
+    await ensureGeminiInstructions(app)
+    await ensureCopilotInstructions(app)
+    await ensureAiderInstructions(app)
+    expect(readFileSync(join(app, 'GEMINI.md'), 'utf8')).toBe('# Mine\n')
+    expect(readFileSync(join(app, '.github', 'copilot-instructions.md'), 'utf8')).toBe('# Copilot mine\n')
+    expect(readFileSync(join(app, 'CONVENTIONS.md'), 'utf8')).toBe('# Conventions mine\n')
+  })
+})
+
+describe('slice 2 agent activation', () => {
+  it('activates Gemini CLI with GEMINI.md, .gemini/skills and the private settings MCP entry', async () => {
+    const root = temp()
+    const app = appFolder()
+    const home = join(root, 'home')
+    mkdirSync(join(home, '.gemini'), { recursive: true })
+    writeFileSync(join(home, '.gemini', 'settings.json'), JSON.stringify({ theme: 'dark', mcpServers: { other: { command: 'x' } } }))
+    const result = await activation(root).activate('gemini', app)
+    expect(result).toBeUndefined()
+    expect(readFileSync(join(app, 'GEMINI.md'), 'utf8')).toBe('@AGENTS.md\n')
+    expect(lstatSync(join(app, '.gemini', 'skills')).isSymbolicLink()).toBe(true)
+    const path = join(home, '.gemini', 'settings.json')
+    const config = JSON.parse(readFileSync(path, 'utf8')) as { theme: string; mcpServers: Record<string, unknown> }
+    expect(config.theme).toBe('dark')
+    expect(config.mcpServers.other).toEqual({ command: 'x' })
+    expect(config.mcpServers.acryl).toEqual({ url: MCP.url, type: 'http', headers: { Authorization: `Bearer ${MCP.secret}` } })
+    if (process.platform !== 'win32') expect(statSync(path).mode & 0o777).toBe(0o600)
+  })
+
+  it('leaves a malformed Gemini settings.json untouched and reports it', async () => {
+    const root = temp()
+    const home = join(root, 'home')
+    mkdirSync(join(home, '.gemini'), { recursive: true })
+    writeFileSync(join(home, '.gemini', 'settings.json'), '{not json')
+    const reported: unknown[] = []
+    const result = await activation(root, { report: cause => { reported.push(cause) } }).activate('gemini', appFolder())
+    expect(result).toBeUndefined()
+    expect(readFileSync(join(home, '.gemini', 'settings.json'), 'utf8')).toBe('{not json')
+    expect(reported).toHaveLength(1)
+  })
+
+  it('activates Qwen Code with QWEN.md, --mcp-config and the OpenAI-compatible box proxy', async () => {
+    const root = temp()
+    const app = appFolder()
+    const result = await activation(root).activate('qwen', app)
+    const path = join(root, 'app-home', 'agent-activation', 'qwen-mcp.json')
+    expect(result).toEqual({
+      args: ['--mcp-config', path, '--auth-type', 'openai'],
+      env: { OPENAI_BASE_URL: 'https://webboxes.ai/api/boxes/model/v1', OPENAI_MODEL: 'deepseek-flash', OPENAI_API_KEY: 'wbm_box_token' },
+    })
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({
+      mcpServers: { acryl: { httpUrl: MCP.url, headers: { Authorization: `Bearer ${MCP.secret}` } } },
+    })
+    expect(readFileSync(join(app, 'QWEN.md'), 'utf8')).toBe('@AGENTS.md\n')
+    if (process.platform !== 'win32') expect(statSync(path).mode & 0o777).toBe(0o600)
+  })
+
+  it('gives Copilot a private --additional-mcp-config and its pointer, without touching its own config', async () => {
+    const root = temp()
+    const app = appFolder()
+    const result = await activation(root).activate('copilot', app)
+    const path = join(root, 'app-home', 'agent-activation', 'copilot-mcp.json')
+    expect(result).toEqual({ args: ['--additional-mcp-config', `@${path}`], env: {} })
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({
+      mcpServers: { acryl: { tools: ['*'], type: 'http', url: MCP.url, headers: { Authorization: `Bearer ${MCP.secret}` } } },
+    })
+    expect(readFileSync(join(app, '.github', 'copilot-instructions.md'), 'utf8')).toBe('Read AGENTS.md in the project root.\n')
+    if (process.platform !== 'win32') expect(statSync(path).mode & 0o777).toBe(0o600)
+  })
+
+  it('gives Amp a private --mcp-config with the server map it expects', async () => {
+    const root = temp()
+    const result = await activation(root).activate('amp', appFolder())
+    const path = join(root, 'app-home', 'agent-activation', 'amp-mcp.json')
+    expect(result).toEqual({ args: ['--mcp-config', path], env: {} })
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({
+      acryl: { type: 'http', url: MCP.url, headers: { Authorization: `Bearer ${MCP.secret}` } },
+    })
+    if (process.platform !== 'win32') expect(statSync(path).mode & 0o777).toBe(0o600)
+  })
+
+  it('activates Aider with CONVENTIONS.md, --read AGENTS.md and the OpenAI-compatible box proxy', async () => {
+    const root = temp()
+    const app = appFolder()
+    const result = await activation(root).activate('aider', app)
+    expect(result).toEqual({
+      args: ['--read', 'AGENTS.md', '--model', 'openai/deepseek-flash'],
+      env: { AIDER_OPENAI_API_BASE: 'https://webboxes.ai/api/boxes/model/v1', AIDER_OPENAI_API_KEY: 'wbm_box_token' },
+    })
+    expect(readFileSync(join(app, 'CONVENTIONS.md'), 'utf8')).toBe('Read AGENTS.md in the project root.\n')
+  })
+
+  it('reads a user-edited CONVENTIONS.md too, and outside a box Aider only gets --read', async () => {
+    const root = temp()
+    const app = appFolder()
+    writeFileSync(join(app, 'CONVENTIONS.md'), '# Our conventions\n')
+    expect(await activation(root).activate('aider', app)).toEqual({
+      args: ['--read', 'CONVENTIONS.md', '--read', 'AGENTS.md', '--model', 'openai/deepseek-flash'],
+      env: { AIDER_OPENAI_API_BASE: 'https://webboxes.ai/api/boxes/model/v1', AIDER_OPENAI_API_KEY: 'wbm_box_token' },
+    })
+    expect(await activation(root, { env: { HOME: join(root, 'home') } }).activate('aider', appFolder())).toEqual({
+      args: ['--read', 'AGENTS.md'],
+      env: {},
+    })
+  })
+
+  it('merges Grok config with env-referenced MCP headers and a box model, keeping user settings', async () => {
+    const root = temp()
+    const home = join(root, 'home')
+    mkdirSync(join(home, '.grok'), { recursive: true })
+    writeFileSync(join(home, '.grok', 'config.toml'), '# my grok config\n[models]\ndefault = "grok-4.6"\n')
+    const result = await activation(root).activate('grok', appFolder())
+    expect(result).toEqual({ args: ['--model', 'acryl-box'], env: { [AGENT_MCP_TOKEN_ENV]: MCP.secret } })
+    const path = join(home, '.grok', 'config.toml')
+    const text = readFileSync(path, 'utf8')
+    expect(text).toContain('# my grok config\n[models]\ndefault = "grok-4.6"\n')
+    expect(text).toContain('[mcp_servers.acryl]')
+    expect(text).toContain(`url = ${JSON.stringify(MCP.url)}`)
+    expect(text).toContain('[mcp_servers.acryl.headers]')
+    expect(text).toContain(`Authorization = "Bearer \${${AGENT_MCP_TOKEN_ENV}}"`)
+    expect(text).toContain('[model.acryl-box]')
+    expect(text).toContain('base_url = "https://webboxes.ai/api/boxes/model/v1"')
+    expect(text).toContain('env_key = "DEEPSEEK_API_KEY"')
+    expect(text).not.toContain(MCP.secret)
+    expect(text.match(/>>> acryl-agent-activation >>>/g)).toHaveLength(1)
+    await activation(root).activate('grok', appFolder())
+    expect(readFileSync(path, 'utf8').match(/>>> acryl-agent-activation >>>/g)).toHaveLength(1)
+    if (process.platform !== 'win32') expect(statSync(path).mode & 0o777).toBe(0o600)
+  })
+
+  it('merges Mistral Vibe config with env-referenced MCP auth and provider/model, and sets VIBE_ACTIVE_MODEL', async () => {
+    const root = temp()
+    const home = join(root, 'home')
+    mkdirSync(join(home, '.vibe'), { recursive: true })
+    writeFileSync(join(home, '.vibe', 'config.toml'), 'theme = "auto"\n')
+    const result = await activation(root).activate('mistral-vibe', appFolder())
+    expect(result).toEqual({ args: [], env: { [AGENT_MCP_TOKEN_ENV]: MCP.secret, VIBE_ACTIVE_MODEL: 'deepseek-flash' } })
+    const text = readFileSync(join(home, '.vibe', 'config.toml'), 'utf8')
+    expect(text).toContain('theme = "auto"\n')
+    expect(text).toContain('[[mcp_servers]]')
+    expect(text).toContain(`url = ${JSON.stringify(MCP.url)}`)
+    expect(text).toContain(`api_key_env = ${JSON.stringify(AGENT_MCP_TOKEN_ENV)}`)
+    expect(text).toContain('[[providers]]')
+    expect(text).toContain('api_base = "https://webboxes.ai/api/boxes/model/v1"')
+    expect(text).toContain('api_key_env_var = "DEEPSEEK_API_KEY"')
+    expect(text).toContain('[[models]]')
+    expect(text).toContain('alias = "deepseek-flash"')
+    expect(text).not.toContain(MCP.secret)
+  })
+
+  it('merges a Crush crushrc with env-expanded MCP and provider settings, and sets its large and small models', async () => {
+    const root = temp()
+    const home = join(root, 'home')
+    const xdg = join(root, 'xdg')
+    mkdirSync(join(home, '.config', 'crush'), { recursive: true })
+    writeFileSync(join(home, '.config', 'crush', 'crushrc'), 'option debug false\n')
+    const result = await activation(root, { env: { HOME: home, ...BOX_ENV } }).activate('crush', appFolder())
+    expect(result).toEqual({ args: [], env: { [AGENT_MCP_TOKEN_ENV]: MCP.secret } })
+    const path = join(home, '.config', 'crush', 'crushrc')
+    const text = readFileSync(path, 'utf8')
+    expect(text).toContain('option debug false\n')
+    expect(text).toContain('provider add webbox --type completions --base-url \'https://webboxes.ai/api/boxes/model/v1\' --api-key "$DEEPSEEK_API_KEY"')
+    expect(text).toContain('model add webbox/deepseek-flash --name "DeepSeek Flash" --context-window 128000')
+    expect(text).toContain('model large webbox/deepseek-flash')
+    expect(text).toContain('model small webbox/deepseek-flash')
+    expect(text).toContain(`mcp add acryl --type http --url '${MCP.url}' --header Authorization "Bearer $ACRYL_MCP_TOKEN"`)
+    expect(text).not.toContain(MCP.secret)
+    mkdirSync(join(xdg, 'crush'), { recursive: true })
+    writeFileSync(join(xdg, 'crush', 'crushrc'), 'option debug true\n')
+    await activation(root, { env: { HOME: home, XDG_CONFIG_HOME: xdg, ...BOX_ENV } }).activate('crush', appFolder())
+    expect(readFileSync(join(xdg, 'crush', 'crushrc'), 'utf8')).toContain('option debug true\n')
+    expect(readFileSync(join(xdg, 'crush', 'crushrc'), 'utf8')).toContain('mcp add acryl')
+  })
+
+  it('merges ACRYL into Droid\'s mcp.json, keeps other servers, and leaves malformed JSON alone', async () => {
+    const root = temp()
+    const home = join(root, 'home')
+    mkdirSync(join(home, '.factory'), { recursive: true })
+    const path = join(home, '.factory', 'mcp.json')
+    writeFileSync(path, JSON.stringify({ mcpServers: { other: { url: 'http://127.0.0.1:1/mcp' } }, extra: true }))
+    expect(await activation(root).activate('droid', appFolder())).toBeUndefined()
+    const config = JSON.parse(readFileSync(path, 'utf8')) as { mcpServers: Record<string, unknown>; extra: boolean }
+    expect(config.extra).toBe(true)
+    expect(config.mcpServers.other).toEqual({ url: 'http://127.0.0.1:1/mcp' })
+    expect(config.mcpServers.acryl).toEqual({
+      url: MCP.url, headers: { Authorization: `Bearer ${MCP.secret}` }, disabled: false, type: 'http',
+    })
+    if (process.platform !== 'win32') expect(statSync(path).mode & 0o777).toBe(0o600)
+
+    writeFileSync(path, '{not json')
+    const reported: unknown[] = []
+    expect(await activation(root, { report: cause => { reported.push(cause) } }).activate('droid', appFolder())).toBeUndefined()
+    expect(readFileSync(path, 'utf8')).toBe('{not json')
+    expect(reported).toHaveLength(1)
   })
 })

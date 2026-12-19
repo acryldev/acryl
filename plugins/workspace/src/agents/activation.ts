@@ -1,7 +1,9 @@
 /**
  * What a known terminal agent gets when it starts in an ACRYL app folder: its instructions point at the app's canonical AGENTS.md and skills,
  * its own MCP configuration reaches ACRYL's agent-control gateway, and in a box that takes a custom OpenAI-compatible address it talks to the
- * box's model proxy instead of holding a provider key. Slice 1 covers the four acceptance agents (Claude Code, Codex, Pi, OpenCode).
+ * box's model proxy instead of holding a provider key. Slice 1 covers the four acceptance agents (Claude Code, Codex, Pi, OpenCode);
+ * slice 2 adds the other catalog agents whose own documentation defines the format: Gemini CLI, Qwen Code, GitHub Copilot CLI, Amp, Aider,
+ * Grok, Mistral Vibe, Crush and Droid.
  *
  * Every file written here either points at existing app content or is private to this run (0600 under the app home or the agent's own home).
  * User edits are never overwritten.
@@ -9,7 +11,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { chmod, lstat, mkdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import type { AgentControlMcpAccess } from '@acryldev/control'
 
 /** The environment variable carrying the agent-control gateway's bearer secret to an agent launch. */
@@ -17,7 +19,15 @@ export const AGENT_MCP_TOKEN_ENV = 'ACRYL_MCP_TOKEN'
 /** The canonical guide every generated app carries; each agent's own file only points here. */
 const AGENTS_FILE = 'AGENTS.md'
 const POINTER_TEXT = '@AGENTS.md\n'
-const ACTIVATED_AGENTS: ReadonlySet<string> = new Set(['claude', 'codex', 'pi', 'opencode'])
+const READ_POINTER_TEXT = 'Read AGENTS.md in the project root.\n'
+const ACTIVATED_AGENTS: ReadonlySet<string> = new Set([
+  'claude', 'codex', 'pi', 'opencode',
+  'gemini', 'qwen', 'copilot', 'amp', 'aider', 'grok', 'mistral-vibe', 'crush', 'droid',
+])
+const MCP_SERVER_NAME = 'acryl'
+const MARKER_START = '# >>> acryl-agent-activation >>>'
+const MARKER_END = '# <<< acryl-agent-activation <<<'
+const MODEL_PROXY_ALIAS = 'deepseek-flash'
 
 /** What one agent launch receives beyond the agent's own command and settings. */
 export interface AgentActivationResult {
@@ -69,16 +79,25 @@ export function activationNote(agentId: string, env: NodeJS.ProcessEnv = {}): st
   switch (agentId) {
     case 'claude':
     case 'codex':
+    case 'copilot':
+    case 'gemini':
+    case 'amp':
+    case 'droid':
       return box ? 'Sign in inside the box.' : 'Sign in with your own account.'
     case 'pi':
     case 'opencode':
+    case 'qwen':
+    case 'aider':
+    case 'grok':
+    case 'mistral-vibe':
+    case 'crush':
       return box ? 'Uses the box model proxy.' : 'Uses your own model settings.'
     default:
       return null
   }
 }
 
-/** Prepares the four acceptance agents for one launch. */
+/** Prepares a catalog agent for one launch. */
 export class AgentActivation implements AgentActivationPort {
   constructor(private readonly options: AgentActivationOptions) {}
 
@@ -96,18 +115,66 @@ export class AgentActivation implements AgentActivationPort {
         this.options.report?.(cause)
       }
     }
-    if (agentId === 'claude') {
-      await step(async () => {
-        await ensureClaudeInstructions(cwd)
-        return undefined
-      })
-      await step(() => prepareClaude(this.options))
-    } else if (agentId === 'codex') {
-      await step(() => prepareCodex(this.options))
-    } else if (agentId === 'pi') {
-      await step(() => preparePi(this.options))
-    } else if (agentId === 'opencode') {
-      await step(() => prepareOpenCode(this.options))
+    switch (agentId) {
+      case 'claude':
+        await step(async () => {
+          await ensureClaudeInstructions(cwd)
+          return undefined
+        })
+        await step(() => prepareClaude(this.options))
+        break
+      case 'codex':
+        await step(() => prepareCodex(this.options))
+        break
+      case 'pi':
+        await step(() => preparePi(this.options))
+        break
+      case 'opencode':
+        await step(() => prepareOpenCode(this.options))
+        break
+      case 'gemini':
+        await step(async () => {
+          await ensureGeminiInstructions(cwd)
+          return undefined
+        })
+        await step(() => prepareGemini(this.options))
+        break
+      case 'qwen':
+        await step(async () => {
+          await ensureQwenInstructions(cwd)
+          return undefined
+        })
+        await step(() => prepareQwen(this.options))
+        break
+      case 'copilot':
+        await step(async () => {
+          await ensureCopilotInstructions(cwd)
+          return undefined
+        })
+        await step(() => prepareCopilot(this.options))
+        break
+      case 'amp':
+        await step(() => prepareAmp(this.options))
+        break
+      case 'aider':
+        await step(async () => {
+          await ensureAiderInstructions(cwd)
+          return undefined
+        })
+        await step(() => prepareAider(this.options, cwd))
+        break
+      case 'grok':
+        await step(() => prepareGrok(this.options))
+        break
+      case 'mistral-vibe':
+        await step(() => prepareVibe(this.options))
+        break
+      case 'crush':
+        await step(() => prepareCrush(this.options))
+        break
+      case 'droid':
+        await step(() => prepareDroid(this.options))
+        break
     }
     return args.length === 0 && Object.keys(env).length === 0 ? undefined : { args, env }
   }
@@ -119,25 +186,60 @@ export class AgentActivation implements AgentActivationPort {
  * @param cwd - the folder the agent starts in (the app folder).
  */
 export async function ensureClaudeInstructions(cwd: string): Promise<void> {
+  await ensurePointerFile(cwd, 'CLAUDE.md', POINTER_TEXT)
+  await ensureSkillLink(cwd, '.claude/skills')
+}
+
+/** Gemini CLI: GEMINI.md imports AGENTS.md, and project skills live in `.gemini/skills`. */
+export async function ensureGeminiInstructions(cwd: string): Promise<void> {
+  await ensurePointerFile(cwd, 'GEMINI.md', POINTER_TEXT)
+  await ensureSkillLink(cwd, '.gemini/skills')
+}
+
+/** Qwen Code: QWEN.md imports AGENTS.md (it also reads AGENTS.md), and skills live in `.qwen/skills`. */
+export async function ensureQwenInstructions(cwd: string): Promise<void> {
+  await ensurePointerFile(cwd, 'QWEN.md', POINTER_TEXT)
+  await ensureSkillLink(cwd, '.qwen/skills')
+}
+
+/** GitHub Copilot: repository instructions live in `.github/copilot-instructions.md`, and project skills in `.github/skills`. */
+export async function ensureCopilotInstructions(cwd: string): Promise<void> {
+  await ensurePointerFile(cwd, '.github/copilot-instructions.md', READ_POINTER_TEXT)
+  await ensureSkillLink(cwd, '.github/skills')
+}
+
+/** Aider: CONVENTIONS.md is the project conventions file; point it at AGENTS.md. */
+export async function ensureAiderInstructions(cwd: string): Promise<void> {
+  await ensurePointerFile(cwd, 'CONVENTIONS.md', READ_POINTER_TEXT)
+}
+
+async function ensurePointerFile(cwd: string, relativeFile: string, text: string): Promise<boolean> {
   const agents = await readText(join(cwd, AGENTS_FILE))
-  if (agents === undefined) return
-  const pointer = join(cwd, 'CLAUDE.md')
-  const current = await readText(pointer)
-  if (current === undefined || current === agents) await writeFile(pointer, POINTER_TEXT)
+  if (agents === undefined) return false
+  const path = join(cwd, relativeFile)
+  const current = await readText(path)
+  if (current === undefined || current === agents) {
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, text)
+  }
+  return true
+}
+
+async function ensureSkillLink(cwd: string, relativeLink: string): Promise<void> {
   const canonical = join(cwd, '.agents', 'skills')
   if (!await pathExists(canonical)) return
-  const link = join(cwd, '.claude', 'skills')
+  const link = join(cwd, relativeLink)
   if (await pathExists(link)) return
   await mkdir(dirname(link), { recursive: true })
   if (process.platform === 'win32') await symlink(canonical, link, 'junction')
-  else await symlink(join('..', '.agents', 'skills'), link, 'dir')
+  else await symlink(relative(dirname(link), canonical), link, 'dir')
 }
 
 async function prepareClaude(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
   const mcp = options.mcp?.()
   if (mcp === undefined) return undefined
   const path = join(options.appHome, 'agent-activation', 'claude-mcp.json')
-  const config = { mcpServers: { acryl: { type: 'http', url: mcp.url, headers: { Authorization: `Bearer ${mcp.secret}` } } } }
+  const config = { mcpServers: { [MCP_SERVER_NAME]: { type: 'http', url: mcp.url, headers: { Authorization: bearer(mcp.secret) } } } }
   await writePrivateFile(path, `${JSON.stringify(config)}\n`)
   return { args: ['--mcp-config', path, '--allowedTools', 'mcp__acryl'], env: {} }
 }
@@ -183,7 +285,7 @@ async function preparePi(options: AgentActivationOptions): Promise<AgentActivati
   const servers = existing !== null && typeof existing === 'object' && !Array.isArray(existing) ? existing as Record<string, unknown> : {}
   const merged = {
     ...data,
-    mcpServers: { ...servers, acryl: { url: mcp.url, headers: { Authorization: `Bearer \${` + AGENT_MCP_TOKEN_ENV + '}' } } },
+    mcpServers: { ...servers, [MCP_SERVER_NAME]: { url: mcp.url, headers: { Authorization: `Bearer \${` + AGENT_MCP_TOKEN_ENV + '}' } } },
   }
   await writePrivateFile(path, `${JSON.stringify(merged, null, 2)}\n`)
   return { args: [], env: { [AGENT_MCP_TOKEN_ENV]: mcp.secret } }
@@ -196,7 +298,7 @@ async function prepareOpenCode(options: AgentActivationOptions): Promise<AgentAc
   const config: Record<string, unknown> = { $schema: 'https://opencode.ai/config.json' }
   if (mcp !== undefined) {
     config.mcp = {
-      acryl: {
+      [MCP_SERVER_NAME]: {
         type: 'remote',
         url: mcp.url,
         enabled: true,
@@ -227,6 +329,257 @@ async function prepareOpenCode(options: AgentActivationOptions): Promise<AgentAc
   const env: Record<string, string> = { OPENCODE_CONFIG: path, TMPDIR: tempDir, BUN_TMPDIR: tempDir }
   if (mcp !== undefined) env[AGENT_MCP_TOKEN_ENV] = mcp.secret
   return { args: [], env }
+}
+
+async function prepareGemini(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  if (mcp === undefined) return undefined
+  const home = homeOf(options.env)
+  const geminiHome = options.env.GEMINI_CLI_HOME?.trim() || (home === undefined ? undefined : join(home, '.gemini'))
+  if (geminiHome === undefined) return undefined
+  const path = join(geminiHome, 'settings.json')
+  const merged = await mergeJsonFile(path, 'Gemini', options.report, data => {
+    const servers = recordOf(data.mcpServers)
+    return {
+      ...data,
+      mcpServers: {
+        ...servers,
+        [MCP_SERVER_NAME]: { url: mcp.url, type: 'http', headers: { Authorization: bearer(mcp.secret) } },
+      },
+    }
+  })
+  return merged ? { args: [], env: {} } : undefined
+}
+
+async function prepareQwen(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  const root = modelProxyRoot(options.env)
+  const args: string[] = []
+  const env: Record<string, string> = {}
+  if (mcp !== undefined) {
+    const path = join(options.appHome, 'agent-activation', 'qwen-mcp.json')
+    const config = { mcpServers: { [MCP_SERVER_NAME]: { httpUrl: mcp.url, headers: { Authorization: bearer(mcp.secret) } } } }
+    await writePrivateFile(path, `${JSON.stringify(config)}\n`)
+    args.push('--mcp-config', path)
+  }
+  if (root !== undefined) {
+    env.OPENAI_BASE_URL = `${root}/v1`
+    env.OPENAI_MODEL = MODEL_PROXY_ALIAS
+    const key = options.env.DEEPSEEK_API_KEY?.trim()
+    if (key) env.OPENAI_API_KEY = key
+    args.push('--auth-type', 'openai')
+  }
+  return args.length === 0 && Object.keys(env).length === 0 ? undefined : { args, env }
+}
+
+async function prepareCopilot(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  if (mcp === undefined) return undefined
+  const path = join(options.appHome, 'agent-activation', 'copilot-mcp.json')
+  const config = {
+    mcpServers: {
+      [MCP_SERVER_NAME]: { tools: ['*'], type: 'http', url: mcp.url, headers: { Authorization: bearer(mcp.secret) } },
+    },
+  }
+  await writePrivateFile(path, `${JSON.stringify(config)}\n`)
+  return { args: ['--additional-mcp-config', `@${path}`], env: {} }
+}
+
+async function prepareAmp(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  if (mcp === undefined) return undefined
+  const path = join(options.appHome, 'agent-activation', 'amp-mcp.json')
+  const config = { [MCP_SERVER_NAME]: { type: 'http', url: mcp.url, headers: { Authorization: bearer(mcp.secret) } } }
+  await writePrivateFile(path, `${JSON.stringify(config)}\n`)
+  return { args: ['--mcp-config', path], env: {} }
+}
+
+async function prepareAider(options: AgentActivationOptions, cwd: string): Promise<AgentActivationResult | undefined> {
+  const args: string[] = []
+  const env: Record<string, string> = {}
+  const conventions = await readText(join(cwd, 'CONVENTIONS.md'))
+  if (conventions !== undefined && conventions !== READ_POINTER_TEXT && conventions !== POINTER_TEXT) args.push('--read', 'CONVENTIONS.md')
+  if (await pathExists(join(cwd, AGENTS_FILE))) args.push('--read', AGENTS_FILE)
+  const root = modelProxyRoot(options.env)
+  if (root !== undefined) {
+    env.AIDER_OPENAI_API_BASE = `${root}/v1`
+    env.AIDER_OPENAI_API_KEY = options.env.DEEPSEEK_API_KEY?.trim() ?? ''
+    args.push('--model', 'openai/' + MODEL_PROXY_ALIAS)
+  }
+  return args.length === 0 && Object.keys(env).length === 0 ? undefined : { args, env }
+}
+
+async function prepareGrok(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  const root = modelProxyRoot(options.env)
+  if (mcp === undefined && root === undefined) return undefined
+  const home = homeOf(options.env)
+  const grokHome = options.env.GROK_HOME?.trim() || (home === undefined ? undefined : join(home, '.grok'))
+  if (grokHome === undefined) return undefined
+  const blocks: string[] = []
+  if (mcp !== undefined) {
+    blocks.push([
+      '[mcp_servers.acryl]',
+      `url = ${JSON.stringify(mcp.url)}`,
+      'enabled = true',
+      '',
+      '[mcp_servers.acryl.headers]',
+      `Authorization = ${JSON.stringify('Bearer ${' + AGENT_MCP_TOKEN_ENV + '}')}`,
+    ].join('\n'))
+  }
+  if (root !== undefined) {
+    blocks.push([
+      '[model.acryl-box]',
+      `model = ${JSON.stringify(MODEL_PROXY_ALIAS)}`,
+      `base_url = ${JSON.stringify(`${root}/v1`)}`,
+      'name = "WebBoxes model proxy"',
+      'env_key = "DEEPSEEK_API_KEY"',
+      'api_backend = "chat_completions"',
+      'context_window = 128000',
+    ].join('\n'))
+  }
+  await writeMarkedFile(join(grokHome, 'config.toml'), blocks.join('\n\n'))
+  const env: Record<string, string> = {}
+  if (mcp !== undefined) env[AGENT_MCP_TOKEN_ENV] = mcp.secret
+  return root === undefined ? { args: [], env } : { args: ['--model', 'acryl-box'], env }
+}
+
+async function prepareVibe(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  const root = modelProxyRoot(options.env)
+  if (mcp === undefined && root === undefined) return undefined
+  const home = homeOf(options.env)
+  const vibeHome = options.env.VIBE_HOME?.trim() || (home === undefined ? undefined : join(home, '.vibe'))
+  if (vibeHome === undefined) return undefined
+  const blocks: string[] = []
+  if (mcp !== undefined) {
+    blocks.push([
+      '[[mcp_servers]]',
+      `name = ${JSON.stringify(MCP_SERVER_NAME)}`,
+      'transport = "http"',
+      `url = ${JSON.stringify(mcp.url)}`,
+      '',
+      '[mcp_servers.auth]',
+      'type = "static"',
+      `api_key_env = ${JSON.stringify(AGENT_MCP_TOKEN_ENV)}`,
+      'api_key_header = "Authorization"',
+      'api_key_format = "Bearer {token}"',
+    ].join('\n'))
+  }
+  if (root !== undefined) {
+    blocks.push([
+      '[[providers]]',
+      'name = "webbox"',
+      `api_base = ${JSON.stringify(`${root}/v1`)}`,
+      'api_key_env_var = "DEEPSEEK_API_KEY"',
+      '',
+      '[[models]]',
+      'name = "webbox-deepseek-flash"',
+      'provider = "webbox"',
+      `alias = ${JSON.stringify(MODEL_PROXY_ALIAS)}`,
+    ].join('\n'))
+  }
+  await writeMarkedFile(join(vibeHome, 'config.toml'), blocks.join('\n\n'))
+  const env: Record<string, string> = {}
+  if (mcp !== undefined) env[AGENT_MCP_TOKEN_ENV] = mcp.secret
+  if (root !== undefined) env.VIBE_ACTIVE_MODEL = MODEL_PROXY_ALIAS
+  return { args: [], env }
+}
+
+async function prepareCrush(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  const root = modelProxyRoot(options.env)
+  if (mcp === undefined && root === undefined) return undefined
+  const home = homeOf(options.env)
+  const xdg = options.env.XDG_CONFIG_HOME?.trim()
+  const crushDir = xdg ? join(xdg, 'crush') : home === undefined ? undefined : join(home, '.config', 'crush')
+  if (crushDir === undefined) return undefined
+  const lines: string[] = []
+  if (root !== undefined) {
+    lines.push(
+      `provider add webbox --type completions --base-url ${bashQuote(`${root}/v1`)} --api-key "$DEEPSEEK_API_KEY"`,
+      `model add webbox/${MODEL_PROXY_ALIAS} --name "DeepSeek Flash" --context-window 128000`,
+      `model large webbox/${MODEL_PROXY_ALIAS}`,
+      `model small webbox/${MODEL_PROXY_ALIAS}`,
+    )
+  }
+  if (mcp !== undefined) {
+    lines.push(
+      `mcp add ${MCP_SERVER_NAME} --type http --url ${bashQuote(mcp.url)} --header Authorization "Bearer $${AGENT_MCP_TOKEN_ENV}"`,
+    )
+  }
+  await writeMarkedFile(join(crushDir, 'crushrc'), lines.join('\n'))
+  const env: Record<string, string> = {}
+  if (mcp !== undefined) env[AGENT_MCP_TOKEN_ENV] = mcp.secret
+  return { args: [], env }
+}
+
+async function prepareDroid(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  if (mcp === undefined) return undefined
+  const home = homeOf(options.env)
+  const factoryHome = options.env.FACTORY_HOME?.trim() || (home === undefined ? undefined : join(home, '.factory'))
+  if (factoryHome === undefined) return undefined
+  const path = join(factoryHome, 'mcp.json')
+  const merged = await mergeJsonFile(path, 'Droid', options.report, data => {
+    const servers = recordOf(data.mcpServers)
+    return {
+      ...data,
+      mcpServers: {
+        ...servers,
+        [MCP_SERVER_NAME]: { url: mcp.url, headers: { Authorization: bearer(mcp.secret) }, disabled: false, type: 'http' },
+      },
+    }
+  })
+  return merged ? { args: [], env: {} } : undefined
+}
+
+function bearer(secret: string): string {
+  return `Bearer ${secret}`
+}
+
+function bashQuote(value: string): string {
+  return `'${value.replaceAll("'", "'\\''")}'`
+}
+
+function recordOf(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+}
+
+async function mergeJsonFile(
+  path: string,
+  label: string,
+  report: ((cause: unknown) => void) | undefined,
+  update: (data: Record<string, unknown>) => Record<string, unknown>,
+): Promise<boolean> {
+  const raw = await readText(path)
+  let data: Record<string, unknown> = {}
+  if (raw !== undefined && raw.trim() !== '') {
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not a JSON object')
+      data = parsed as Record<string, unknown>
+    } catch {
+      report?.(new Error(`${label}'s configuration at ${path} is not a JSON object, so ACRYL left it unchanged.`))
+      return false
+    }
+  }
+  await writePrivateFile(path, `${JSON.stringify(update(data), null, 2)}\n`)
+  return true
+}
+
+function withMarkedBlock(text: string, block: string): string {
+  const start = text.indexOf(MARKER_START)
+  const end = text.indexOf(MARKER_END)
+  const marked = `${MARKER_START}\n${block}\n${MARKER_END}\n`
+  if (start !== -1 && end > start) return `${text.slice(0, start)}${marked}${text.slice(end + MARKER_END.length).replace(/^\n/u, '')}`
+  if (text === '') return marked
+  return `${text.endsWith('\n') ? text : `${text}\n`}\n${marked}`
+}
+
+async function writeMarkedFile(path: string, block: string): Promise<void> {
+  const existing = await readText(path) ?? ''
+  await writePrivateFile(path, withMarkedBlock(existing, block))
 }
 
 function homeOf(env: NodeJS.ProcessEnv): string | undefined {
