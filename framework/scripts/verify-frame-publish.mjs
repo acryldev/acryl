@@ -71,6 +71,17 @@ const versionOf = new Map(
     return [published.get(folder), version]
   }),
 )
+// A frame package also depends on shared workspace packages (@acryldev/app-persistence, node-server, ...): their published ranges must name their own
+// versions, not the depending package's (a workspace:^ on app-persistence 0.2.0 once became ^0.7.0 on a blends-frame 0.7.0).
+const listedPackages = run('pnpm', ['-r', 'ls', '--json', '--depth', '-1'], {
+  cwd: resolve(root, '..'),
+})
+if (listedPackages.status !== 0) fail(`pnpm ls failed:\n${listedPackages.out}`)
+const workspaceVersions = new Map(
+  JSON.parse(listedPackages.stdout)
+    .filter((entry) => typeof entry.name === 'string' && typeof entry.version === 'string')
+    .map((entry) => [String(entry.name), String(entry.version)]),
+)
 
 const argv = process.argv.slice(2)
 const skipTests = argv.includes('--skip-tests')
@@ -267,7 +278,7 @@ function publishedManifest(folder, key) {
   const rename = (name) => sourceToPublished.get(name) ?? name
   const range = (name, value) => {
     if (typeof value !== 'string' || !value.startsWith('workspace:')) return value
-    const target = versionOf.get(rename(name)) ?? version
+    const target = versionOf.get(rename(name)) ?? workspaceVersions.get(rename(name)) ?? version
     if (value === 'workspace:*' || value === 'workspace:^') return `^${target}`
     if (value === 'workspace:~') return `~${target}`
     return value.slice('workspace:'.length)
