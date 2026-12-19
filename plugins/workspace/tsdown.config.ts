@@ -41,6 +41,7 @@ export default defineConfig([
   browserLayer('ui', 'src/client/ui.ts', [xtermCssPlugin()]),
   browserLayer('ui-core', 'src/client/ui-core.ts'),
   browserLayer('ui-terminal', 'src/client/ui-terminal.ts', [xtermCssPlugin()]),
+  browserLayer('ui-settings', 'src/client/ui-settings.ts'),
   {
     name: `${PACKAGE_NAME}/client`,
     entry: { client: 'src/client/index.ts' },

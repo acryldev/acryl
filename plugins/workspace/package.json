@@ -36,6 +36,10 @@
     "./ui/terminal": {
       "types": "./lib/types/client/ui-terminal.d.ts",
       "default": "./lib/ui-terminal.js"
+    },
+    "./ui/settings": {
+      "types": "./lib/types/client/ui-settings.d.ts",
+      "default": "./lib/ui-settings.js"
     }
   },
   "dsh": {

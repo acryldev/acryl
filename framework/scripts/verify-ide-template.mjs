@@ -1675,7 +1675,21 @@ async function checkTileInBrowser(url, origin, jar, output, mock, restartHost) {
           nativeVirtualKeyCode: 27,
         })
       await sleep(300)
-      // The frame's Settings gear (the top bar's launcher for DSH's own Settings modal) opens the dialog.
+      // The frame's Settings gear (the top bar's launcher for DSH's own Settings modal) opens the dialog. Settings > Agents and its styles are a
+      // lazy chunk requested when Settings first opens, never on the first page.
+      const agentsSettingsChunkPath = '/plugins/@acryldev/blends-frame/client.AgentsSettings.js'
+      const agentsSettingsChunkRequested = () =>
+        cdp
+          .events()
+          .filter(
+            (message) =>
+              message.method === 'Network.requestWillBeSent' &&
+              String(message.params?.request?.url ?? '').includes(agentsSettingsChunkPath),
+          )
+      if (agentsSettingsChunkRequested().length > 0)
+        fail(
+          `the page fetched the Settings > Agents chunk before Settings opened: ${String(agentsSettingsChunkRequested()[0].params.request.url)}`,
+        )
       const settingsOpen = await until(
         async () =>
           await evaluate(`(() => {
@@ -1692,6 +1706,43 @@ async function checkTileInBrowser(url, origin, jar, output, mock, restartHost) {
         const detail = await evaluate(`document.body.innerText.slice(0, 400)`)
         fail(`Settings did not open a dialog: ${JSON.stringify(detail)}`)
       }
+      const agentsSettingsResponse = await until(async () => {
+        if (agentsSettingsChunkRequested().length > 1)
+          fail(
+            `the Settings > Agents chunk was fetched ${String(agentsSettingsChunkRequested().length)} times`,
+          )
+        return cdp
+          .events()
+          .find(
+            (message) =>
+              message.method === 'Network.responseReceived' &&
+              String(message.params?.response?.url ?? '').includes(agentsSettingsChunkPath),
+          )
+      }, 10_000)
+      if (agentsSettingsChunkRequested().length !== 1 || agentsSettingsResponse === undefined)
+        fail(
+          `the Settings > Agents chunk was fetched ${String(agentsSettingsChunkRequested().length)} times (response: ${String(agentsSettingsResponse?.params?.response?.status ?? 'none')})`,
+        )
+      if (Number(agentsSettingsResponse.params.response.status) !== 200)
+        fail(
+          `the host served the Settings > Agents chunk ${String(agentsSettingsResponse.params.response.status)}`,
+        )
+      const agentsSection = await until(
+        async () =>
+          (await evaluate(`(() => {
+            const names = ['Agents', '智能体']
+            return [...document.querySelectorAll('[role=dialog] nav button')].some((candidate) => {
+              const label = (candidate.getAttribute('aria-label') ?? '').trim()
+              const text = (candidate.textContent ?? '').replace(/\\s+/g, ' ').trim()
+              return names.includes(label === '' ? text : label)
+            })
+          })()`)) === true
+            ? true
+            : undefined,
+        10_000,
+      )
+      if (agentsSection !== true) fail('Settings has no Agents section after opening')
+      log(`Settings opened and loaded ${agentsSettingsChunkPath} on demand with the Agents section`)
       // The dialog remembers a section (a runner's agent home opened it on General); the Models page is chosen the way the product's own
       // openSettingsSection does it: a button in the dialog's nav, by its accessible name in either shipped language.
       const modelsSection = await until(

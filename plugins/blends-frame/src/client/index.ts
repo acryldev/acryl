@@ -24,7 +24,7 @@ import { SpeakerNote, type SpeakerNoteProps } from './SpeakerNote.tsx'
 import { AskedBy } from './AskedBy.tsx'
 import { FrameStateStore, shouldReadOnTick } from './frame-state.ts'
 import { FILES_SEARCH_EVENT } from './FilesView.tsx'
-import { AgentsState, agentsSettingsPlugin, createWorkspaceAgentsApi, settingsSharedPlugin } from '@acryldev/workspace/ui/core'
+import { AgentsState, createWorkspaceAgentsApi } from '@acryldev/workspace/ui/core'
 import { ShortcutsRow } from './ShortcutsRow.tsx'
 import { createBranchesApi } from './branches.ts'
 import { BranchChatsStore, createBranchChatsApi } from './branch-chats.ts'
@@ -44,7 +44,7 @@ import { NameYourApp } from './NameYourApp.tsx'
 import { SelectionChip, type SelectionChipInjected } from './SelectionChip.tsx'
 import { SelectionStore, armSelection, carriesSelection, disarmSelection, handOffSelection } from './selection.ts'
 import { SettingsExpand } from './SettingsExpand.tsx'
-import { SettingsLauncher } from './SettingsLauncher.tsx'
+import { createSettingsLauncher } from './SettingsLauncher.tsx'
 import { installFrameStyles } from './styles.ts'
 import { inspectCordisContext } from '../graph-inspect.ts'
 import { createGraphApi } from './graph-api.ts'
@@ -291,7 +291,6 @@ export function apply(ctx: ClientContext): void {
     window.addEventListener('keydown', quickOpen, true)
     return () => { window.removeEventListener('keydown', quickOpen, true) }
   }, '@acryldev/blends-frame: quick open')
-  ctx.slots.inject('settings.launcher', () => ctx.slots.register({ name: 'settings.launcher' }, SettingsLauncher))
   // Settings' header: a button that makes the window fill the browser window (DSH's list slot, between "Open configuration file" and the close button).
   ctx.slots.inject('settings.action', () => ctx.slots.register({ name: 'settings.action', id: 'blends-expand', order: 20 }, SettingsExpand))
   ctx.effect(() => {
@@ -374,11 +373,21 @@ export function apply(ctx: ClientContext): void {
     }
   }, '@acryldev/blends-frame: the chat on screen is the checked-out branch\'s')
 
-  // Settings → Agents: the workspace's own section, on the workspace Host's agent routes.
+  // Settings → Agents: the workspace's own section, on the workspace Host's agent routes. The section and its styles live in a lazy chunk loaded
+  // when Settings first opens, so the first page pays neither the section UI nor its stylesheet.
   const agents = new AgentsState(createWorkspaceAgentsApi())
   ctx.effect(() => { void agents.refresh(); return () => {} }, '@acryldev/blends-frame: load the agents')
-  ctx.plugin(settingsSharedPlugin())
-  ctx.plugin(agentsSettingsPlugin(agents))
+  let agentsSettings: Promise<void> | undefined
+  const openAgentsSettings = (): void => {
+    agentsSettings ??= import('./AgentsSettings.ts').then(({ agentsSettingsPlugin, settingsSharedPlugin }) => {
+      ctx.plugin(settingsSharedPlugin())
+      ctx.plugin(agentsSettingsPlugin(agents))
+    }).catch((cause: unknown) => {
+      agentsSettings = undefined
+      console.error('@acryldev/blends-frame: Settings > Agents could not be loaded', cause)
+    })
+  }
+  ctx.slots.inject('settings.launcher', () => ctx.slots.register({ name: 'settings.launcher' }, createSettingsLauncher(openAgentsSettings)))
 
   // Settings → Plugins: the app's plugins, each with its switch, and the frame's own; the Host starts the app's plugins again after a switch.
   const appPlugins = createAppPluginsApi()

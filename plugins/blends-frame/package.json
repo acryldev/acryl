@@ -117,7 +117,8 @@
         "./lib/index.js",
         "./lib/client.js",
         "./lib/client.GraphView.js",
-        "./lib/client.TerminalRuntime.js"
+        "./lib/client.TerminalRuntime.js",
+        "./lib/client.AgentsSettings.js"
       ]
     },
     "surfaces": [

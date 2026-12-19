@@ -623,7 +623,11 @@ try {
   if (own.status !== 0) fail(`acrylblends own blends-frame failed:\n${own.out.slice(-4000)}`)
   const owned = join(app, 'plugins', 'blends-frame')
   const ownedEntry = join(owned, 'lib', 'client.js')
-  const ownedChunks = ['client.GraphView.js', 'client.TerminalRuntime.js']
+  const ownedChunks = [
+    'client.GraphView.js',
+    'client.TerminalRuntime.js',
+    'client.AgentsSettings.js',
+  ]
   if (!existsSync(ownedEntry) || ownedChunks.some((name) => !existsSync(join(owned, 'lib', name))))
     fail(
       `the owned build did not emit client.js and its chunks: ${readdirSync(join(owned, 'lib')).join(', ')}`,
@@ -638,6 +642,8 @@ try {
   if (ownedEntrySource.includes('cytoscape')) fail('the owned build entry still carries cytoscape')
   if (ownedEntrySource.includes('dshWorkspaceXtermScreen'))
     fail('the owned build entry still carries xterm')
+  if (ownedEntrySource.includes('dshAgentsSection'))
+    fail('the owned build entry still carries the Settings > Agents section')
   if (
     !readFileSync(join(app, 'cordis.patch.yml'), 'utf8').includes(
       './plugins/blends-frame/lib/index.js',
@@ -690,7 +696,12 @@ try {
     if (!/content-encoding:\s*br\b/iu.test(headers))
       fail(`the host did not brotli-compress the owned ${name} chunk: ${headers.slice(0, 600)}`)
     const chunkSource = brotliDecompressSync(readFileSync(bodyFile)).toString('utf8')
-    const expected = name === 'client.GraphView.js' ? 'cytoscape' : 'dshWorkspaceXtermScreen'
+    const expected =
+      name === 'client.GraphView.js'
+        ? 'cytoscape'
+        : name === 'client.TerminalRuntime.js'
+          ? 'dshWorkspaceXtermScreen'
+          : 'dshAgentsSection'
     if (!chunkSource.includes(expected) || !chunkSource.includes(`chunk:\`${name}\``))
       fail(`the served owned chunk ${name} is not the expected chunk`)
   }
