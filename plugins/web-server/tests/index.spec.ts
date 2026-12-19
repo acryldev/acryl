@@ -118,6 +118,37 @@ describe('@acryldev/web-server', () => {
     await fiber.dispose()
   })
 
+  it('counts live upgraded sockets per path until they close', async () => {
+    const ctx = await boot()
+    ctx.nodeServer.upgrades()
+    const port = Number(new URL(ctx.nodeServer.url).port)
+    const fiber = await owner(ctx, (inner) => {
+      inner.webServer.registerUpgrade({
+        path: '/api/live-count',
+        handler: (_req, socket) => {
+          socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n')
+          socket.resume()
+        },
+      })
+    })
+    let emptied = 0
+    const stopEmptied = ctx.webServer.onUpgradesEmpty('/api/live-count', () => { emptied += 1 })
+    expect(ctx.webServer.liveUpgrades('/api/live-count')).toBe(0)
+    const client = connect(port, '127.0.0.1')
+    const opened = new Promise<void>((resolve) => { client.once('data', () => { resolve() }) })
+    client.write('GET /api/live-count HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n')
+    await opened
+    expect(ctx.webServer.liveUpgrades('/api/live-count')).toBe(1)
+    client.resetAndDestroy()
+    const deadline = Date.now() + 2_000
+    while (ctx.webServer.liveUpgrades('/api/live-count') !== 0 && Date.now() < deadline)
+      await new Promise((done) => setTimeout(done, 20))
+    expect(ctx.webServer.liveUpgrades('/api/live-count')).toBe(0)
+    expect(emptied).toBe(1)
+    stopEmptied()
+    await fiber.dispose()
+  }, 15_000)
+
   it('applies index taps in order while their owner lives', async () => {
     const ctx = await boot()
     const fiber = await owner(ctx, (inner) => {

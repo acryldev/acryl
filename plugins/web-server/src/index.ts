@@ -83,6 +83,10 @@ export interface WebServerService {
   register(route: WebServerRoute): () => void
   /** Claim `route.path` for an upgrade until the returned remover runs or the calling plugin unloads. */
   registerUpgrade(route: WebServerUpgradeRoute): () => void
+  /** How many admitted upgraded sockets a claimed path currently holds (live page connections on DSH's gateway stream mux). */
+  liveUpgrades(path: string): number
+  /** Call `listener` when the last upgraded socket on `path` closes; returns its remover. */
+  onUpgradesEmpty(path: string, listener: () => void): () => void
   /** Transform the served index document while the caller lives; returns its remover. */
   tapIndex(transform: IndexTap): () => void
   /** The document with the structured injection rows (the client modules' boot wire) for `peer`, then every live tap applied. */
@@ -202,6 +206,10 @@ export class WebServer extends Service implements WebServerService {
   private readonly taps: IndexTap[] = []
   /** Compressed immutable responses (built assets and plugin bundles) shared by all routes of this host. */
   private readonly compressed = new CompressedCache()
+  /** Open upgraded sockets by claimed path, counted for live-connection checks such as lazy client rows. */
+  private readonly upgrades = new Map<string, Set<Duplex>>()
+  /** Listeners notified when a path's last live upgraded socket closes. */
+  private readonly upgradeEmptyListeners = new Map<string, Set<() => void>>()
 
   constructor(ctx: Context) {
     super(ctx, 'webServer')
@@ -236,6 +244,20 @@ export class WebServer extends Service implements WebServerService {
     } satisfies RawUpgradeRoute)
     this.ctx.effect(() => () => { remove() }, `@acryldev/web-server: upgrade ${route.path}`)
     return remove
+  }
+
+  liveUpgrades(path: string): number {
+    return this.upgrades.get(path)?.size ?? 0
+  }
+
+  onUpgradesEmpty(path: string, listener: () => void): () => void {
+    const listeners = this.upgradeEmptyListeners.get(path) ?? new Set<() => void>()
+    this.upgradeEmptyListeners.set(path, listeners)
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+      if (listeners.size === 0) this.upgradeEmptyListeners.delete(path)
+    }
   }
 
   tapIndex(transform: IndexTap): () => void {
@@ -388,6 +410,19 @@ export class WebServer extends Service implements WebServerService {
         socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
         return
       }
+      const live = this.upgrades.get(route.path) ?? new Set<Duplex>()
+      this.upgrades.set(route.path, live)
+      live.add(socket)
+      const release = (): void => {
+        if (!live.delete(socket)) return
+        if (live.size !== 0) return
+        this.upgrades.delete(route.path)
+        for (const listener of this.upgradeEmptyListeners.get(route.path) ?? []) {
+          try { listener() } catch {}
+        }
+      }
+      socket.once('close', release)
+      socket.once('error', release)
       await (this.ctx as unknown as {
         waterfall(...args: unknown[]): Promise<void>
       }).waterfall(this, 'webserver/upgrade', req, socket, head, admission.peer, async () => {
