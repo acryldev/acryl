@@ -4,11 +4,8 @@
  * search, a file opens as its own tab) and Git. There is no Browser: the canvas is the browser. The chat has History at its top left.
  */
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Component, Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { FrameState } from '../contract.ts'
-import { FilesView } from './FilesView.tsx'
-import { FileView } from './FileView.tsx'
-import { GitView } from './GitView.tsx'
 import { NEW_CHAT } from './chats.ts'
 import type { ChatsPort } from './LeftPanel.tsx'
 import { historyGroups, type BranchChatsPort } from './branch-chats.ts'
@@ -19,6 +16,28 @@ import { TerminalView } from './TerminalView.tsx'
 import type { FrameTools } from './tools.ts'
 import { chatTime, type VersionsPort } from './versions.ts'
 import type { GitSyncPort } from './git-sync.ts'
+import { FILES_SEARCH_EVENT } from './files-search-event.ts'
+import { RemoteSync } from './RemoteSync.tsx'
+
+/** The Files, file and Git views (with their workspace route clients) stay out of the entry bundle until one of their tabs is shown. */
+const LazyFilesView = lazy(async () => ({ default: (await import('./ToolViews.tsx')).FilesView }))
+const LazyFileView = lazy(async () => ({ default: (await import('./ToolViews.tsx')).FileView }))
+const LazyGitView = lazy(async () => ({ default: (await import('./ToolViews.tsx')).GitView }))
+
+/** React.lazy keeps a rejected chunk load for the life of the page: say what happened instead of a blank tab. */
+class ToolsChunkBoundary extends Component<{ readonly children: ReactNode }, { readonly failed: boolean }> {
+  override state = { failed: false }
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true }
+  }
+
+  override render() {
+    return this.state.failed ? (
+      <p className="acrylBlendsPanelEmpty" role="status">The Files and Git tools could not be loaded.</p>
+    ) : this.props.children
+  }
+}
 
 const HistoryIcon = () => (
   <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
@@ -413,19 +432,34 @@ export function RightPanel({ chats, tabs, tools, agents, versions, gitSync, stat
           {active.kind === 'pty' && <p className="acrylBlendsPtyNote">{PTY_NOTE}</p>}
         </>
       )}
-      {active?.kind === 'files' && root !== undefined && (
-        <FilesView
-          files={tools.files}
-          root={root}
-          // The file open as a tab (the latest one): the tree shows where it is.
-          current={visible.findLast(tab => tab.kind === 'file')?.path}
-          openFile={(path) => { tabs.open(fileTab(path)) }}
-        />
-      )}
-      {active?.kind === 'file' && root !== undefined && <FileView key={active.path} files={tools.files} root={root} path={active.path} />}
-      {active?.kind === 'git' && root !== undefined && (
-        <GitView git={tools.git} versions={versions} sync={gitSync} root={root} revision={`${state?.head ?? ''}:${String(state?.unsaved ?? '')}`} />
-      )}
+      <ToolsChunkBoundary>
+        {active?.kind === 'files' && root !== undefined && (
+          <Suspense fallback={<p className="acrylBlendsPanelEmpty" role="status">Loading files…</p>}>
+            <LazyFilesView
+              root={root}
+              searchEvent={FILES_SEARCH_EVENT}
+              // The file open as a tab (the latest one): the tree shows where it is.
+              current={visible.findLast(tab => tab.kind === 'file')?.path}
+              openFile={(path) => { tabs.open(fileTab(path)) }}
+            />
+          </Suspense>
+        )}
+        {active?.kind === 'file' && root !== undefined && (
+          <Suspense fallback={<p className="acrylBlendsPanelEmpty" role="status">Loading the file…</p>}>
+            <LazyFileView key={active.path} root={root} path={active.path} />
+          </Suspense>
+        )}
+        {active?.kind === 'git' && root !== undefined && (
+          <Suspense fallback={<p className="acrylBlendsPanelEmpty" role="status">Loading changes…</p>}>
+            <LazyGitView
+              versions={versions}
+              remote={<RemoteSync sync={gitSync} root={root} revision={`${state?.head ?? ''}:${String(state?.unsaved ?? '')}`} />}
+              root={root}
+              revision={`${state?.head ?? ''}:${String(state?.unsaved ?? '')}`}
+            />
+          </Suspense>
+        )}
+      </ToolsChunkBoundary>
     </>
   )
 }

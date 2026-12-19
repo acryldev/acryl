@@ -40,6 +40,14 @@
     "./ui/settings": {
       "types": "./lib/types/client/ui-settings.d.ts",
       "default": "./lib/ui-settings.js"
+    },
+    "./ui/files": {
+      "types": "./lib/types/client/ui-files.d.ts",
+      "default": "./lib/ui-files.js"
+    },
+    "./ui/git": {
+      "types": "./lib/types/client/ui-git.d.ts",
+      "default": "./lib/ui-git.js"
     }
   },
   "dsh": {

@@ -27,7 +27,9 @@
       "@acryldev/workspace/ui": ["../plugins/workspace/src/client/ui.ts"],
       "@acryldev/workspace/ui/core": ["../plugins/workspace/src/client/ui-core.ts"],
       "@acryldev/workspace/ui/terminal": ["../plugins/workspace/src/client/ui-terminal.ts"],
-      "@acryldev/workspace/ui/settings": ["../plugins/workspace/src/client/ui-settings.ts"]
+      "@acryldev/workspace/ui/settings": ["../plugins/workspace/src/client/ui-settings.ts"],
+      "@acryldev/workspace/ui/files": ["../plugins/workspace/src/client/ui-files.ts"],
+      "@acryldev/workspace/ui/git": ["../plugins/workspace/src/client/ui-git.ts"]
     }
   },
   "include": [

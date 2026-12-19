@@ -1882,6 +1882,19 @@ async function checkTileInBrowser(url, origin, jar, output, mock, restartHost) {
           item.click()
           return true
         })()`)
+      const toolsChunkPath = '/plugins/@acryldev/blends-frame/client.ToolViews.js'
+      const toolsChunkRequested = () =>
+        cdp
+          .events()
+          .filter(
+            (message) =>
+              message.method === 'Network.requestWillBeSent' &&
+              String(message.params?.request?.url ?? '').includes(toolsChunkPath),
+          )
+      if (toolsChunkRequested().length > 0)
+        fail(
+          `the page fetched the Files/Git chunk before either tab opened: ${String(toolsChunkRequested()[0].params.request.url)}`,
+        )
       const tools = await until(async () => {
         if ((await openPlus()) !== true) return undefined
         const items = await evaluate(
@@ -1904,6 +1917,25 @@ async function checkTileInBrowser(url, origin, jar, output, mock, restartHost) {
         return snapshot?.search === true ? snapshot : undefined
       }, 20_000)
       if (files === undefined) fail('the Files tab did not open with its search')
+      const toolsChunkResponse = await until(async () => {
+        if (toolsChunkRequested().length > 1)
+          fail(`the Files/Git chunk was fetched ${String(toolsChunkRequested().length)} times`)
+        return cdp
+          .events()
+          .find(
+            (message) =>
+              message.method === 'Network.responseReceived' &&
+              String(message.params?.response?.url ?? '').includes(toolsChunkPath),
+          )
+      }, 10_000)
+      if (toolsChunkRequested().length !== 1 || toolsChunkResponse === undefined)
+        fail(
+          `the Files/Git chunk was fetched ${String(toolsChunkRequested().length)} times (response: ${String(toolsChunkResponse?.params?.response?.status ?? 'none')})`,
+        )
+      if (Number(toolsChunkResponse.params.response.status) !== 200)
+        fail(
+          `the host served the Files/Git chunk ${String(toolsChunkResponse.params.response.status)}`,
+        )
       // The search reads the app's own folder: package.json is in every template.
       await evaluate(setInputValue('input[aria-label="Search files"]', 'package.json'))
       const found = await until(async () => {
@@ -1915,7 +1947,9 @@ async function checkTileInBrowser(url, origin, jar, output, mock, restartHost) {
           : undefined
       }, 15_000)
       if (found === undefined) fail('the Files search did not find package.json in the app')
-      log(`the Files tab searches the app's own files (${found.slice(0, 3).join(', ')})`)
+      log(
+        `the Files tab searches the app's own files (${found.slice(0, 3).join(', ')}) and loaded ${toolsChunkPath} on demand`,
+      )
       if ((await openPlus()) !== true) fail('the + menu did not open again')
       if ((await pick('Git')) !== true) fail('the + menu has no Git item')
       const git = await until(async () => {
@@ -1933,6 +1967,10 @@ async function checkTileInBrowser(url, origin, jar, output, mock, restartHost) {
         }))()`)
         fail(`the Git tab did not open with its history: ${JSON.stringify(detail)}`)
       }
+      if (toolsChunkRequested().length !== 1)
+        fail(
+          `the Files/Git chunk was fetched ${String(toolsChunkRequested().length)} times after the Git tab`,
+        )
       log("the Git tab shows the app's changes and versions")
 
       // A terminal tab runs a real PTY in the right panel (mockup scenario 3's tool half; starting Claude itself is the trust-prompt case the driver

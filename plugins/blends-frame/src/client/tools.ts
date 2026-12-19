@@ -1,17 +1,10 @@
 /**
- * The right panel's tools, from the workspace's reusable client layers (`@acryldev/workspace/ui`): the live terminal sessions and the PTY, files and
- * git routes its Host half serves (run by this frame's Host, see `../index.ts`). Built once per client activation; the effect that builds it
- * releases the sessions. The terminal runtime (xterm) is its own lazy chunk, loaded when a terminal or PTY tab first needs a session.
+ * The right panel's terminal tools, from the workspace's reusable client layers: the live terminal sessions and the PTY route client its Host half
+ * serves (run by this frame's Host, see `../index.ts`). Built once per client activation; the effect that builds it releases the sessions. The
+ * terminal runtime (xterm) is its own lazy chunk, loaded when a terminal or PTY tab first needs a session.
  */
 
-import {
-  createWorkspaceFilesApi,
-  createWorkspaceGitApi,
-  createWorkspacePtyApi,
-  type WorkspaceFilesApi,
-  type WorkspaceGitApi,
-  type WorkspacePtyApi,
-} from '@acryldev/workspace/ui/core'
+import { createWorkspacePtyApi, type WorkspacePtyApi } from '@acryldev/workspace/ui/core'
 import type { TerminalSession } from '@acryldev/workspace/ui/terminal'
 
 export interface FrameTerminals {
@@ -28,8 +21,6 @@ export interface FrameTerminals {
 export interface FrameTools {
   readonly terminals: FrameTerminals
   readonly pty: WorkspacePtyApi
-  readonly files: WorkspaceFilesApi
-  readonly git: WorkspaceGitApi
 }
 
 /** @param watching - whether this page's person only watches the box: their terminals follow the read-only stream. */
@@ -79,8 +70,6 @@ export function createFrameTools(watching: () => boolean = () => false): FrameTo
       },
     },
     pty: createWorkspacePtyApi(),
-    files: createWorkspaceFilesApi(),
-    git: createWorkspaceGitApi(),
   }
 }
 

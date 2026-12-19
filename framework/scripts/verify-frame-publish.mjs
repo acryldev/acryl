@@ -627,6 +627,7 @@ try {
     'client.GraphView.js',
     'client.TerminalRuntime.js',
     'client.AgentsSettings.js',
+    'client.ToolViews.js',
   ]
   if (!existsSync(ownedEntry) || ownedChunks.some((name) => !existsSync(join(owned, 'lib', name))))
     fail(
@@ -644,6 +645,8 @@ try {
     fail('the owned build entry still carries xterm')
   if (ownedEntrySource.includes('dshAgentsSection'))
     fail('the owned build entry still carries the Settings > Agents section')
+  if (ownedEntrySource.includes('Search files'))
+    fail('the owned build entry still carries the Files and Git tools')
   if (
     !readFileSync(join(app, 'cordis.patch.yml'), 'utf8').includes(
       './plugins/blends-frame/lib/index.js',
@@ -701,7 +704,9 @@ try {
         ? 'cytoscape'
         : name === 'client.TerminalRuntime.js'
           ? 'dshWorkspaceXtermScreen'
-          : 'dshAgentsSection'
+          : name === 'client.AgentsSettings.js'
+            ? 'dshAgentsSection'
+            : 'Search files'
     if (!chunkSource.includes(expected) || !chunkSource.includes(`chunk:\`${name}\``))
       fail(`the served owned chunk ${name} is not the expected chunk`)
   }

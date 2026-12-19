@@ -13,6 +13,8 @@ const terminalChunkName = 'client.TerminalRuntime.js'
 const terminalChunkPath = join(lib, terminalChunkName)
 const settingsChunkName = 'client.AgentsSettings.js'
 const settingsChunkPath = join(lib, settingsChunkName)
+const toolChunkName = 'client.ToolViews.js'
+const toolChunkPath = join(lib, toolChunkName)
 
 interface Registration {
   readonly id: string
@@ -29,17 +31,20 @@ function registrationOf(source: string): Registration {
 
 describe.skipIf(!existsSync(entryPath))('the built client chunk split', () => {
   it('keeps the graph and cytoscape out of the entry bundle', () => {
-    expect(readdirSync(lib).filter((name) => /^client\..+\.js$/u.test(name)).sort()).toEqual([chunkName, terminalChunkName, settingsChunkName].sort())
+    expect(readdirSync(lib).filter((name) => /^client\..+\.js$/u.test(name)).sort()).toEqual([chunkName, terminalChunkName, settingsChunkName, toolChunkName].sort())
     const entry = readFileSync(entryPath, 'utf8')
     expect(entry).toMatch(/require\.async\([`"']\.\/client\.GraphView\.js[`"']\)/u)
     expect(entry).toMatch(/require\.async\([`"']\.\/client\.TerminalRuntime\.js[`"']\)/u)
     expect(entry).toMatch(/require\.async\([`"']\.\/client\.AgentsSettings\.js[`"']\)/u)
+    expect(entry).toMatch(/require\.async\([`"']\.\/client\.ToolViews\.js[`"']\)/u)
     expect(entry).not.toContain('cytoscape')
     expect(entry).not.toContain('acrylBlendsGraphCanvas')
     expect(entry).not.toContain('dshWorkspaceXtermScreen')
     expect(entry).not.toContain('xterm-dom-renderer')
     expect(entry).not.toContain('dshAgentsSection')
     expect(entry).not.toContain('Add your own agent')
+    expect(entry).not.toContain('Search files')
+    expect(entry).not.toContain('/api/acryl-workspace/files')
     expect(entry).not.toMatch(/Promise\.resolve\(\)\.then\(\(\)\s*=>\s*require\(/u)
 
     const entryRegistration = registrationOf(entry)
@@ -81,6 +86,20 @@ describe.skipIf(!existsSync(entryPath))('the built client chunk split', () => {
     expect(settingsChunk).not.toMatch(/require\((['"])\.\//u)
   })
 
+  it('keeps the Files and Git tools in their own chunk', () => {
+    const toolChunk = readFileSync(toolChunkPath, 'utf8')
+    expect(toolChunk).toContain('Search files')
+    expect(toolChunk).toContain('/api/acryl-workspace/files')
+    const registration = registrationOf(toolChunk)
+    expect(registration.id).toBe('@acryldev/blends-frame')
+    expect(registration.chunk).toBe(toolChunkName)
+    expect(typeof registration.factory).toBe('function')
+    expect(
+      [...new Set([...toolChunk.matchAll(/require\("([^"]+)"\)/gu)].map((match) => match[1]))].sort(),
+    ).toEqual(['@acryldev/versions/client', 'react', 'react/jsx-runtime'])
+    expect(toolChunk).not.toMatch(/require\((['"])\.\//u)
+  })
+
   it('keeps the chunks self-contained and ships them in the package', () => {
     const chunk = readFileSync(chunkPath, 'utf8')
     expect([...new Set([...chunk.matchAll(/require\("([^"]+)"\)/gu)].map((match) => match[1]))].sort()).toEqual(['react', 'react/jsx-runtime'])
@@ -95,5 +114,6 @@ describe.skipIf(!existsSync(entryPath))('the built client chunk split', () => {
     expect(manifest.acryl?.artifacts?.plugins).toContain(`./lib/${chunkName}`)
     expect(manifest.acryl?.artifacts?.plugins).toContain(`./lib/${terminalChunkName}`)
     expect(manifest.acryl?.artifacts?.plugins).toContain(`./lib/${settingsChunkName}`)
+    expect(manifest.acryl?.artifacts?.plugins).toContain(`./lib/${toolChunkName}`)
   })
 })

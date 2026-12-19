@@ -4,11 +4,8 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { FileEntry, WorkspaceFilesApi } from '@acryldev/workspace/ui'
+import type { FileEntry, WorkspaceFilesApi } from '@acryldev/workspace/ui/files'
 import { displayMatch, fuzzySearch } from './fuzzy.ts'
-
-/** The window event ⌘P sends: the Files tab is shown and its search takes the keys. */
-export const FILES_SEARCH_EVENT = 'acryl-blends:files-search'
 
 /** How many files the search reads before it stops walking; an app is far smaller. */
 const MAX_INDEXED_FILES = 5000
@@ -16,6 +13,8 @@ const MAX_INDEXED_FILES = 5000
 export interface FilesViewProps {
   readonly files: WorkspaceFilesApi
   readonly root: string
+  /** The window event ⌘P sends: the Files tab is shown and its search takes the keys. */
+  readonly searchEvent: string
   /** The file open as a tab, if any: its folders are expanded and its row marked. */
   readonly current?: string | undefined
   readonly openFile: (path: string) => void
@@ -47,7 +46,7 @@ export function foldersAbove(path: string): string[] {
   return parts.map((_, at) => parts.slice(0, at + 1).join('/'))
 }
 
-export function FilesView({ files, root, current, openFile }: FilesViewProps) {
+export function FilesView({ files, root, searchEvent, current, openFile }: FilesViewProps) {
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(0)
   const [index, setIndex] = useState<readonly string[] | undefined>(undefined)
@@ -75,10 +74,10 @@ export function FilesView({ files, root, current, openFile }: FilesViewProps) {
 
   useEffect(() => {
     const focus = () => { search.current?.focus(); search.current?.select() }
-    window.addEventListener(FILES_SEARCH_EVENT, focus)
+    window.addEventListener(searchEvent, focus)
     focus()
-    return () => { window.removeEventListener(FILES_SEARCH_EVENT, focus) }
-  }, [])
+    return () => { window.removeEventListener(searchEvent, focus) }
+  }, [searchEvent])
 
   const matches = useMemo(() => fuzzySearch(query, index ?? [], 8), [query, index])
   useEffect(() => { setSelected(0) }, [query])
