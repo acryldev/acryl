@@ -23,7 +23,7 @@
     "build:frame": "node scripts/build-frame.mjs",
     "verify:frame-publish": "node --import ./scripts/workspace-source.mjs scripts/verify-frame-publish.mjs",
     "verify:ide-template": "node --import ./scripts/workspace-source.mjs scripts/verify-ide-template.mjs blank",
-    "check": "pnpm run lint && pnpm run verify:workflows && pnpm run build && pnpm run verify:framework && pnpm run verify:secrets && pnpm run typecheck && pnpm run typecheck:packages && pnpm run test && pnpm run verify:scaffolder && pnpm run verify:core-boundary && pnpm run verify:ide-host && pnpm run verify:ide-template && pnpm run verify:byo && pnpm run verify:panel && pnpm run verify:door && pnpm run verify:dev-install && pnpm run verify:production && pnpm run verify:driver-pty && pnpm run verify:packed && pnpm run verify:tarball && pnpm run verify:vitest-peer",
+    "check": "pnpm run lint && pnpm run verify:workflows && pnpm run build && pnpm run verify:framework && pnpm run verify:secrets && pnpm run typecheck && pnpm run typecheck:packages && pnpm run test && pnpm run verify:scaffolder && pnpm run verify:core-boundary && pnpm run verify:ide-host && pnpm run verify:ide-template && pnpm run verify:byo && pnpm run verify:panel && pnpm run verify:door && pnpm run verify:dev-install && pnpm run verify:production && pnpm run verify:driver-pty && pnpm run verify:packed && pnpm run verify:npm-install && pnpm run verify:tarball && pnpm run verify:vitest-peer",
     "verify:model": "node scripts/verify-real-model.mjs",
     "verify:framework": "node scripts/stage-framework.mjs --check",
     "verify:secrets": "node scripts/verify-docs-secrets.mjs",
@@ -38,6 +38,7 @@
     "verify:vitest-peer": "node scripts/verify-vitest-peer.mjs",
     "verify:create": "node scripts/verify-create-npm.mjs",
     "verify:packed": "node scripts/verify-packed.mjs",
+    "verify:npm-install": "node scripts/verify-npm-install.mjs",
     "verify:tarball": "node scripts/verify-tarball.mjs",
     "typecheck:packages": "pnpm -r --if-present --filter=./packages/* --filter=@acryldev/db --filter=@acryldev/db-sqlite --filter=@acryldev/door --filter=@acryldev/inspect --filter=@acryldev/kv --filter=@acryldev/kv-db --filter=@acryldev/kv-json --filter=@acryldev/node-server --filter=@acryldev/page --filter=@acryldev/router --filter=@acryldev/router-http --filter=@acryldev/state --filter=@acryldev/web-server --filter=@acryldev/app-context --filter=@acryldev/blends-frame --filter=@acryldev/versions run typecheck"
   },

@@ -153,3 +153,54 @@ export function pinUnpublishedPackages(app, repoRoot, packInto, log = () => {}, 
   log(`not on npm yet, so installed from this checkout's packed tarballs: ${names.join(', ')}`)
   return names
 }
+
+/**
+ * Point `app` at this checkout's packed tarballs for every @acryldev workspace package it reaches, whether or not npm has that version.
+ * The pre-publish npm check uses it so the app installs from the tarballs this release would publish, while external packages (DSH,
+ * skill-mcp-manager) still come from npm and their peer ranges are resolved by npm. `except` names packages the caller installs another way.
+ * Returns the `name@version` of each package pinned.
+ */
+export function pinWorkspaceTarballs(app, repoRoot, packInto, log = () => {}, except = []) {
+  if (!workspaceByRoot.has(repoRoot)) workspaceByRoot.set(repoRoot, workspacePackages(repoRoot))
+  const workspace = workspaceByRoot.get(repoRoot)
+  const file = join(app, 'package.json')
+  const manifest = JSON.parse(readFileSync(file, 'utf8'))
+  const direct = {
+    ...manifest.devDependencies,
+    ...manifest.optionalDependencies,
+    ...manifest.dependencies,
+  }
+  const reached = new Set()
+  const walk = (name) => {
+    const entry = workspace.get(name)
+    if (reached.has(name) || entry === undefined) return
+    reached.add(name)
+    const own = JSON.parse(readFileSync(join(entry.path, 'package.json'), 'utf8'))
+    for (const field of ['dependencies', 'peerDependencies', 'optionalDependencies'])
+      for (const dependency of Object.keys(own[field] ?? {})) walk(dependency)
+  }
+  for (const name of Object.keys(direct)) walk(name)
+  const pinned = {}
+  for (const name of [...reached].sort()) {
+    if (except.includes(name)) continue
+    const entry = workspace.get(name)
+    const tarball = join(packInto, `${name.slice(1).replace('/', '-')}-${entry.version}.tgz`)
+    if (!existsSync(tarball)) {
+      const made = run('pnpm', ['pack', '--pack-destination', packInto], entry.path)
+      if (made.status !== 0 || !existsSync(tarball))
+        throw new Error(
+          `pnpm pack of ${name}@${entry.version} wrote no ${tarball}:\n${made.stdout}${made.stderr}`,
+        )
+    }
+    pinned[name] = `file:${tarball.replaceAll('\\', '/')}`
+  }
+  if (Object.keys(pinned).length === 0) return []
+  for (const field of ['dependencies', 'devDependencies', 'optionalDependencies'])
+    for (const name of Object.keys(manifest[field] ?? {}))
+      if (pinned[name] !== undefined) manifest[field][name] = pinned[name]
+  manifest.overrides = { ...manifest.overrides, ...pinned }
+  writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`)
+  const names = Object.keys(pinned).map((name) => `${name}@${workspace.get(name).version}`)
+  log(`installed from this checkout's packed tarballs: ${names.join(', ')}`)
+  return names
+}

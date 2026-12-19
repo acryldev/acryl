@@ -13,6 +13,7 @@
 # The version is the CLI's package.json version. Run it from an acryl checkout whose HEAD is a landed main commit (clean tree, on origin/main).
 # Checks: every @acryldev dependency of the CLI, the library plugins, the frame (framework/frame/packages.json), the templates, ADE and Control
 # Center is on npm with the same content or is packed and published first, in dependency order; a package whose npm copy differs at the same
+# A freshly scaffolded app must then install with npm from the packed tarballs (node framework/scripts/verify-npm-install.mjs) before anything is published.
 # version, or whose prepack check fails, stops the release; so does any tarball that imports the CLI by its alias (a bin with no exports).
 # Order: missing @acryldev packages, then the two (the acryldevadmin npm account). The short names acrylblends and create-acrylblends are deprecated
 # on npm and no longer released (owner 2026-11-26).
@@ -282,6 +283,9 @@ for d in "${DIRS[@]}"; do
   if npm view "$(name_of "$d")@$version" version >/dev/null 2>&1; then die "$(name_of "$d")@$version is already on npm"; fi
 done
 echo "neither is on npm at $version yet"
+
+step "pre-publish npm install check (new app, npm, packed tarballs)"
+node framework/scripts/verify-npm-install.mjs || die "a freshly scaffolded app did not install with npm from the packed tarballs"
 
 if [ -n "$PACK_OUT" ]; then
   step "pack-out: what npm-publish.yml publishes, in order"
