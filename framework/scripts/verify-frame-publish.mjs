@@ -465,7 +465,7 @@ try {
       fail(
         `init --desktop asks for ${name} ${String(manifest.dependencies?.[name])}, not ^${versionOf.get(name)}`,
       )
-    if (manifest.dependencies?.[source] !== undefined)
+    if (source !== name && manifest.dependencies?.[source] !== undefined)
       fail(`init --desktop installs ${source} by its source name; a published app installs ${name}`)
   }
   log(
