@@ -175,6 +175,7 @@ patchedDependencies:
   '@deepseek-ai/cordis-plugin-loader@1.2.1': eefb0f892b17734a24a01cebdaf1b6e91ae654f2f147f7a8bbd495f873881a20
   '@deepseek-ai/dsh-api-session-controller@0.3.0-rc.4': 44454443ccdf332ca5389c1529dd247f6a73ea0dcff09d916611b320a7904ebb
   '@deepseek-ai/dsh-app-boot@0.3.0-rc.4': 830e2a1797b692c83210fa14d730de95221be128255717688093be3307ef7704
+  '@deepseek-ai/dsh-client-ui-settings-models@0.3.0-rc.4': fb827e3c0f952b13118324c7f2353c5c099e23b8acc74576fa2520c95f86fd51
   '@deepseek-ai/dsh-client-ui-workspace@0.3.0-rc.4': 1b4d5e30c179d7910fc527507dc91724f0798df7c5ce6b7adda7a2d454959d85
   '@deepseek-ai/dsh-cordis-host-runner@0.3.0-rc.4': 58e01c832144cefde469991a25cd480224c9be2bff2af7dcf8d74f83e7acd4fb
   '@deepseek-ai/dsh-subprocess-local@0.3.0-rc.4': ba84b3c9ce32db4a9511cc431cf1a666180bbbefa81a46122054a6394d763da0
@@ -2692,7 +2693,7 @@ importers:
         version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
       '@deepseek-ai/dsh-client-ui-settings-models':
         specifier: 0.3.0-rc.4
-        version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
+        version: 0.3.0-rc.4(patch_hash=fb827e3c0f952b13118324c7f2353c5c099e23b8acc74576fa2520c95f86fd51)(@deepseek-ai/cordis@4.2.1)
       '@deepseek-ai/dsh-client-ui-sidebar':
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
@@ -12234,7 +12235,7 @@ snapshots:
       '@deepseek-ai/cordis': 4.2.1(@deepseek-ai/cordis-plugin-include@1.2.1)(@deepseek-ai/cordis-plugin-loader@1.2.1)
       '@deepseek-ai/schemastery': 3.20.1
 
-  '@deepseek-ai/dsh-client-ui-settings-models@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)':
+  '@deepseek-ai/dsh-client-ui-settings-models@0.3.0-rc.4(patch_hash=fb827e3c0f952b13118324c7f2353c5c099e23b8acc74576fa2520c95f86fd51)(@deepseek-ai/cordis@4.2.1)':
     dependencies:
       '@deepseek-ai/cordis': 4.2.1(@deepseek-ai/cordis-plugin-include@1.2.1)(@deepseek-ai/cordis-plugin-loader@1.2.1)
       '@deepseek-ai/schemastery': 3.20.1
@@ -15433,7 +15434,7 @@ snapshots:
       '@deepseek-ai/dsh-client-ui-settings-account': 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
       '@deepseek-ai/dsh-client-ui-settings-agent-loop': 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
       '@deepseek-ai/dsh-client-ui-settings-general': 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
-      '@deepseek-ai/dsh-client-ui-settings-models': 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
+      '@deepseek-ai/dsh-client-ui-settings-models': 0.3.0-rc.4(patch_hash=fb827e3c0f952b13118324c7f2353c5c099e23b8acc74576fa2520c95f86fd51)(@deepseek-ai/cordis@4.2.1)
       '@deepseek-ai/dsh-client-ui-settings-session-log': 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
       '@deepseek-ai/dsh-client-ui-settings-shell': 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
       '@deepseek-ai/dsh-client-ui-settings-subagent': 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
