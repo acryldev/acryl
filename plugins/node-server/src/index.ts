@@ -179,7 +179,7 @@ export class NodeServer extends Service {
         if (person !== undefined && !mayRequest(person, incoming.method ?? 'GET', incoming.url)) return refusal(request as unknown as Request)
         const watching = person !== undefined && person.level <= WATCH_LEVEL
         const deliver = (answer: Response | Promise<Response>): Response | Promise<Response> =>
-          watching ? Promise.resolve(answer).then(value => filterWatcherResponse(value)) : answer
+          watching ? Promise.resolve(answer).then(value => filterWatcherResponse(incoming.url ?? '/', value)) : answer
         return runAs(person, () => {
           // A gate decides before raw routes and the router (a host that keeps an app's URLs under a prefix answers a navigation the frame's root would
           // otherwise claim, and sends the app's own sub-resources to the router so a raw prefix cannot answer for the app): its answer is the request's.
@@ -209,7 +209,7 @@ export class NodeServer extends Service {
             remoteAddress: incoming.socket.remoteAddress,
             localPort: incoming.socket.localPort,
           })
-          const answered = watching ? response.then(value => filterWatcherResponse(value)) : response
+          const answered = watching ? response.then(value => filterWatcherResponse(incoming.url ?? '/', value)) : response
           return this.timing
             ? answered.then((value) => {
                 this.markServed()

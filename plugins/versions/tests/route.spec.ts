@@ -46,6 +46,23 @@ describe('Versions routes', () => {
     expect(foreign.status).toBe(403)
   })
 
+  it('never returns patches from the log route, whatever patch flags a caller adds', async () => {
+    const repo = repository()
+    writeFile(repo.dir, '.env', 'API_TOKEN=OLD_SECRET_VALUE_123\n')
+    commitAll(repo.dir, 'old secret')
+    writeFile(repo.dir, '.env', 'API_TOKEN=NEW_SECRET_VALUE_456\n')
+    commitAll(repo.dir, 'new secret')
+
+    const res = await call(app(), `${logUrl(repo.dir)}&patch=1&p=1&-p=1&stat=1`)
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(text).not.toContain('OLD_SECRET_VALUE_123')
+    expect(text).not.toContain('NEW_SECRET_VALUE_456')
+    expect(text).not.toContain('diff --git')
+    const body = JSON.parse(text) as VersionsLogView
+    expect(body.entries.map(entry => entry.subject)).toEqual(['new secret', 'old secret'])
+  })
+
   it('refuses a malformed body with 400 and leaves the repository alone', async () => {
     const repo = repository()
     writeFile(repo.dir, 'a.txt', 'one')

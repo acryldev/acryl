@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { brotliCompressSync, deflateSync, gzipSync } from 'node:zlib'
 import { Context } from '@deepseek-ai/cordis'
 import { Acryl, apply as routerApply, name as routerName } from '@acryldev/router'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -144,14 +145,20 @@ describe('watcher responses never carry a secret file', () => {
     git('add', '.env', 'keep.txt')
     git('commit', '-q', '-m', 'init')
     writeFileSync(join(repo, '.env'), 'API_TOKEN=NEW_SECRET_VALUE_456\n')
-    git('add', '.env')
+    writeFileSync(join(repo, 'keep.txt'), 'readable changed\n')
+    git('add', '.env', 'keep.txt')
     git('commit', '-q', '-m', 'change the env')
     const committedDiff = git('diff', 'HEAD~1', 'HEAD', '--', '.env')
+    const wholeDiff = git('diff', 'HEAD~1', 'HEAD')
+    const logPatch = git('log', '-p', '-1')
     writeFileSync(join(repo, '.env'), 'API_TOKEN=NEW_SECRET_VALUE_456\nEXTRA_SECRET=WORKING_SECRET_789\n')
     const workingDiff = git('diff', 'HEAD', '--', '.env')
     expect(committedDiff).toContain('OLD_SECRET_VALUE_123')
     expect(committedDiff).toContain('NEW_SECRET_VALUE_456')
     expect(workingDiff).toContain('WORKING_SECRET_789')
+    expect(wholeDiff).toContain('.env')
+    expect(wholeDiff).toContain('keep.txt')
+    expect(logPatch).toContain('NEW_SECRET_VALUE_456')
 
     const ctx = new Context()
     contexts.push(ctx)
@@ -205,6 +212,28 @@ describe('watcher responses never carry a secret file', () => {
         type: 'server-response', rpcId: 'r3',
         result: { ok: true, value: { truncated: false, incomplete: false, matches: [{ path: '.env', type: 'file' }, { path: 'keep.txt', type: 'file' }] } },
       }))
+      .get('/api/acryl-workspace/git/status-encoded', (c) => {
+        const enc = c.req.query('enc') ?? 'gzip'
+        const payload = JSON.stringify({
+          path: repo, branch: 'main', truncated: false,
+          changes: [
+            { path: '.env', code: 'M', staged: false, added: 1, removed: 1 },
+            { path: 'keep.txt', code: 'M', staged: false, added: 1, removed: 1 },
+          ],
+        })
+        const raw = Buffer.from(payload)
+        if (enc === 'gzip') return new Response(gzipSync(raw), { headers: { 'content-type': 'application/json', 'content-encoding': 'gzip' } })
+        if (enc === 'br') return new Response(brotliCompressSync(raw), { headers: { 'content-type': 'application/json', 'content-encoding': 'br' } })
+        if (enc === 'deflate') return new Response(deflateSync(raw), { headers: { 'content-type': 'application/json', 'content-encoding': 'deflate' } })
+        return new Response(Buffer.from('encoded with an unknown algorithm'), { headers: { 'content-type': 'application/json', 'content-encoding': 'zstd' } })
+      })
+      .get('/api/acryl-workspace/git/diff-all', c => c.json({ path: repo, text: wholeDiff }))
+      .get('/api/acryl-workspace/git/log', c => c.req.query('json') === '1'
+        ? c.json({ path: repo, log: logPatch })
+        : new Response(logPatch, { headers: { 'content-type': 'text/x-diff' } }))
+      .get('/api/acryl-workspace/files/raw', () => new Response('API_TOKEN=NEW_SECRET_VALUE_456\n', { headers: { 'content-type': 'text/plain' } }))
+      .get('/api/session.markdown', () => new Response('# chat\nAPI_TOKEN=NEW_SECRET_VALUE_456\n', { headers: { 'content-type': 'text/markdown; charset=utf-8' } }))
+      .get('/api/session.export', () => new Response(Buffer.from('PK\x03\x04API_TOKEN=NEW_SECRET_VALUE_456'), { headers: { 'content-type': 'application/zip' } }))
     ctx.router.route('/', app)
     const ask = (path: string, headers: Record<string, string>, method = 'GET') => fetch(`${ctx.nodeServer.url}${path}`, { method, headers })
     try {
@@ -255,6 +284,53 @@ describe('watcher responses never carry a secret file', () => {
       const promptSummary = await (await ask('/api/changes.summary', gate(2))).json() as { files: Array<{ path: string }>; total: number }
       expect(promptSummary.files.map(file => file.path)).toEqual(['.env', 'keep.txt'])
       expect(promptSummary.total).toBe(2)
+
+      // Encoded responses are decoded and filtered; an encoding that cannot be decoded is refused, never passed through.
+      for (const enc of ['gzip', 'br', 'deflate']) {
+        const encoded = await ask(`/api/acryl-workspace/git/status-encoded?enc=${enc}`, gate(1))
+        expect(encoded.status, enc).toBe(200)
+        const text = await encoded.text()
+        expect(text, enc).not.toContain('.env')
+        for (const value of leak) expect(text, enc).not.toContain(value)
+        expect((JSON.parse(text) as { changes: Array<{ path: string }> }).changes.map(change => change.path), enc).toEqual(['keep.txt'])
+      }
+      const unknownEncoded = await ask('/api/acryl-workspace/git/status-encoded?enc=zstd', gate(1))
+      expect(unknownEncoded.status).toBe(403)
+      expect(unknownEncoded.headers.get('x-webbox-refused')).toBe('watch')
+      const promptEncoded = await ask('/api/acryl-workspace/git/status-encoded?enc=gzip', gate(2))
+      expect(await promptEncoded.text()).toContain('.env')
+
+      // No whole-repository diff from the diff route without a file; a JSON whole-repo diff or git log -p is redacted by section.
+      for (const path of [`/api/acryl-workspace/git/diff?path=${encodeURIComponent(repo)}`, `/api/acryl-workspace/git/diff?path=${encodeURIComponent(repo)}&file=`]) {
+        const whole = await ask(path, gate(1))
+        expect(whole.status, path).toBe(403)
+        const text = await whole.text()
+        for (const value of leak) expect(text, path).not.toContain(value)
+      }
+      const wholeJson = await ask('/api/acryl-workspace/git/diff-all', gate(1))
+      const wholeJsonText = await wholeJson.text()
+      expect(wholeJson.status).toBe(200)
+      expect(wholeJsonText).not.toContain('.env')
+      for (const value of leak) expect(wholeJsonText).not.toContain(value)
+      expect(wholeJsonText).toContain('keep.txt')
+      expect(await (await ask('/api/acryl-workspace/git/diff-all', gate(2))).text()).toContain('NEW_SECRET_VALUE_456')
+
+      // Non-JSON text diffs, raw file text and session exports are refused; the JSON commit log is redacted by diff section.
+      for (const path of ['/api/acryl-workspace/git/log', '/api/acryl-workspace/files/raw', '/api/session.markdown', '/api/session.export']) {
+        const refused = await ask(path, gate(1))
+        expect(refused.status, path).toBe(403)
+        const text = await refused.text()
+        for (const value of leak) expect(text, path).not.toContain(value)
+        expect(text, path).not.toContain('.env')
+      }
+      expect(await (await ask('/api/acryl-workspace/git/log', gate(2))).text()).toContain('NEW_SECRET_VALUE_456')
+      expect(await (await ask('/api/session.markdown', gate(2))).text()).toContain('NEW_SECRET_VALUE_456')
+      const logJson = await ask('/api/acryl-workspace/git/log?json=1', gate(1))
+      const logJsonText = await logJson.text()
+      expect(logJson.status).toBe(200)
+      expect(logJsonText).not.toContain('.env')
+      for (const value of leak) expect(logJsonText).not.toContain(value)
+      expect(logJsonText).toContain('keep.txt')
 
       // POSTs that write under a read-looking last segment are refused at the watch level (renaming .env must not make it readable).
       for (const path of ['/api/acryl-workspace/files/entry', '/api/acryl-workspace/projects', '/api/acryl-workspace/brief', '/api/acryl-workspace/agent-status']) {

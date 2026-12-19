@@ -10,7 +10,7 @@
  */
 import type { IncomingMessage, OutgoingHttpHeaders, OutgoingHttpHeader, ServerResponse } from 'node:http'
 import { brotliCompress, constants as zlibConstants, gzip } from 'node:zlib'
-import { currentPerson, filterWatcherJson, SECRET_REFUSAL, WATCH_LEVEL } from '@acryldev/node-server/person'
+import { currentPerson, filterWatcherPayload, SECRET_REFUSAL, WATCH_LEVEL, watcherNeedsJsonResponse } from '@acryldev/node-server/person'
 
 export type RawHandler = (req: IncomingMessage, res: ServerResponse) => void | Promise<void>
 
@@ -237,8 +237,11 @@ export function compressResponses(handler: RawHandler, cache: CompressedCache = 
     const target = res
     const person = currentPerson()
     const watching = person !== undefined && person.level <= WATCH_LEVEL
+    const requestTarget = req.url ?? '/'
+    const strictWatcherJson = watching && watcherNeedsJsonResponse(requestTarget)
     let head: CapturedHead | undefined
     let streaming = false
+    let refused = false
     let bufferedJson: BufferedJson | undefined
     const originalWriteHead = target.writeHead.bind(target)
     const originalWrite = target.write.bind(target)
@@ -271,18 +274,17 @@ export function compressResponses(handler: RawHandler, cache: CompressedCache = 
       else originalEnd(body)
     }
 
-    const filterJsonBody = (body: Buffer): { readonly body: Buffer; readonly secret: boolean } | undefined => {
-      if (!watching) return undefined
-      try {
-        const filtered = filterWatcherJson(JSON.parse(body.toString('utf8')) as unknown)
-        return filtered.secret ? { body: Buffer.alloc(0), secret: true } : { body: Buffer.from(JSON.stringify(filtered.value)), secret: false }
-      } catch {
-        return undefined
-      }
+    const sendSecret = (args: unknown[]): void => {
+      refused = true
+      send(SECRET_REFUSAL.status, undefined, { ...SECRET_REFUSAL.headers }, Buffer.from(SECRET_REFUSAL.body), args)
     }
 
-    const sendSecret = (args: unknown[]): void => {
-      send(SECRET_REFUSAL.status, undefined, { ...SECRET_REFUSAL.headers }, Buffer.from(SECRET_REFUSAL.body), args)
+    const needsWatcherFilter = (merged: Record<string, HeaderValue>): boolean => {
+      if (!watching) return false
+      const encoding = headerText(merged['content-encoding'])
+      return strictWatcherJson
+        || isJsonContentType(headerText(merged['content-type']))
+        || (encoding !== undefined && encoding.trim() !== '' && encoding.trim().toLowerCase() !== 'identity')
     }
 
     const sendCompressed = async (captured: CapturedHead | undefined, args: unknown[]): Promise<void> => {
@@ -291,16 +293,17 @@ export function compressResponses(handler: RawHandler, cache: CompressedCache = 
       const statusCode = captured?.statusCode ?? target.statusCode
       const merged = mergedHeaders(target, captured)
       let changed = false
-      if (body !== undefined && watching && isJsonContentType(headerText(merged['content-type']))) {
-        const filtered = filterJsonBody(body)
-        if (filtered?.secret === true) {
+      if (body !== undefined && needsWatcherFilter(merged)) {
+        const filtered = filterWatcherPayload(requestTarget, body, headerText(merged['content-type']), headerText(merged['content-encoding']))
+        if (filtered.kind === 'refuse') {
           sendSecret(args)
           return
         }
-        if (filtered !== undefined) {
+        if (filtered.kind === 'replace') {
           body = filtered.body
           changed = true
           delete merged['content-length']
+          delete merged['content-encoding']
           delete merged['etag']
           delete merged['content-md5']
         }
@@ -379,9 +382,12 @@ export function compressResponses(handler: RawHandler, cache: CompressedCache = 
       const statusCode = head?.statusCode ?? target.statusCode
       if (statusCode === 101 || statusCode === 204 || statusCode === 205 || statusCode === 304 || method === 'HEAD') return undefined
       const headers = mergedHeaders(target, head)
-      if (headers['content-encoding'] !== undefined || headers['content-range'] !== undefined || headers.upgrade !== undefined) return undefined
-      if (cacheDirectives(headers['cache-control']).includes('no-transform')) return undefined
-      if (!isJsonContentType(headerText(headers['content-type']))) return undefined
+      const encodingHeader = headerText(headers['content-encoding'])
+      const encoded = encodingHeader !== undefined && encodingHeader.trim() !== '' && encodingHeader.trim().toLowerCase() !== 'identity'
+      if ((!watching && encoded) || headers['content-range'] !== undefined || headers.upgrade !== undefined) return undefined
+      if (!watching && cacheDirectives(headers['cache-control']).includes('no-transform')) return undefined
+      const json = isJsonContentType(headerText(headers['content-type']))
+      if (!json && !strictWatcherJson && !(watching && encoded)) return undefined
       const encoding = preferredEncoding(acceptsEncoding(req))
       if (encoding === undefined && !watching) return undefined
       return { statusCode, statusMessage: head?.statusMessage, headers, encoding }
@@ -409,15 +415,16 @@ export function compressResponses(handler: RawHandler, cache: CompressedCache = 
       }
       let body: Buffer = Buffer.concat(buffer.chunks)
       const merged = buffer.headers
-      if (watching && isJsonContentType(headerText(merged['content-type']))) {
-        const filtered = filterJsonBody(body)
-        if (filtered?.secret === true) {
+      if (needsWatcherFilter(merged)) {
+        const filtered = filterWatcherPayload(requestTarget, body, headerText(merged['content-type']), headerText(merged['content-encoding']))
+        if (filtered.kind === 'refuse') {
           sendSecret(args)
           return
         }
-        if (filtered !== undefined) {
+        if (filtered.kind === 'replace') {
           body = filtered.body
           delete merged['content-length']
+          delete merged['content-encoding']
           delete merged['etag']
           delete merged['content-md5']
         }
@@ -460,6 +467,7 @@ export function compressResponses(handler: RawHandler, cache: CompressedCache = 
       get(object, property) {
         if (property === 'writeHead') {
           return (...args: unknown[]): ServerResponse => {
+            if (refused) return proxy as ServerResponse
             if (streaming || head !== undefined || bufferedJson !== undefined) {
               return (originalWriteHead as (...values: unknown[]) => ServerResponse)(...args)
             }
@@ -472,9 +480,15 @@ export function compressResponses(handler: RawHandler, cache: CompressedCache = 
         }
         if (property === 'write') {
           return (...args: unknown[]): boolean => {
+            if (refused) return true
             if (bufferedJson !== undefined) {
               const chunk = toBuffer(args[0], typeof args[1] === 'string' ? args[1] : undefined)
               if (chunk === undefined || bufferedJson.bytes + chunk.length > MAX_BUFFERED_JSON_BYTES) {
+                if (watching && needsWatcherFilter(bufferedJson.headers)) {
+                  bufferedJson = undefined
+                  sendSecret([])
+                  return true
+                }
                 const pending = bufferedJson
                 flushBufferedRaw(pending)
                 return (originalWrite as (...values: unknown[]) => boolean)(...args)
@@ -500,6 +514,7 @@ export function compressResponses(handler: RawHandler, cache: CompressedCache = 
         }
         if (property === 'flushHeaders') {
           return (): void => {
+            if (refused) return
             if (bufferedJson !== undefined) flushBufferedRaw(bufferedJson)
             else if (!streaming) {
               const candidate = watching ? bufferableJson() : undefined
@@ -515,6 +530,7 @@ export function compressResponses(handler: RawHandler, cache: CompressedCache = 
         }
         if (property === 'end') {
           return (...args: unknown[]): ServerResponse => {
+            if (refused) return proxy as ServerResponse
             if (bufferedJson !== undefined) {
               const buffer = bufferedJson
               bufferedJson = undefined
