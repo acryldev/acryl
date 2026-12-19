@@ -149,6 +149,12 @@ interface Seen {
   tool?: string
 }
 
+interface EngineVersion {
+  readonly documents: Record<string, number>
+  readonly schema: number
+  readonly image?: string
+}
+
 /**
  * A box that answers as WebBoxes does for a moved session: it applies the box's own import check to the uploaded file (tests/box-session-move.mjs), keeps
  * what it received, streams two entries on watch, and releases a copy that holds the turns it was given.
@@ -169,9 +175,10 @@ async function fakeBox(
     newerSession?: boolean
     /** The newer_session refusal carries the code (default true); false is an older platform answer that drops it. */
     newerSessionCode?: boolean
-    /** GET /sessions/engine answer: null or 'missing' (404) skips the engine check; a body is compared with the local session. */
+    /** GET /sessions/engine answer: {engine:null}, null or 'missing' (404) skips; an engine body is compared with the local session. */
     engineVersion?:
-      | { readonly documents: Record<string, number>; readonly schema: number; readonly image?: string }
+      | EngineVersion
+      | { readonly engine: EngineVersion | null }
       | null
       | 'missing'
   } = {},
@@ -595,9 +602,11 @@ describe('acryl cloud (the session-move CLI)', () => {
     }
     const older = await fakeBox({
       engineVersion: {
-        documents: { ...localDocuments, 'pi.live': 3 },
-        schema: 3,
-        image: '0123456789ab',
+        engine: {
+          documents: { ...localDocuments, 'pi.live': 3 },
+          schema: 3,
+          image: '0123456789ab',
+        },
       },
     })
     const refusedOlder = await run(older.base, home, [
@@ -615,7 +624,7 @@ describe('acryl cloud (the session-move CLI)', () => {
     expect(refusedOlder.out).not.toContain('Moved session')
     expect(boxUploadCalls(older).filter((url) => !url.endsWith('/sessions/engine'))).toEqual([])
     const differentSchema = await fakeBox({
-      engineVersion: { documents: localDocuments, schema: 4, image: '0123456789ab' },
+      engineVersion: { engine: { documents: localDocuments, schema: 4, image: '0123456789ab' } },
     })
     const refusedSchema = await run(differentSchema.base, home, [
       'send',
@@ -632,9 +641,11 @@ describe('acryl cloud (the session-move CLI)', () => {
     expect(boxUploadCalls(differentSchema).filter((url) => !url.endsWith('/sessions/engine'))).toEqual([])
     const compatible = await fakeBox({
       engineVersion: {
-        documents: { ...localDocuments, 'pi.live': 5 },
-        schema: 3,
-        image: '0123456789ab',
+        engine: {
+          documents: { ...localDocuments, 'pi.live': 5 },
+          schema: 3,
+          image: '0123456789ab',
+        },
       },
     })
     const sent = await run(compatible.base, home, [
@@ -650,13 +661,47 @@ describe('acryl cloud (the session-move CLI)', () => {
     expect(compatible.received.session).toBeDefined()
   })
 
-  test('send skips the engine check silently when the engine route answers 404 or null', async () => {
+  test('send accepts the production wrapped engine answer', async () => {
+    const root = temp('sessions')
+    const home = temp('home')
+    await seed(root, 'local-1', finished())
+    const box = await fakeBox({
+      engineVersion: {
+        engine: {
+          documents: {
+            'pi.agent': 1,
+            'pi.inbox': 1,
+            'pi.live': 4,
+            'pi.provider': 1,
+            'pi.tool.nested-call': 1,
+            'pi.usage': 1,
+          },
+          schema: 3,
+          image: '98aef1c135b2',
+        },
+      },
+    })
+    const sent = await run(box.base, home, [
+      'send',
+      'local-1',
+      '--box',
+      BOX,
+      '--sessions',
+      root,
+    ])
+    expect(sent.err).toBe('')
+    expect(sent.code).toBe(0)
+    expect(box.received.session).toBeDefined()
+  })
+
+  test('send skips the engine check silently when the engine route answers 404, null or {"engine":null}', async () => {
     const root = temp('sessions')
     const home = temp('home')
     await seed(root, 'local-1', finished())
     for (const [label, engineVersion] of [
       ['404', 'missing'],
       ['null', null],
+      ['engine null', { engine: null }],
     ] as const) {
       const box = await fakeBox({ engineVersion })
       const sent = await run(box.base, home, [

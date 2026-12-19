@@ -4,8 +4,9 @@
  * tools `whoami`, `box_get` and `box_model_key_get`; no new platform route is needed. The token is only the Authorization
  * header and every server sentence is redacted of it; the failure messages are single actionable sentences.
  * The box engine compatibility check uses the platform's session engine route (GET /api/webboxes/<id>/sessions/engine)
- * when it exists, and skips silently when that route answers 404 or null. A later `box_get` field would let the same check
- * run with the other setup reads; until then cli.ts also turns the import's newer_session refusal into one sentence.
+ * when it exists, reading its wrapped `{ engine: { documents, schema } }` answer (a bare engine object is also accepted),
+ * and skips silently when that route answers 404, `{ engine: null }`, or an unreadable body. A later `box_get` field would
+ * let the same check run with the other setup reads; until then cli.ts also turns the import's newer_session refusal into one sentence.
  */
 
 import { DatabaseSync } from 'node:sqlite'
@@ -261,8 +262,8 @@ function sessionEngineVersions(file: string): EngineVersions {
 
 /**
  * Check the box engine against a prepared durable session through the session engine route. Refuses when the box's schema
- * differs or any local document kind is newer than the box reads; skips silently when the route is not there yet (404), answers
- * null, or cannot be read, leaving the import's own newer_session refusal as the backstop.
+ * differs or any local document kind is newer than the box reads; skips silently when the route is not there yet (404),
+ * answers `{ engine: null }`, or cannot be read, leaving the import's own newer_session refusal as the backstop.
  */
 export async function preflightBoxEngine(target: BoxPreflightTarget, sessionFile: string): Promise<BoxPreflight> {
   let response: Response
@@ -283,7 +284,11 @@ export async function preflightBoxEngine(target: BoxPreflightTarget, sessionFile
   }
   if (body === null || body === undefined || typeof body !== 'object' || Array.isArray(body))
     return { ok: true }
-  const record = body as { readonly documents?: unknown; readonly schema?: unknown }
+  const wrapper = body as { readonly engine?: unknown }
+  const engine = 'engine' in wrapper ? wrapper.engine : body
+  if (engine === null || engine === undefined || typeof engine !== 'object' || Array.isArray(engine))
+    return { ok: true }
+  const record = engine as { readonly documents?: unknown; readonly schema?: unknown }
   if (
     typeof record.schema !== 'number' ||
     typeof record.documents !== 'object' ||
