@@ -1,8 +1,8 @@
 diff --git a/lib/types/api-catalog.js b/lib/types/api-catalog.js
-index 3bfd128..d9a878f 100644
+index 8bce0737110f0cd8edd7706a6dc05793a3d69c72..f24b787e4654d4a4ba71c9a88c99ccb0f693e80c 100644
 --- a/lib/types/api-catalog.js
 +++ b/lib/types/api-catalog.js
-@@ -1845,6 +1845,12 @@ export const SERVICE_API = [
+@@ -4237,6 +4237,12 @@ export const SERVICE_API = [
                  parameters: [{ name: 'sessionId', description: 'Session identity whose Agent owns the operation.' }],
                  returns: 'the live Agent or the stable Session-domain failure.',
              },
@@ -13,5 +13,5 @@ index 3bfd128..d9a878f 100644
 +                returns: 'after the Agent is disposed; a cold or absent Session is a no-op.',
 +            },
              {
-                 signature: 'inspect( sessionId: SessionId, signal?: AbortSignal, ): Promise<SessionInspection>',
-                 description: 'Inspect one attached or persisted Session without activating its Agent.',
+                 signature: '@Remote(\'list\') async list(_request: SessionListRequest, signal: AbortSignal): Promise<SessionListValue>',
+                 description: 'Read all visible Session rows without resuming an Agent.',
