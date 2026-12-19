@@ -4,7 +4,9 @@
  * box's model proxy instead of holding a provider key. Slice 1 covers the four acceptance agents (Claude Code, Codex, Pi, OpenCode);
  * slice 2 adds the other catalog agents whose own documentation defines the format: Gemini CLI, Qwen Code, GitHub Copilot CLI, Amp, Aider,
  * Grok, Mistral Vibe, Crush and Droid; slice 3 adds Goose's OpenAI-compatible box proxy and MCP extension config; slice 4 adds Cursor's
- * global mcp.json and per-session MCP approval, and Kilo's JSONC config merge (MCP extension and box model provider).
+ * global mcp.json and per-session MCP approval, and Kilo's JSONC config merge (MCP extension and box model provider). Slice 5 adds Command Code
+ * (BYOK box provider + ~/.commandcode/mcp.json), Auggie (~/.augment/settings.json), Cline (~/.cline MCP settings + OpenAI-compatible provider),
+ * Continue (~/.continue/config.yaml) and OpenClaw (~/.openclaw/openclaw.json JSON5).
  *
  * Every file written here either points at existing app content or is private to this run (0600 under the app home or the agent's own home).
  * User edits are never overwritten.
@@ -15,8 +17,9 @@ import { readFileSync } from 'node:fs'
 import { chmod, lstat, mkdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative } from 'node:path'
 import type { AgentControlMcpAccess } from '@acryldev/control'
+import JSON5 from 'json5'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
-import { isMap, parseDocument, type Document, type YAMLMap } from 'yaml'
+import { isMap, isSeq, parseDocument, type Document, type YAMLMap, type YAMLSeq } from 'yaml'
 
 /** The environment variable carrying the agent-control gateway's bearer secret to an agent launch. */
 export const AGENT_MCP_TOKEN_ENV = 'ACRYL_MCP_TOKEN'
@@ -27,6 +30,7 @@ const READ_POINTER_TEXT = 'Read AGENTS.md in the project root.\n'
 const ACTIVATED_AGENTS: ReadonlySet<string> = new Set([
   'claude', 'codex', 'pi', 'opencode',
   'gemini', 'qwen', 'copilot', 'amp', 'aider', 'grok', 'mistral-vibe', 'crush', 'droid', 'goose', 'cursor', 'kilo',
+  'command-code', 'aug', 'cline', 'continue', 'openclaw',
 ])
 const MCP_SERVER_NAME = 'acryl'
 const MARKER_START = '# >>> acryl-agent-activation >>>'
@@ -87,6 +91,7 @@ export function activationNote(agentId: string, env: NodeJS.ProcessEnv = {}): st
     case 'gemini':
     case 'amp':
     case 'droid':
+    case 'aug':
       return box ? 'Sign in inside the box.' : 'Sign in with your own account.'
     case 'cursor': {
       const note = box ? 'Sign in inside the box.' : 'Sign in with your own account.'
@@ -101,6 +106,10 @@ export function activationNote(agentId: string, env: NodeJS.ProcessEnv = {}): st
     case 'crush':
     case 'goose':
     case 'kilo':
+    case 'command-code':
+    case 'cline':
+    case 'continue':
+    case 'openclaw':
       return box ? 'Uses the box model proxy.' : 'Uses your own model settings.'
     default:
       return null
@@ -193,6 +202,29 @@ export class AgentActivation implements AgentActivationPort {
         break
       case 'kilo':
         await step(() => prepareKilo(this.options))
+        break
+      case 'command-code':
+        await step(async () => {
+          await ensureSkillLink(cwd, '.commandcode/skills')
+          return undefined
+        })
+        await step(() => prepareCommandCode(this.options))
+        break
+      case 'aug':
+        await step(() => prepareAuggie(this.options))
+        break
+      case 'cline':
+        await step(() => prepareCline(this.options))
+        break
+      case 'continue':
+        await step(async () => {
+          await ensureSkillLink(cwd, '.continue/skills')
+          return undefined
+        })
+        await step(() => prepareContinue(this.options))
+        break
+      case 'openclaw':
+        await step(() => prepareOpenClaw(this.options, cwd))
         break
     }
     return args.length === 0 && Object.keys(env).length === 0 ? undefined : { args, env }
@@ -661,6 +693,276 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
+async function prepareCommandCode(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  const root = modelProxyRoot(options.env)
+  if (mcp === undefined && root === undefined) return undefined
+  const home = homeOf(options.env)
+  if (home === undefined) return undefined
+  const dir = join(home, '.commandcode')
+  const args: string[] = []
+  if (root !== undefined) {
+    const providersPath = join(dir, 'providers.json')
+    const mergedProviders = await mergeJsonFile(providersPath, 'Command Code', options.report, data => {
+      const provider = objectField(data, 'provider', 'Command Code', providersPath)
+      return {
+        ...data,
+        provider: {
+          ...provider,
+          webbox: {
+            name: 'WebBoxes model proxy',
+            baseURL: `${root}/v1`,
+            apiKey: '$DEEPSEEK_API_KEY',
+            models: { [MODEL_PROXY_ALIAS]: { name: 'DeepSeek Flash', contextWindow: 128000, maxOutput: 16384 } },
+          },
+        },
+      }
+    })
+    if (!mergedProviders) return undefined
+    const configPath = join(dir, 'config.json')
+    const mergedConfig = await mergeJsonFile(configPath, 'Command Code', options.report, data => ({ ...data, localOnly: true, withoutAccount: true }))
+    if (!mergedConfig) return undefined
+    args.push('--model', `webbox/${MODEL_PROXY_ALIAS}`)
+  }
+  const env: Record<string, string> = {}
+  if (mcp !== undefined) {
+    const mcpPath = join(dir, 'mcp.json')
+    const merged = await mergeJsonFile(mcpPath, 'Command Code', options.report, data => {
+      if (data.mcpServers !== undefined && !isRecord(data.mcpServers)) throw new Error(`Command Code's MCP configuration at ${mcpPath} has a non-object "mcpServers" entry.`)
+      return {
+        ...data,
+        mcpServers: {
+          ...recordOf(data.mcpServers),
+          [MCP_SERVER_NAME]: {
+            transport: 'http',
+            enabled: true,
+            url: mcp.url,
+            headers: { Authorization: `Bearer \${${AGENT_MCP_TOKEN_ENV}}` },
+          },
+        },
+      }
+    })
+    if (!merged) return undefined
+    env[AGENT_MCP_TOKEN_ENV] = mcp.secret
+  }
+  return { args, env }
+}
+
+async function prepareAuggie(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  if (mcp === undefined) return undefined
+  const home = homeOf(options.env)
+  if (home === undefined) return undefined
+  const path = join(home, '.augment', 'settings.json')
+  const merged = await mergeJsonFile(path, 'Auggie', options.report, data => {
+    if (data.mcpServers !== undefined && !isRecord(data.mcpServers)) throw new Error(`Auggie's MCP configuration at ${path} has a non-object "mcpServers" entry.`)
+    return {
+      ...data,
+      mcpServers: {
+        ...recordOf(data.mcpServers),
+        [MCP_SERVER_NAME]: {
+          type: 'http',
+          url: mcp.url,
+          headers: { Authorization: `Bearer \${${AGENT_MCP_TOKEN_ENV}}` },
+        },
+      },
+    }
+  })
+  return merged ? { args: [], env: { [AGENT_MCP_TOKEN_ENV]: mcp.secret } } : undefined
+}
+
+async function prepareCline(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  const root = modelProxyRoot(options.env)
+  if (mcp === undefined && root === undefined) return undefined
+  const home = homeOf(options.env)
+  const dataDir = options.env.CLINE_DATA_DIR?.trim()
+    || (options.env.CLINE_DIR?.trim() ? join(options.env.CLINE_DIR.trim(), 'data') : home === undefined ? undefined : join(home, '.cline', 'data'))
+  if (dataDir === undefined) return undefined
+  const args: string[] = []
+  if (root !== undefined) {
+    const key = options.env.DEEPSEEK_API_KEY?.trim()
+    const providerPath = options.env.CLINE_PROVIDER_SETTINGS_PATH?.trim() || join(dataDir, 'settings', 'providers.json')
+    const merged = await mergeJsonFile(providerPath, 'Cline', options.report, data => {
+      if (data.providers !== undefined && !isRecord(data.providers)) throw new Error(`Cline's configuration at ${providerPath} has a non-object "providers" entry.`)
+      const settings: Record<string, unknown> = { provider: 'openai-compatible', model: MODEL_PROXY_ALIAS, baseUrl: `${root}/v1` }
+      if (key) settings.apiKey = key
+      return {
+        version: 1,
+        ...data,
+        modes: isRecord(data.modes) ? data.modes : {},
+        providers: {
+          ...recordOf(data.providers),
+          'openai-compatible': { settings, updatedAt: new Date().toISOString(), tokenSource: 'manual' },
+        },
+      }
+    })
+    if (!merged) return undefined
+    args.push('--provider', 'openai-compatible', '--model', MODEL_PROXY_ALIAS)
+  }
+  if (mcp !== undefined) {
+    const mcpPath = options.env.CLINE_MCP_SETTINGS_PATH?.trim() || join(dataDir, 'settings', 'cline_mcp_settings.json')
+    const merged = await mergeJsonFile(mcpPath, 'Cline', options.report, data => {
+      if (data.mcpServers !== undefined && !isRecord(data.mcpServers)) throw new Error(`Cline's MCP configuration at ${mcpPath} has a non-object "mcpServers" entry.`)
+      return {
+        ...data,
+        mcpServers: {
+          ...recordOf(data.mcpServers),
+          [MCP_SERVER_NAME]: {
+            type: 'streamableHttp',
+            url: mcp.url,
+            headers: { Authorization: bearer(mcp.secret) },
+            disabled: false,
+            autoApprove: [],
+          },
+        },
+      }
+    })
+    if (!merged) return undefined
+  }
+  return { args, env: {} }
+}
+
+async function prepareContinue(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  const root = modelProxyRoot(options.env)
+  if (mcp === undefined && root === undefined) return undefined
+  const home = homeOf(options.env)
+  const continueHome = options.env.CONTINUE_GLOBAL_DIR?.trim() || (home === undefined ? undefined : join(home, '.continue'))
+  if (continueHome === undefined) return undefined
+  const path = join(continueHome, 'config.yaml')
+  const raw = await readText(path)
+  let doc: Document
+  try {
+    doc = parseDocument(raw ?? '')
+    if (doc.errors.length > 0) throw new Error(doc.errors[0]?.message ?? 'invalid YAML')
+    if (doc.contents !== null && !isMap(doc.contents)) throw new Error('not a YAML map')
+  } catch (cause) {
+    options.report?.(new Error(`Continue's configuration at ${path} is not a YAML map (${cause instanceof Error ? cause.message : String(cause)}), so ACRYL left it unchanged.`))
+    return undefined
+  }
+  try {
+    if (!doc.has('name')) doc.set('name', 'ACRYL')
+    if (!doc.has('version')) doc.set('version', '1.0.0')
+    if (!doc.has('schema')) doc.set('schema', 'v1')
+    if (root !== undefined) {
+      const models = yamlSeq(doc, 'models', path)
+      const existing = models.toJSON() as unknown
+      const list = Array.isArray(existing) ? existing.filter(item => !(isRecord(item) && item.name === 'acryl-box')) : []
+      list.unshift({
+        name: 'acryl-box',
+        provider: 'openai',
+        model: MODEL_PROXY_ALIAS,
+        apiBase: `${root}/v1`,
+        apiKey: '${{ secrets.DEEPSEEK_API_KEY }}',
+        roles: ['chat'],
+        capabilities: ['tool_use'],
+      })
+      doc.set('models', doc.createNode(list))
+    }
+    if (mcp !== undefined) {
+      const servers = yamlSeq(doc, 'mcpServers', path)
+      const existing = servers.toJSON() as unknown
+      const list = Array.isArray(existing) ? existing.filter(item => !(isRecord(item) && item.name === MCP_SERVER_NAME)) : []
+      list.push({ name: MCP_SERVER_NAME, type: 'streamable-http', url: mcp.url, apiKey: `\${{ secrets.${AGENT_MCP_TOKEN_ENV} }}` })
+      doc.set('mcpServers', doc.createNode(list))
+    }
+  } catch (cause) {
+    options.report?.(new Error(`Continue's configuration at ${path} could not be merged (${cause instanceof Error ? cause.message : String(cause)}), so ACRYL left it unchanged.`))
+    return undefined
+  }
+  const text = doc.toString()
+  await writePrivateFile(path, text.endsWith('\n') ? text : `${text}\n`)
+  return { args: [], env: mcp === undefined ? {} : { [AGENT_MCP_TOKEN_ENV]: mcp.secret } }
+}
+
+async function prepareOpenClaw(options: AgentActivationOptions, cwd: string): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  const root = modelProxyRoot(options.env)
+  if (mcp === undefined && root === undefined) return undefined
+  const home = homeOf(options.env)
+  let path: string | undefined
+  const configPath = options.env.OPENCLAW_CONFIG_PATH?.trim()
+  if (configPath) path = configPath
+  else {
+    const stateDir = options.env.OPENCLAW_STATE_DIR?.trim() || (() => {
+      const profile = options.env.OPENCLAW_PROFILE?.trim()
+      if (profile && profile !== 'default') return home === undefined ? undefined : join(home, `.openclaw-${profile}`)
+      return home === undefined ? undefined : join(home, '.openclaw')
+    })()
+    if (stateDir === undefined) return undefined
+    path = join(stateDir, 'openclaw.json')
+  }
+  const raw = await readText(path)
+  let data: Record<string, unknown> = {}
+  if (raw !== undefined && raw.trim() !== '') {
+    try {
+      const parsed: unknown = JSON5.parse(raw)
+      if (!isRecord(parsed)) throw new Error('not a JSON5 object')
+      data = parsed
+    } catch (cause) {
+      options.report?.(new Error(`OpenClaw's configuration at ${path} is not a JSON5 object (${cause instanceof Error ? cause.message : String(cause)}), so ACRYL left it unchanged.`))
+      return undefined
+    }
+  }
+  try {
+    if (root !== undefined) {
+      const models = objectField(data, 'models', 'OpenClaw', path)
+      if (models.mode === undefined) models.mode = 'merge'
+      const providers = objectField(models, 'providers', 'OpenClaw', path)
+      providers.webbox = {
+        baseUrl: `${root}/v1`,
+        apiKey: '${DEEPSEEK_API_KEY}',
+        api: 'openai-completions',
+        authHeader: true,
+        models: [{
+          id: MODEL_PROXY_ALIAS,
+          name: 'DeepSeek Flash',
+          reasoning: false,
+          input: ['text'],
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+          contextWindow: 128000,
+          maxTokens: 16384,
+        }],
+      }
+      const agents = objectField(data, 'agents', 'OpenClaw', path)
+      const defaults = objectField(agents, 'defaults', 'OpenClaw', path)
+      const model = defaults.model
+      if (isRecord(model)) model.primary = `webbox/${MODEL_PROXY_ALIAS}`
+      else defaults.model = { primary: `webbox/${MODEL_PROXY_ALIAS}` }
+      defaults.workspace = cwd
+    }
+    if (mcp !== undefined) {
+      const mcpSection = objectField(data, 'mcp', 'OpenClaw', path)
+      const servers = objectField(mcpSection, 'servers', 'OpenClaw', path)
+      servers[MCP_SERVER_NAME] = {
+        url: mcp.url,
+        transport: 'streamable-http',
+        enabled: true,
+        headers: { Authorization: `Bearer \${${AGENT_MCP_TOKEN_ENV}}` },
+      }
+    }
+  } catch (cause) {
+    options.report?.(new Error(`OpenClaw's configuration at ${path} could not be merged (${cause instanceof Error ? cause.message : String(cause)}), so ACRYL left it unchanged.`))
+    return undefined
+  }
+  await writePrivateFile(path, `${JSON.stringify(data, null, 2)}\n`)
+  const env: Record<string, string> = { OPENCLAW_WORKSPACE_DIR: cwd }
+  if (mcp !== undefined) env[AGENT_MCP_TOKEN_ENV] = mcp.secret
+  return { args: [], env }
+}
+
+function objectField(parent: Record<string, unknown>, key: string, label: string, path: string): Record<string, unknown> {
+  const current = parent[key]
+  if (current === undefined || current === null) {
+    const created: Record<string, unknown> = {}
+    parent[key] = created
+    return created
+  }
+  if (!isRecord(current)) throw new Error(`${label}'s configuration at ${path} has a non-object "${key}" entry`)
+  return current
+}
+
 async function prepareGoose(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
   const mcp = options.mcp?.()
   const root = modelProxyRoot(options.env)
@@ -682,7 +984,7 @@ async function prepareGoose(options: AgentActivationOptions): Promise<AgentActiv
   try {
     if (root !== undefined) {
       doc.set('active_provider', 'openai')
-      const providers = gooseMap(doc, 'providers', path)
+      const providers = yamlMap(doc, 'providers', path)
       const existing = providers.get('openai', true)
       if (existing !== undefined && existing !== null && !isMap(existing)) throw new Error("providers.openai is not a map")
       const base = isMap(existing) ? existing.toJSON() as Record<string, unknown> : {}
@@ -692,7 +994,7 @@ async function prepareGoose(options: AgentActivationOptions): Promise<AgentActiv
       if (!doc.has('GOOSE_TELEMETRY_ENABLED')) doc.set('GOOSE_TELEMETRY_ENABLED', false)
     }
     if (mcp !== undefined) {
-      const extensions = gooseMap(doc, 'extensions', path)
+      const extensions = yamlMap(doc, 'extensions', path)
       extensions.set(MCP_SERVER_NAME, doc.createNode({
         type: 'streamable_http',
         name: MCP_SERVER_NAME,
@@ -734,7 +1036,7 @@ function gooseConfigDir(env: NodeJS.ProcessEnv, home: string | undefined): strin
   return home === undefined ? undefined : join(home, '.config', 'goose')
 }
 
-function gooseMap(doc: Document, key: string, path: string): YAMLMap {
+function yamlMap(doc: Document, key: string, path: string): YAMLMap {
   const existing = doc.get(key, true)
   if (existing === undefined || existing === null) {
     const created = doc.createNode({})
@@ -742,6 +1044,17 @@ function gooseMap(doc: Document, key: string, path: string): YAMLMap {
     return created as YAMLMap
   }
   if (!isMap(existing)) throw new Error(`${key} in ${path} is not a map`)
+  return existing
+}
+
+function yamlSeq(doc: Document, key: string, path: string): YAMLSeq {
+  const existing = doc.get(key, true)
+  if (existing === undefined || existing === null) {
+    const created = doc.createNode([])
+    doc.set(key, created)
+    return created as YAMLSeq
+  }
+  if (!isSeq(existing)) throw new Error(`${key} in ${path} is not a list`)
   return existing
 }
 
@@ -775,7 +1088,14 @@ async function mergeJsonFile(
       return false
     }
   }
-  await writePrivateFile(path, `${JSON.stringify(update(data), null, 2)}\n`)
+  let next: Record<string, unknown>
+  try {
+    next = update(data)
+  } catch (cause) {
+    report?.(cause instanceof Error ? cause : new Error(String(cause)))
+    return false
+  }
+  await writePrivateFile(path, `${JSON.stringify(next, null, 2)}\n`)
   return true
 }
 

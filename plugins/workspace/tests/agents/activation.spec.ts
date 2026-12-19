@@ -2,6 +2,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import JSON5 from 'json5'
 import { parse as parseJsonc } from 'jsonc-parser'
 import { parse } from 'yaml'
 import {
@@ -57,6 +58,8 @@ describe('the box model proxy note', () => {
     expect(activationNote('copilot', BOX_ENV)).toBe('Sign in inside the box.')
     expect(activationNote('amp', BOX_ENV)).toBe('Sign in inside the box.')
     expect(activationNote('droid', BOX_ENV)).toBe('Sign in inside the box.')
+    expect(activationNote('aug', BOX_ENV)).toBe('Sign in inside the box.')
+    expect(activationNote('aug', {})).toBe('Sign in with your own account.')
     expect(activationNote('qwen', BOX_ENV)).toBe('Uses the box model proxy.')
     expect(activationNote('aider', BOX_ENV)).toBe('Uses the box model proxy.')
     expect(activationNote('grok', BOX_ENV)).toBe('Uses the box model proxy.')
@@ -67,6 +70,14 @@ describe('the box model proxy note', () => {
     expect(activationNote('cursor', {})).toBe('Sign in with your own account.')
     expect(activationNote('kilo', BOX_ENV)).toBe('Uses the box model proxy.')
     expect(activationNote('kilo', {})).toBe('Uses your own model settings.')
+    expect(activationNote('command-code', BOX_ENV)).toBe('Uses the box model proxy.')
+    expect(activationNote('cline', BOX_ENV)).toBe('Uses the box model proxy.')
+    expect(activationNote('continue', BOX_ENV)).toBe('Uses the box model proxy.')
+    expect(activationNote('openclaw', BOX_ENV)).toBe('Uses the box model proxy.')
+    expect(activationNote('command-code', {})).toBe('Uses your own model settings.')
+    expect(activationNote('cline', {})).toBe('Uses your own model settings.')
+    expect(activationNote('continue', {})).toBe('Uses your own model settings.')
+    expect(activationNote('openclaw', {})).toBe('Uses your own model settings.')
     expect(activationNote('gemini', {})).toBe('Sign in with your own account.')
     expect(activationNote('qwen', {})).toBe('Uses your own model settings.')
     expect(activationNote('goose', {})).toBe('Uses your own model settings.')
@@ -83,6 +94,11 @@ describe('the box model proxy note', () => {
     expect(view.agents.find(entry => entry.id === 'goose')?.activationNote).toBe('Uses the box model proxy.')
     expect(view.agents.find(entry => entry.id === 'cursor')?.activationNote).toBe('Sign in inside the box.')
     expect(view.agents.find(entry => entry.id === 'kilo')?.activationNote).toBe('Uses the box model proxy.')
+    expect(view.agents.find(entry => entry.id === 'aug')?.activationNote).toBe('Sign in inside the box.')
+    expect(view.agents.find(entry => entry.id === 'command-code')?.activationNote).toBe('Uses the box model proxy.')
+    expect(view.agents.find(entry => entry.id === 'cline')?.activationNote).toBe('Uses the box model proxy.')
+    expect(view.agents.find(entry => entry.id === 'continue')?.activationNote).toBe('Uses the box model proxy.')
+    expect(view.agents.find(entry => entry.id === 'openclaw')?.activationNote).toBe('Uses the box model proxy.')
     expect(view.agents.find(entry => entry.id === 'hermes')?.activationNote).toBeNull()
   })
 })
@@ -764,5 +780,365 @@ describe('Kilo activation', () => {
     const result = await activation(root, { env: { HOME: join(root, 'home'), XDG_CONFIG_HOME: xdg, ...BOX_ENV } }).activate('kilo', appFolder())
     expect(result).toBeDefined()
     expect(existsSync(join(xdg, 'kilo', 'kilo.jsonc'))).toBe(true)
+  })
+})
+
+describe('Command Code activation', () => {
+  it('configures the box BYOK provider, no-account local mode, MCP server and skills link', async () => {
+    const root = temp()
+    const app = appFolder()
+    const result = await activation(root).activate('command-code', app)
+    expect(result).toEqual({ args: ['--model', 'webbox/deepseek-flash'], env: { [AGENT_MCP_TOKEN_ENV]: MCP.secret } })
+    const dir = join(root, 'home', '.commandcode')
+    const providersText = readFileSync(join(dir, 'providers.json'), 'utf8')
+    expect(JSON.parse(providersText)).toEqual({
+      provider: {
+        webbox: {
+          name: 'WebBoxes model proxy',
+          baseURL: 'https://webboxes.ai/api/boxes/model/v1',
+          apiKey: '$DEEPSEEK_API_KEY',
+          models: { 'deepseek-flash': { name: 'DeepSeek Flash', contextWindow: 128000, maxOutput: 16384 } },
+        },
+      },
+    })
+    expect(JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8'))).toEqual({ localOnly: true, withoutAccount: true })
+    const mcpText = readFileSync(join(dir, 'mcp.json'), 'utf8')
+    expect(JSON.parse(mcpText)).toEqual({
+      mcpServers: {
+        acryl: {
+          transport: 'http',
+          enabled: true,
+          url: MCP.url,
+          headers: { Authorization: `Bearer \${${AGENT_MCP_TOKEN_ENV}}` },
+        },
+      },
+    })
+    expect(providersText).not.toContain(MCP.secret)
+    expect(mcpText).not.toContain(MCP.secret)
+    expect(mcpText).not.toContain('wbm_box_token')
+    if (process.platform !== 'win32') {
+      for (const name of ['providers.json', 'config.json', 'mcp.json']) expect(statSync(join(dir, name)).mode & 0o777).toBe(0o600)
+      expect(readlinkSync(join(app, '.commandcode', 'skills'))).toBe(join('..', '.agents', 'skills'))
+    }
+  })
+
+  it('keeps existing Command Code providers, settings and MCP servers, and outside a box leaves model config alone', async () => {
+    const root = temp()
+    const dir = join(root, 'home', '.commandcode')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'providers.json'), JSON.stringify({ provider: { mine: { baseURL: 'http://x/v1', apiKey: '$MINE', models: { m: {} } } }, other: true }))
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ theme: 'light' }))
+    writeFileSync(join(dir, 'mcp.json'), JSON.stringify({ mcpServers: { other: { transport: 'http', url: 'https://example.test/mcp' } } }))
+    await activation(root).activate('command-code', appFolder())
+    const providers = JSON.parse(readFileSync(join(dir, 'providers.json'), 'utf8'))
+    expect(providers.other).toBe(true)
+    expect(providers.provider.mine).toEqual({ baseURL: 'http://x/v1', apiKey: '$MINE', models: { m: {} } })
+    expect(providers.provider.webbox.name).toBe('WebBoxes model proxy')
+    expect(JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8'))).toEqual({ theme: 'light', localOnly: true, withoutAccount: true })
+    const mcp = JSON.parse(readFileSync(join(dir, 'mcp.json'), 'utf8'))
+    expect(mcp.mcpServers.other).toEqual({ transport: 'http', url: 'https://example.test/mcp' })
+    expect(mcp.mcpServers.acryl.url).toBe(MCP.url)
+
+    const outside = temp()
+    const home = join(outside, 'home')
+    const result = await activation(outside, { env: { HOME: home } }).activate('command-code', appFolder())
+    expect(result).toEqual({ args: [], env: { [AGENT_MCP_TOKEN_ENV]: MCP.secret } })
+    expect(existsSync(join(home, '.commandcode', 'providers.json'))).toBe(false)
+    expect(existsSync(join(home, '.commandcode', 'config.json'))).toBe(false)
+    expect(existsSync(join(home, '.commandcode', 'mcp.json'))).toBe(true)
+  })
+
+  it('leaves malformed Command Code config untouched and reports it', async () => {
+    const root = temp()
+    const dir = join(root, 'home', '.commandcode')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'providers.json'), '{not json')
+    const reported: unknown[] = []
+    const result = await activation(root, { report: cause => { reported.push(cause) } }).activate('command-code', appFolder())
+    expect(result).toBeUndefined()
+    expect(readFileSync(join(dir, 'providers.json'), 'utf8')).toBe('{not json')
+    expect(reported).toHaveLength(1)
+  })
+})
+
+describe('Auggie activation', () => {
+  it('merges the ACRYL server into ~/.augment/settings.json with an env header', async () => {
+    const root = temp()
+    const dir = join(root, 'home', '.augment')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'settings.json'), JSON.stringify({ theme: 'dark', mcpServers: { other: { type: 'http', url: 'https://example.test/mcp' } } }))
+    const result = await activation(root).activate('aug', appFolder())
+    expect(result).toEqual({ args: [], env: { [AGENT_MCP_TOKEN_ENV]: MCP.secret } })
+    const path = join(dir, 'settings.json')
+    const text = readFileSync(path, 'utf8')
+    const settings = JSON.parse(text)
+    expect(settings.theme).toBe('dark')
+    expect(settings.mcpServers.other).toEqual({ type: 'http', url: 'https://example.test/mcp' })
+    expect(settings.mcpServers.acryl).toEqual({
+      type: 'http',
+      url: MCP.url,
+      headers: { Authorization: `Bearer \${${AGENT_MCP_TOKEN_ENV}}` },
+    })
+    expect(text).not.toContain(MCP.secret)
+    if (process.platform !== 'win32') expect(statSync(path).mode & 0o777).toBe(0o600)
+  })
+
+  it('leaves malformed Auggie settings untouched and reports it', async () => {
+    const root = temp()
+    const dir = join(root, 'home', '.augment')
+    mkdirSync(dir, { recursive: true })
+    const path = join(dir, 'settings.json')
+    writeFileSync(path, '{bad')
+    const reported: unknown[] = []
+    const result = await activation(root, { report: cause => { reported.push(cause) } }).activate('aug', appFolder())
+    expect(result).toBeUndefined()
+    expect(readFileSync(path, 'utf8')).toBe('{bad')
+    expect(reported).toHaveLength(1)
+  })
+})
+
+describe('Cline activation', () => {
+  it('writes the OpenAI-compatible box provider and MCP settings with literal secrets in 0600 files', async () => {
+    const root = temp()
+    const result = await activation(root).activate('cline', appFolder())
+    expect(result).toEqual({ args: ['--provider', 'openai-compatible', '--model', 'deepseek-flash'], env: {} })
+    const dir = join(root, 'home', '.cline', 'data', 'settings')
+    const providerPath = join(dir, 'providers.json')
+    const providerText = readFileSync(providerPath, 'utf8')
+    const providers = JSON.parse(providerText)
+    expect(providers.version).toBe(1)
+    expect(providers.modes).toEqual({})
+    expect(providers.providers['openai-compatible'].settings).toEqual({
+      provider: 'openai-compatible',
+      model: 'deepseek-flash',
+      baseUrl: 'https://webboxes.ai/api/boxes/model/v1',
+      apiKey: 'wbm_box_token',
+    })
+    expect(providers.providers['openai-compatible'].tokenSource).toBe('manual')
+    expect(typeof providers.providers['openai-compatible'].updatedAt).toBe('string')
+    const mcpPath = join(dir, 'cline_mcp_settings.json')
+    const mcp = JSON.parse(readFileSync(mcpPath, 'utf8'))
+    expect(mcp.mcpServers.acryl).toEqual({
+      type: 'streamableHttp',
+      url: MCP.url,
+      headers: { Authorization: `Bearer ${MCP.secret}` },
+      disabled: false,
+      autoApprove: [],
+    })
+    if (process.platform !== 'win32') {
+      expect(statSync(providerPath).mode & 0o777).toBe(0o600)
+      expect(statSync(mcpPath).mode & 0o777).toBe(0o600)
+    }
+  })
+
+  it('keeps existing Cline providers and MCP servers, and outside a box only writes MCP settings', async () => {
+    const root = temp()
+    const dir = join(root, 'home', '.cline', 'data', 'settings')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'providers.json'), JSON.stringify({ version: 1, lastUsedProvider: 'anthropic', modes: {}, providers: { anthropic: { settings: { apiKey: 'x' }, updatedAt: '2026-01-01T00:00:00.000Z', tokenSource: 'manual' } } }))
+    writeFileSync(join(dir, 'cline_mcp_settings.json'), JSON.stringify({ mcpServers: { other: { url: 'https://example.test/mcp' } }, keep: 1 }))
+    await activation(root).activate('cline', appFolder())
+    const providers = JSON.parse(readFileSync(join(dir, 'providers.json'), 'utf8'))
+    expect(providers.lastUsedProvider).toBe('anthropic')
+    expect(providers.providers.anthropic.settings.apiKey).toBe('x')
+    expect(providers.providers['openai-compatible'].settings.model).toBe('deepseek-flash')
+    const mcp = JSON.parse(readFileSync(join(dir, 'cline_mcp_settings.json'), 'utf8'))
+    expect(mcp.keep).toBe(1)
+    expect(mcp.mcpServers.other).toEqual({ url: 'https://example.test/mcp' })
+    expect(mcp.mcpServers.acryl.url).toBe(MCP.url)
+
+    const outside = temp()
+    const home = join(outside, 'home')
+    const result = await activation(outside, { env: { HOME: home } }).activate('cline', appFolder())
+    expect(result).toBeUndefined()
+    expect(existsSync(join(home, '.cline', 'data', 'settings', 'providers.json'))).toBe(false)
+    expect(existsSync(join(home, '.cline', 'data', 'settings', 'cline_mcp_settings.json'))).toBe(true)
+  })
+
+  it('honors CLINE_MCP_SETTINGS_PATH and reports malformed configs', async () => {
+    const root = temp()
+    const custom = join(root, 'custom-mcp.json')
+    await activation(root, { env: { HOME: join(root, 'home'), ...BOX_ENV, CLINE_MCP_SETTINGS_PATH: custom } }).activate('cline', appFolder())
+    expect(JSON.parse(readFileSync(custom, 'utf8')).mcpServers.acryl.url).toBe(MCP.url)
+    writeFileSync(custom, '{bad')
+    const reported: unknown[] = []
+    const result = await activation(root, { env: { HOME: join(root, 'home'), ...BOX_ENV, CLINE_MCP_SETTINGS_PATH: custom }, report: cause => { reported.push(cause) } }).activate('cline', appFolder())
+    expect(result).toBeUndefined()
+    expect(readFileSync(custom, 'utf8')).toBe('{bad')
+    expect(reported).toHaveLength(1)
+  })
+})
+
+describe('Continue activation', () => {
+  it('writes config.yaml with the box model, env-secret MCP server and a skills link', async () => {
+    const root = temp()
+    const app = appFolder()
+    const result = await activation(root).activate('continue', app)
+    expect(result).toEqual({ args: [], env: { [AGENT_MCP_TOKEN_ENV]: MCP.secret } })
+    const path = join(root, 'home', '.continue', 'config.yaml')
+    const text = readFileSync(path, 'utf8')
+    const config = parse(text) as Record<string, any>
+    expect(config.name).toBe('ACRYL')
+    expect(config.version).toBe('1.0.0')
+    expect(config.schema).toBe('v1')
+    expect(config.models[0]).toEqual({
+      name: 'acryl-box',
+      provider: 'openai',
+      model: 'deepseek-flash',
+      apiBase: 'https://webboxes.ai/api/boxes/model/v1',
+      apiKey: '${{ secrets.DEEPSEEK_API_KEY }}',
+      roles: ['chat'],
+      capabilities: ['tool_use'],
+    })
+    expect(config.mcpServers).toEqual([{ name: 'acryl', type: 'streamable-http', url: MCP.url, apiKey: '${{ secrets.ACRYL_MCP_TOKEN }}' }])
+    expect(text).not.toContain(MCP.secret)
+    expect(text).not.toContain('wbm_box_token')
+    if (process.platform !== 'win32') {
+      expect(statSync(path).mode & 0o777).toBe(0o600)
+      expect(readlinkSync(join(app, '.continue', 'skills'))).toBe(join('..', '.agents', 'skills'))
+    }
+  })
+
+  it('merges into a person\'s config.yaml, keeping its settings, model, MCP servers and comments', async () => {
+    const root = temp()
+    const dir = join(root, 'home', '.continue')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'config.yaml'), [
+      '# my continue config',
+      'name: My Assistant',
+      'version: 1.0.0',
+      'schema: v1',
+      'models:',
+      '  - name: mine',
+      '    provider: anthropic',
+      '    model: claude',
+      'mcpServers:',
+      '  - name: other',
+      '    command: node',
+      '    args: [x]',
+      'rules:',
+      '  - my rule',
+      '',
+    ].join('\n'))
+    await activation(root).activate('continue', appFolder())
+    const text = readFileSync(join(dir, 'config.yaml'), 'utf8')
+    expect(text).toContain('# my continue config')
+    const config = parse(text) as Record<string, any>
+    expect(config.name).toBe('My Assistant')
+    expect(config.rules).toEqual(['my rule'])
+    expect(config.models.map((m: any) => m.name)).toEqual(['acryl-box', 'mine'])
+    expect(config.mcpServers.map((s: any) => s.name)).toEqual(['other', 'acryl'])
+  })
+
+  it('outside a box only adds the MCP server, and malformed YAML is left untouched', async () => {
+    const root = temp()
+    const dir = join(root, 'home', '.continue')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'config.yaml'), 'name: Mine\nversion: 1.0.0\nschema: v1\nmodels:\n  - name: mine\n    provider: openai\n    model: x\n')
+    const result = await activation(root, { env: { HOME: join(root, 'home') } }).activate('continue', appFolder())
+    expect(result).toEqual({ args: [], env: { [AGENT_MCP_TOKEN_ENV]: MCP.secret } })
+    const config = parse(readFileSync(join(dir, 'config.yaml'), 'utf8')) as Record<string, any>
+    expect(config.models).toEqual([{ name: 'mine', provider: 'openai', model: 'x' }])
+    expect(config.mcpServers).toEqual([{ name: 'acryl', type: 'streamable-http', url: MCP.url, apiKey: '${{ secrets.ACRYL_MCP_TOKEN }}' }])
+
+    writeFileSync(join(dir, 'config.yaml'), 'name: [broken\n')
+    const reported: unknown[] = []
+    const bad = await activation(root, { report: cause => { reported.push(cause) } }).activate('continue', appFolder())
+    expect(bad).toBeUndefined()
+    expect(readFileSync(join(dir, 'config.yaml'), 'utf8')).toBe('name: [broken\n')
+    expect(reported).toHaveLength(1)
+  })
+})
+
+describe('OpenClaw activation', () => {
+  it('writes JSON5 config with the box provider, workspace, and env-secret MCP server', async () => {
+    const root = temp()
+    const app = appFolder()
+    const result = await activation(root).activate('openclaw', app)
+    expect(result).toEqual({ args: [], env: { OPENCLAW_WORKSPACE_DIR: app, [AGENT_MCP_TOKEN_ENV]: MCP.secret } })
+    const path = join(root, 'home', '.openclaw', 'openclaw.json')
+    const text = readFileSync(path, 'utf8')
+    const config = JSON5.parse(text)
+    expect(config.models.mode).toBe('merge')
+    expect(config.models.providers.webbox).toEqual({
+      baseUrl: 'https://webboxes.ai/api/boxes/model/v1',
+      apiKey: '${DEEPSEEK_API_KEY}',
+      api: 'openai-completions',
+      authHeader: true,
+      models: [{
+        id: 'deepseek-flash',
+        name: 'DeepSeek Flash',
+        reasoning: false,
+        input: ['text'],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 128000,
+        maxTokens: 16384,
+      }],
+    })
+    expect(config.agents.defaults.model).toEqual({ primary: 'webbox/deepseek-flash' })
+    expect(config.agents.defaults.workspace).toBe(app)
+    expect(config.mcp.servers.acryl).toEqual({
+      url: MCP.url,
+      transport: 'streamable-http',
+      enabled: true,
+      headers: { Authorization: `Bearer \${${AGENT_MCP_TOKEN_ENV}}` },
+    })
+    expect(text).not.toContain(MCP.secret)
+    expect(text).not.toContain('wbm_box_token')
+    if (process.platform !== 'win32') expect(statSync(path).mode & 0o777).toBe(0o600)
+  })
+
+  it('merges JSON5 config, keeping comments, other settings, providers, model fallbacks and MCP servers', async () => {
+    const root = temp()
+    const dir = join(root, 'home', '.openclaw')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'openclaw.json'), [
+      '{',
+      '  // keep me',
+      '  theme: "dark",',
+      '  mcp: { servers: { other: { command: "x", enabled: true, }, }, },',
+      '  models: { providers: { mine: { baseUrl: "http://x/v1", apiKey: "${MINE}", api: "openai-completions", models: [{ id: "m", name: "M" }], }, }, },',
+      '  agents: { defaults: { model: { primary: "mine/m", fallbacks: ["other/x"] }, workspace: "/old/workspace" } },',
+      '}',
+      '',
+    ].join('\n'))
+    const app = appFolder()
+    await activation(root).activate('openclaw', app)
+    const text = readFileSync(join(dir, 'openclaw.json'), 'utf8')
+    const config = JSON5.parse(text)
+    expect(config.theme).toBe('dark')
+    expect(config.mcp.servers.other).toEqual({ command: 'x', enabled: true })
+    expect(config.models.providers.mine.baseUrl).toBe('http://x/v1')
+    expect(config.agents.defaults.model).toEqual({ primary: 'webbox/deepseek-flash', fallbacks: ['other/x'] })
+    expect(config.agents.defaults.workspace).toBe(app)
+    expect(config.mcp.servers.acryl.url).toBe(MCP.url)
+  })
+
+  it('outside a box only adds MCP and points the workspace env at the app', async () => {
+    const root = temp()
+    const dir = join(root, 'home', '.openclaw')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'openclaw.json'), '{ agents: { defaults: { workspace: "/mine", model: { primary: "mine/model" } } } }\n')
+    const app = appFolder()
+    const result = await activation(root, { env: { HOME: join(root, 'home') } }).activate('openclaw', app)
+    expect(result).toEqual({ args: [], env: { OPENCLAW_WORKSPACE_DIR: app, [AGENT_MCP_TOKEN_ENV]: MCP.secret } })
+    const config = JSON5.parse(readFileSync(join(dir, 'openclaw.json'), 'utf8'))
+    expect(config.agents.defaults.workspace).toBe('/mine')
+    expect(config.agents.defaults.model).toEqual({ primary: 'mine/model' })
+    expect(config.models).toBeUndefined()
+    expect(config.mcp.servers.acryl.url).toBe(MCP.url)
+  })
+
+  it('honors OPENCLAW_CONFIG_PATH and leaves malformed JSON5 untouched', async () => {
+    const root = temp()
+    const custom = join(root, 'custom-openclaw.json')
+    await activation(root, { env: { HOME: join(root, 'home'), ...BOX_ENV, OPENCLAW_CONFIG_PATH: custom } }).activate('openclaw', appFolder())
+    expect(JSON5.parse(readFileSync(custom, 'utf8')).mcp.servers.acryl.url).toBe(MCP.url)
+    writeFileSync(custom, '{ broken: ')
+    const reported: unknown[] = []
+    const bad = await activation(root, { env: { HOME: join(root, 'home'), ...BOX_ENV, OPENCLAW_CONFIG_PATH: custom }, report: cause => { reported.push(cause) } }).activate('openclaw', appFolder())
+    expect(bad).toBeUndefined()
+    expect(readFileSync(custom, 'utf8')).toBe('{ broken: ')
+    expect(reported).toHaveLength(1)
   })
 })
