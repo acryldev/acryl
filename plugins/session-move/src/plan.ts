@@ -74,6 +74,8 @@ const LEFT_HERE = new Set([
   'permission/preset', 'sandbox/mode', 'approval/policy', 'agent/inbox/spliced', 'system/message', 'request/header', 'request/context', 'session/title',
   'session/title-llm-request', 'session-log-deepseek/delivery-accepted', 'assistant/attempt', 'session/end-seed',
   'developer/message', 'approval/asked', 'approval/decided', 'workspace/changes', 'deliverables/presented', 'feedback/record', 'model/selection',
+  // DSH 0.3 bookkeeping: log-only job records, action-card decisions, team mode, and the working-directory/root events.
+  'action-cards/decision', 'job/registered', 'job/settled', 'team/mode', 'working-directory/change', 'workspace-root/change',
 ])
 
 /** `user/message` sources that DSH writes itself for every request (workspace instructions, runtime, skills, clock, terminal); the box makes its own. */

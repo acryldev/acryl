@@ -89,6 +89,31 @@ describe('the plan of a move', () => {
     expect(plan.leftHere).toMatchObject({ 'session/title-llm-request': 1, 'assistant/attempt': 1, 'session-log-deepseek/delivery-accepted': 1, 'session/end-seed': 1 })
   })
 
+  test('DSH 0.3 bookkeeping events stay here: jobs, action card decisions, team mode and working directory changes', () => {
+    const plan = planMove(parseDshLog(log([
+      ['turn/start', { turn: 1 }], ['step/start', { turn: 1, step: 1 }], user('hi'),
+      ['job/registered', { jobId: 'job-1', owner: 's1', kind: 'bash', label: 'sleep', startedAt: 1 }],
+      assistant(1, 1, [{ type: 'text', text: 'hello' }]),
+      ['job/settled', { jobId: 'job-1', owner: 's1', kind: 'bash', label: 'sleep', startedAt: 1, finishedAt: 2, status: 'completed', cause: 'producer', producerReported: true }],
+      ['action-cards/decision', { cardId: 'c1', choice: 'yes' }],
+      ['team/mode', { enabled: true }],
+      ['working-directory/change', { cwd: '/w2' }],
+      ['workspace-root/change', { cwd: '/w2' }],
+      ['step/end', { turn: 1, step: 1 }], ['turn/end', { turn: 1, reason: { kind: 'completed' } }],
+    ])))
+    expect(plan.ok).toBe(true)
+    if (!plan.ok) return
+    expect(plan.turns.map((turn) => turn.input)).toEqual(['hi'])
+    expect(plan.leftHere).toMatchObject({
+      'job/registered': 1,
+      'job/settled': 1,
+      'action-cards/decision': 1,
+      'team/mode': 1,
+      'working-directory/change': 1,
+      'workspace-root/change': 1,
+    })
+  })
+
   test('two turns keep their order', () => {
     const plan = planMove(parseDshLog(log([
       ...simple(),
