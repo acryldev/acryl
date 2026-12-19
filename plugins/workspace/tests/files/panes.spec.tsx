@@ -54,6 +54,8 @@ describe('FilesBody', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
     await waitFor(() => { expect(opened).toEqual([{ worktree: '/p', file: 'src/new.ts' }]) })
     expect(change).toHaveBeenLastCalledWith('/p', { op: 'create', kind: 'file', file: 'src/new.ts' })
+    // The tree reloads after a write; wait for the row to be back before opening its menu.
+    await screen.findByRole('treeitem', { name: 'README.md' })
 
     const menuAction = (row: string, action: string): void => {
       fireEvent.contextMenu(screen.getByRole('treeitem', { name: row }))
