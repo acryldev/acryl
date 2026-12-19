@@ -64,10 +64,10 @@
   "dependencies": {
     "@acryldev/ui": "workspace:*",
     "@acryldev/control": "workspace:*",
-    "@acryldev/loopback-http": "workspace:*",
-    "@acryldev/blends": "workspace:^"
+    "@acryldev/loopback-http": "workspace:*"
   },
   "peerDependencies": {
+    "@acryldev/blends": "^1.0.0",
     "@deepseek-ai/cordis": "^4.0.2",
     "@deepseek-ai/dsh-client-ui-slots": "0.2.0-rc.2",
     "react": "18.3.1"
