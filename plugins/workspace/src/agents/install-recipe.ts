@@ -20,10 +20,30 @@ export type InstallRecipe =
   /** A pinned release: the file at `url` for this platform, written as the agent's own executable once its sha256 matches. */
   | { readonly kind: 'binary'; readonly version: string; readonly files: Readonly<Record<string, BinaryFile>> }
 
-export interface BinaryArchive {
+export interface BinaryArchiveEntry {
   readonly format: 'tar.gz'
   /** The file inside the archive, relative to its root: never absolute and never with `..`. */
   readonly member: string
+}
+
+/** A multi-file archive: only the listed regular files are extracted, into the command's own folder under the agents prefix. */
+export interface BinaryArchiveSet {
+  readonly format: 'tar.gz'
+  /** Every regular file to extract, relative to the archive root; any other member is ignored. */
+  readonly members: readonly string[]
+  /** The listed members that are executables (0755); every other member is written 0644. */
+  readonly executables: readonly string[]
+  /** The executable member that becomes the command in `<prefix>/bin`. */
+  readonly entry: string
+  /** Extra text files written beside the extracted files (for example an installation policy), by relative path. */
+  readonly files?: Readonly<Record<string, string>>
+}
+
+export type BinaryArchive = BinaryArchiveEntry | BinaryArchiveSet
+
+/** @returns true for the multi-file archive form. */
+export function isArchiveSet(archive: BinaryArchive): archive is BinaryArchiveSet {
+  return 'members' in archive
 }
 
 export interface BinaryFile {
@@ -78,7 +98,34 @@ export function assertInstallRecipe(recipe: InstallRecipe): void {
       if (file.sha512 !== undefined && !SHA512.test(file.sha512)) throw new Error(`a binary recipe needs the published sha512 (${platform})`)
       if (file.archive !== undefined) {
         if (file.archive.format !== 'tar.gz') throw new Error(`unknown binary archive format: ${String(file.archive.format)} (${platform})`)
-        if (!validArchiveMember(file.archive.member)) throw new Error(`invalid binary archive member: ${file.archive.member} (${platform})`)
+        if ('members' in file.archive) {
+          if ('member' in file.archive) throw new Error(`a binary archive cannot name both member and members (${platform})`)
+          if (!Array.isArray(file.archive.members) || file.archive.members.length === 0) throw new Error(`a binary archive set needs at least one member (${platform})`)
+          const members = new Set<string>()
+          for (const member of file.archive.members) {
+            if (!validArchiveMember(member)) throw new Error(`invalid binary archive member: ${String(member)} (${platform})`)
+            if (members.has(member)) throw new Error(`duplicate binary archive member: ${member} (${platform})`)
+            members.add(member)
+          }
+          if (!Array.isArray(file.archive.executables) || file.archive.executables.length === 0) throw new Error(`a binary archive set needs at least one executable (${platform})`)
+          const executables = new Set<string>()
+          for (const executable of file.archive.executables) {
+            if (!validArchiveMember(executable) || !members.has(executable)) throw new Error(`binary archive executable is not a listed member: ${String(executable)} (${platform})`)
+            if (executables.has(executable)) throw new Error(`duplicate binary archive executable: ${executable} (${platform})`)
+            executables.add(executable)
+          }
+          if (typeof file.archive.entry !== 'string' || !executables.has(file.archive.entry)) throw new Error(`binary archive entry must be one of its executables (${platform})`)
+          if (file.archive.files !== undefined) {
+            if (typeof file.archive.files !== 'object' || file.archive.files === null || Array.isArray(file.archive.files)) throw new Error(`invalid binary archive files (${platform})`)
+            for (const [name, content] of Object.entries(file.archive.files)) {
+              if (!validArchiveMember(name)) throw new Error(`invalid binary archive member: ${name} (${platform})`)
+              if (members.has(name)) throw new Error(`binary archive extra file repeats a member: ${name} (${platform})`)
+              if (typeof content !== 'string') throw new Error(`binary archive extra file must be text: ${name} (${platform})`)
+            }
+          }
+        } else {
+          if (!validArchiveMember(file.archive.member)) throw new Error(`invalid binary archive member: ${String(file.archive.member)} (${platform})`)
+        }
       }
     }
   }

@@ -180,6 +180,30 @@ describe('AgentInstaller.install and remove', () => {
       expect(existsSync(join(m.prefix, 'bin', 'tool'))).toBe(false)
     })
 
+    it('asks the CLI about its version with its own folder when the CLI would write into the person\'s home', async () => {
+      const m = fresh()
+      writeFileSync(join(m.prefix, 'bin', 'trae'), '')
+      const trae: KnownAgent = {
+        id: 'trae', label: 'Trae', command: 'trae', yoloArgs: [], homepageUrl: 'https://example.test', badge: { letter: 'T', color: '#000' },
+        versionEnv: 'TRAE_HOME',
+        install: { kind: 'binary', version: '0.225.0', files: { 'linux-x64': { url: 'https://example.test/trae.tar.gz', sha256: '0'.repeat(64) } } },
+      }
+      const base = m.ports
+      const seen: Array<Readonly<Record<string, string>> | undefined> = []
+      const ports: typeof base = {
+        ...base,
+        run: async (file, args, signal, env) => {
+          if (file === 'trae' && args[0] === '--version') seen.push(env)
+          return base.run(file, args, signal)
+        },
+      }
+      m.versions.set('trae', '0.225.0')
+      await new AgentInstaller(ports, [trae]).view()
+      expect(seen).toHaveLength(1)
+      expect(seen[0]?.TRAE_HOME).toEqual(expect.any(String))
+      expect(seen[0]?.TRAE_HOME?.includes('acryl-version-')).toBe(true)
+    })
+
     it('is not installable on a platform the recipe has no file for', async () => {
       const m = fresh({ platform: 'darwin', arch: 'arm64' })
       expect((await rejection(new AgentInstaller(m.ports, [tool(sha256)]).install('tool'))).code).toBe('install_not_possible')
@@ -210,6 +234,10 @@ describe('AgentInstaller.install and remove', () => {
     ])
     const tarGz = (files: Record<string, string>): Uint8Array => new Uint8Array(gzipSync(Buffer.concat([
       ...Object.entries(files).map(([name, body]) => tarHeader(name, Buffer.from(body))),
+      Buffer.alloc(1024),
+    ])))
+    const tarGzEntries = (entries: ReadonlyArray<{ name: string; body?: string; type?: string; linkName?: string }>): Uint8Array => new Uint8Array(gzipSync(Buffer.concat([
+      ...entries.map(entry => tarHeader(entry.name, Buffer.from(entry.body ?? ''), entry.type ?? '0', entry.linkName ?? '')),
       Buffer.alloc(1024),
     ])))
     const archiveAgent = (archiveBytes: Uint8Array, member = 'goose', checksum = createHash('sha256').update(archiveBytes).digest('hex')): KnownAgent => ({
@@ -394,6 +422,102 @@ describe('AgentInstaller.install and remove', () => {
       expect((await rejection(new AgentInstaller(m.ports, [archiveAgent(good, 'goose', '0'.repeat(64))]).install('goose'))).message).toContain('checksum')
       expect(existsSync(join(m.prefix, 'bin', 'goose'))).toBe(false)
     })
+
+    describe('a multi-member archive', () => {
+      const multiUrl = 'https://example.test/multi.tar.gz'
+      const setArchive = { format: 'tar.gz' as const, members: ['tool', 'extra/helper', 'lib/data.so'], executables: ['tool', 'extra/helper'], entry: 'tool', files: { 'trae-installation.json': '{"auto_update":false}\n' } }
+      const multiAgent = (archiveBytes: Uint8Array, archive: typeof setArchive = setArchive, checksum = createHash('sha256').update(archiveBytes).digest('hex')): KnownAgent => ({
+        id: 'multi', label: 'Multi', command: 'multi', yoloArgs: [], homepageUrl: 'https://example.test', badge: { letter: 'M', color: '#000' },
+        install: { kind: 'binary', version: '1.0.0', files: { 'linux-x64': { url: multiUrl, sha256: checksum, archive } } },
+      })
+      const goodArchive = (): Uint8Array => tarGzEntries([
+        { name: './tool', body: '#!/bin/sh\necho multi\n' },
+        { name: 'extra/helper', body: 'helper\n' },
+        { name: 'lib/data.so', body: 'data\n' },
+        { name: 'NOTICE', body: 'unlisted\n' },
+      ])
+
+      it('extracts only listed regular files into lib/<command>, links bin/<command>, writes extra files, and removes both', async () => {
+        const m = fresh()
+        const bytes = goodArchive()
+        m.downloads.set(multiUrl, bytes)
+        const installer = new AgentInstaller(m.ports, [multiAgent(bytes)])
+        await installer.install('multi')
+        const lib = join(m.prefix, 'lib', 'multi')
+        expect(readFileSync(join(lib, 'tool'), 'utf8')).toBe('#!/bin/sh\necho multi\n')
+        expect(readFileSync(join(lib, 'extra', 'helper'), 'utf8')).toBe('helper\n')
+        expect(readFileSync(join(lib, 'lib', 'data.so'), 'utf8')).toBe('data\n')
+        expect(readFileSync(join(lib, 'trae-installation.json'), 'utf8')).toBe('{"auto_update":false}\n')
+        expect(existsSync(join(lib, 'NOTICE'))).toBe(false)
+        if (process.platform !== 'win32') {
+          expect(readlinkSync(join(m.prefix, 'bin', 'multi'))).toBe(join('..', 'lib', 'multi', 'tool'))
+          expect(statSync(join(lib, 'tool')).mode & 0o777).toBe(0o755)
+          expect(statSync(join(lib, 'extra', 'helper')).mode & 0o777).toBe(0o755)
+          expect(statSync(join(lib, 'lib', 'data.so')).mode & 0o777).toBe(0o644)
+          expect(statSync(join(lib, 'trae-installation.json')).mode & 0o777).toBe(0o644)
+        }
+        expect(readFileSync(join(m.prefix, 'bin', 'multi'), 'utf8')).toBe('#!/bin/sh\necho multi\n')
+        await installer.remove('multi')
+        expect(existsSync(join(m.prefix, 'bin', 'multi'))).toBe(false)
+        expect(existsSync(lib)).toBe(false)
+      })
+
+      it('replaces an older release folder on update', async () => {
+        const m = fresh()
+        const first = goodArchive()
+        m.downloads.set(multiUrl, first)
+        const installer = new AgentInstaller(m.ports, [multiAgent(first)])
+        await installer.install('multi')
+        const second = tarGzEntries([
+          { name: 'tool', body: '#!/bin/sh\necho v2\n' },
+          { name: 'extra/helper', body: 'helper v2\n' },
+          { name: 'lib/data.so', body: 'data v2\n' },
+        ])
+        m.downloads.set(multiUrl, second)
+        await new AgentInstaller(m.ports, [multiAgent(second)]).install('multi')
+        expect(readFileSync(join(m.prefix, 'lib', 'multi', 'tool'), 'utf8')).toBe('#!/bin/sh\necho v2\n')
+        expect(readFileSync(join(m.prefix, 'lib', 'multi', 'extra', 'helper'), 'utf8')).toBe('helper v2\n')
+        await installer.remove('multi')
+      })
+
+      it('refuses links and traversal paths and writes nothing outside the target folder', async () => {
+        const m = fresh()
+        for (const entry of [
+          { name: 'tool', body: '', type: '2', linkName: '/etc/passwd' },
+          { name: 'tool', body: '', type: '1', linkName: 'lib/data.so' },
+          { name: 'unlisted-link', body: '', type: '2', linkName: '/etc/passwd' },
+          { name: '../escape', body: 'escape\n' },
+          { name: 'sub/../../escape', body: 'escape\n' },
+        ]) {
+          const bytes = tarGzEntries([entry])
+          m.downloads.set(multiUrl, bytes)
+          const error = await rejection(new AgentInstaller(m.ports, [multiAgent(bytes)]).install('multi'))
+          expect(error.code).toBe('install_failed')
+          expect(existsSync(join(m.prefix, 'bin', 'multi'))).toBe(false)
+          expect(existsSync(join(m.prefix, 'lib', 'multi'))).toBe(false)
+          expect(existsSync(join(m.prefix, 'escape'))).toBe(false)
+          expect(existsSync(join(m.prefix, 'lib', 'escape'))).toBe(false)
+          expect(readdirSync(m.prefix).filter(name => name.startsWith('.install-'))).toEqual([])
+        }
+      })
+
+      it('refuses a missing listed member and checks the archive checksum before unpacking', async () => {
+        const m = fresh()
+        const missingBytes = tarGzEntries([{ name: 'tool', body: '#!/bin/sh\n' }, { name: 'NOTICE', body: 'x\n' }])
+        m.downloads.set(multiUrl, missingBytes)
+        const missing = await rejection(new AgentInstaller(m.ports, [multiAgent(missingBytes)]).install('multi'))
+        expect(missing.message).toContain('extra/helper')
+        expect(existsSync(join(m.prefix, 'bin', 'multi'))).toBe(false)
+
+        const bytes = goodArchive()
+        m.downloads.set(multiUrl, bytes)
+        const checksum = await rejection(new AgentInstaller(m.ports, [multiAgent(bytes, setArchive, '0'.repeat(64))]).install('multi'))
+        expect(checksum.message).toContain('checksum')
+        expect(existsSync(join(m.prefix, 'bin', 'multi'))).toBe(false)
+        expect(existsSync(join(m.prefix, 'lib', 'multi'))).toBe(false)
+      })
+    })
+
   })
 
   it('refuses everything with install_not_possible, running nothing, when the host cannot install', async () => {

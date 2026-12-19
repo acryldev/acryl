@@ -17,6 +17,7 @@ export function entry(id: string, over: Partial<AgentSettingsEntry> = {}): Agent
     preview: id,
     activationNote: null,
     deprecated: null,
+    note: null,
     badge: null,
     ...over,
   }

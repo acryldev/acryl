@@ -31,7 +31,7 @@ export function planKnownLaunch(agent: KnownAgent, override: AgentOverride, mode
   const env = yolo ? agent.yoloEnv : undefined
   return {
     command: override.command ?? agent.command,
-    args: [...(yolo ? agent.yoloArgs : []), ...override.args],
+    args: [...(agent.baseArgs ?? []), ...(yolo ? agent.yoloArgs : []), ...override.args],
     ...(env === undefined ? {} : { env }),
     ...(statusHooks && agent.statusHooks !== undefined ? { statusHooks: agent.statusHooks } : {}),
   }

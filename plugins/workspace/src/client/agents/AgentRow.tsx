@@ -49,6 +49,7 @@ export function AgentRow({ entry, isDefault, onChange, onRemove, installState, o
           <code className="dshAgentsRowCommand">{entry.preview}</code>
           {entry.activationNote !== null && <span className="dshAgentsHint" data-agent-activation>{entry.activationNote}</span>}
           {entry.deprecated !== null && <span className="dshAgentsHint" data-agent-deprecated>{entry.deprecated}</span>}
+          {entry.note !== null && <span className="dshAgentsHint" data-agent-note>{entry.note}</span>}
         </div>
         <div className="dshAgentsRowControls">
           {installState.kind === 'installed' && <InstallControls entry={entry} state={installState} onInstall={onInstall} onUninstall={onUninstall} />}

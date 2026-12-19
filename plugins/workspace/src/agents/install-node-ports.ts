@@ -19,8 +19,9 @@ export function nodeInstallPorts(env: NodeJS.ProcessEnv = process.env): InstallP
     arch: process.arch,
     npmRegistry: (env.npm_config_registry ?? env.NPM_CONFIG_REGISTRY ?? 'https://registry.npmjs.org').replace(/\/+$/, ''),
     // Arguments come only from catalog recipes (names checked against a strict pattern), so the Windows shell, needed for `npm.cmd`, sees nothing a client wrote.
-    run: (file, args, signal) => new Promise((resolve, reject) => {
-      execFile(file, [...args], { env, signal, shell: windows, windowsHide: true, maxBuffer: MAX_OUTPUT }, (error, stdout, stderr) => {
+    run: (file, args, signal, overrides) => new Promise((resolve, reject) => {
+      const runEnv = overrides === undefined ? env : { ...env, ...overrides }
+      execFile(file, [...args], { env: runEnv, signal, shell: windows, windowsHide: true, maxBuffer: MAX_OUTPUT }, (error, stdout, stderr) => {
         if (error === null) resolve({ code: 0, stdout, stderr })
         else if (typeof error.code === 'number') resolve({ code: error.code, stdout, stderr })
         else reject(error)

@@ -2,9 +2,10 @@
 
 import { once } from 'node:events'
 import { createReadStream, createWriteStream } from 'node:fs'
-import { chmod } from 'node:fs/promises'
+import { chmod, mkdir } from 'node:fs/promises'
 import { finished } from 'node:stream/promises'
 import { createGunzip } from 'node:zlib'
+import { dirname, isAbsolute, relative, resolve } from 'node:path'
 
 const BLOCK = 512
 const MAX_LONG_NAME = 64 * 1024
@@ -156,4 +157,84 @@ export async function unpackTarGz(sourcePath: string, member: string, destinatio
     source.destroy()
     gunzip.destroy()
   }
+}
+
+
+/** One regular file a multi-file archive extracts; `executable` selects 0755 instead of 0644 after unpacking. */
+export interface TarGzMember {
+  readonly path: string
+  readonly executable: boolean
+}
+
+/**
+ * Extract the listed regular files from a `.tar.gz` archive on disk into `destinationDir`, streaming the archive and never
+ * writing anything outside that folder. Unlisted members are ignored; link members and paths that leave the folder are refused;
+ * directories are skipped; only the listed executables receive execute bits.
+ * @throws Error when the archive is not gzip/tar, is truncated, has a link or unsafe path, or misses a listed member.
+ */
+export async function unpackTarGzMembers(sourcePath: string, members: readonly TarGzMember[], destinationDir: string): Promise<void> {
+  const root = resolve(destinationDir)
+  const wanted = new Map<string, TarGzMember>()
+  for (const member of members) {
+    const name = memberName(member.path)
+    if (name === '' || name.startsWith('/') || name.split('/').some(part => part === '' || part === '.' || part === '..')) throw new Error(`invalid archive member: ${member.path}`)
+    if (wanted.has(name)) throw new Error(`duplicate archive member: ${member.path}`)
+    wanted.set(name, { ...member, path: name })
+  }
+  await mkdir(root, { recursive: true, mode: 0o755 })
+  const source = createReadStream(sourcePath)
+  const gunzip = createGunzip()
+  source.on('error', error => { gunzip.destroy(error) })
+  source.pipe(gunzip)
+  const extracted = new Set<string>()
+  try {
+    const reader = new TarReader(gunzip as AsyncIterable<Uint8Array>)
+    let longName: string | undefined
+    while (true) {
+      const header = await reader.readBlock()
+      if (header === null) break
+      if (header.every(byte => byte === 0)) break
+      const name = cString(header.subarray(0, 100))
+      const prefix = cString(header.subarray(345, 500))
+      const size = parseOctal(header.subarray(124, 136))
+      const padded = Math.ceil(size / BLOCK) * BLOCK
+      const type = String.fromCharCode(header[156] ?? 0)
+      if (type === 'L') {
+        if (size > MAX_LONG_NAME) throw new Error('the tar long name is too long')
+        const data = await reader.readExact(size)
+        await reader.skip(padded - size)
+        longName = cString(data)
+        continue
+      }
+      if (type === 'K') {
+        if (padded > 0) await reader.skip(padded)
+        continue
+      }
+      const raw = longName ?? (prefix === '' ? name : `${prefix}/${name}`)
+      longName = undefined
+      const normalized = memberName(raw)
+      if (normalized.startsWith('/') || normalized.split('/').includes('..')) throw new Error(`the archive member ${raw} leaves the target folder`)
+      if (type === '1' || type === '2') throw new Error(`the archive contains a link member: ${normalized}`)
+      const spec = wanted.get(normalized)
+      if (spec === undefined) {
+        if (padded > 0) await reader.skip(padded)
+        continue
+      }
+      const isRegular = type === '0' || type === '\0'
+      if (!isRegular) throw new Error(`the archive member ${normalized} is not a regular file`)
+      const destination = resolve(root, normalized)
+      const offset = relative(root, destination)
+      if (offset === '' || offset.startsWith('..') || isAbsolute(offset)) throw new Error(`the archive member ${normalized} leaves the target folder`)
+      if (extracted.has(normalized)) throw new Error(`the archive contains ${normalized} twice`)
+      await mkdir(dirname(destination), { recursive: true, mode: 0o755 })
+      await writeMember(reader, size, padded - size, destination)
+      extracted.add(normalized)
+    }
+  } finally {
+    source.destroy()
+    gunzip.destroy()
+  }
+  const missing = [...wanted.keys()].filter(name => !extracted.has(name))
+  if (missing.length > 0) throw new Error(`the archive does not contain ${missing.join(', ')}`)
+  for (const [name, spec] of wanted) await chmod(resolve(root, name), spec.executable ? 0o755 : 0o644)
 }

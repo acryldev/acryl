@@ -1,4 +1,4 @@
-import { assertInstallRecipe, type InstallRecipe } from './install-recipe.ts'
+import { assertInstallRecipe, type BinaryArchiveSet, type InstallRecipe } from './install-recipe.ts'
 
 /**
  * The coding agents ACRYL knows by name: what to run, which flags mean "do not ask me", and where to install
@@ -17,6 +17,8 @@ export interface KnownAgent {
   readonly label: string
   /** The executable looked up on PATH. */
   readonly command: string
+  /** Subcommand arguments that belong to the agent's own command line, before permission flags (for example `rovodev` after `acli`). */
+  readonly baseArgs?: readonly string[]
   /** Added to a launch in `yolo` mode, one argument per entry. */
   readonly yoloArgs: readonly string[]
   /** Environment added to a launch in `yolo` mode. */
@@ -32,6 +34,10 @@ export interface KnownAgent {
   readonly statusHooks?: 'claude'
   /** A short note when the agent's service or package is deprecated; shown on Settings > Agents. */
   readonly deprecated?: string
+  /** A short note about setup ACRYL does not perform (for example an account requirement); shown on Settings > Agents. */
+  readonly note?: string
+  /** Environment variable naming the CLI's own folder for a `--version` check, when that command would otherwise write into the person's home. */
+  readonly versionEnv?: string
   /** The letter and colour of its tab icon when no drawn mark exists. */
   readonly badge: { readonly letter: string; readonly color: string }
 }
@@ -44,6 +50,23 @@ const agent = (
   ...(install === undefined ? {} : { install }),
   badge: { letter: [...label][0]?.toUpperCase() ?? '?', color },
 })
+
+/** The shipped policy that keeps Trae's background updater from replacing the checksum-verified binary. */
+const TRAE_POLICY = '{"channel":"public","release_channel":"stable","auto_update":false}\n'
+const TRAE_MAC_ARCHIVE: BinaryArchiveSet = {
+  format: 'tar.gz',
+  members: ['traex', 'traex-code-mode-host', 'dependencies/rg', 'bdms/libMetaSecML.dylib'],
+  executables: ['traex', 'traex-code-mode-host', 'dependencies/rg'],
+  entry: 'traex',
+  files: { 'trae-installation.json': TRAE_POLICY },
+}
+const TRAE_LINUX_ARCHIVE: BinaryArchiveSet = {
+  format: 'tar.gz',
+  members: ['traex', 'traex-code-mode-host', 'dependencies/rg', 'dependencies/bwrap', 'bdms/ld-musl.so.1', 'bdms/libmetasecml.so', 'bdms/traex-bdms-host'],
+  executables: ['traex', 'traex-code-mode-host', 'dependencies/rg', 'dependencies/bwrap', 'bdms/ld-musl.so.1', 'bdms/traex-bdms-host'],
+  entry: 'traex',
+  files: { 'trae-installation.json': TRAE_POLICY },
+}
 
 /** In the order the lists show them. Ids of agents that shipped earlier keep their spelling. */
 export const KNOWN_AGENTS = [
@@ -113,7 +136,19 @@ export const KNOWN_AGENTS = [
   agent('qwen', 'Qwen Code', 'qwen', 'https://github.com/QwenLM/qwen-code', '#a78bfa', ['--approval-mode', 'yolo'], undefined, { kind: 'npm', name: '@qwen-code/qwen-code' }),
   agent('hermes', 'Hermes', 'hermes', 'https://hermes-agent.nousresearch.com/docs/', '#94a3b8', ['--yolo']),
   agent('mimo-code', 'MiMo Code', 'mimo', 'https://mimo.xiaomi.com/coder', '#94a3b8', [], undefined, { kind: 'npm', name: '@mimo-ai/cli', version: '0.1.18' }),
-  agent('trae', 'Trae', 'traecli', 'https://docs.trae.cn/cli_get-started-with-trae-cli', '#34d399', ['--yolo']),
+  {
+    ...agent('trae', 'Trae', 'traecli', 'https://docs.trae.cn/cli_get-started-with-trae-cli', '#34d399', ['--yolo'], undefined, {
+      kind: 'binary',
+      version: '0.225.0',
+      files: {
+        'darwin-arm64': { url: 'https://lf-cdn.trae.com.cn/obj/trae-com-cn/trae-cli/v2/releases/0.225.0/traex-macos-aarch64.tar.gz', sha256: '227c265a2cb6d2ac137615a1e4cb3de92f253c479037ddeae0aa8ba6d9e53758', archive: TRAE_MAC_ARCHIVE },
+        'darwin-x64': { url: 'https://lf-cdn.trae.com.cn/obj/trae-com-cn/trae-cli/v2/releases/0.225.0/traex-macos-x86_64.tar.gz', sha256: 'd8c8db6e55e79883dc0aab7469611875a94d51ff90db2dc5fd26bcad8a07d270', archive: TRAE_MAC_ARCHIVE },
+        'linux-arm64': { url: 'https://lf-cdn.trae.com.cn/obj/trae-com-cn/trae-cli/v2/releases/0.225.0/traex-linux-aarch64.tar.gz', sha256: '3a987d34c2c77ab2116600744231d97f325df7d52229cdbe471fce7c1498c6ce', archive: TRAE_LINUX_ARCHIVE },
+        'linux-x64': { url: 'https://lf-cdn.trae.com.cn/obj/trae-com-cn/trae-cli/v2/releases/0.225.0/traex-linux-x86_64.tar.gz', sha256: '8741eededb8f17406eeb54c1f8573012d1561c1da00c04f0348ea1156594adcd', archive: TRAE_LINUX_ARCHIVE },
+      },
+    }),
+    versionEnv: 'TRAE_HOME',
+  },
   agent('kiro', 'Kiro', 'kiro-cli', 'https://kiro.dev/docs/cli/', '#a78bfa', ['--trust-all-tools'], undefined, {
     kind: 'binary',
     version: '3.13.0',
@@ -138,7 +173,11 @@ export const KNOWN_AGENTS = [
   agent('cline', 'Cline', 'cline', 'https://docs.cline.bot/cline-cli/overview', '#94a3b8', ['--auto-approve', 'true'], undefined, { kind: 'npm', name: 'cline' }),
   { ...agent('codebuff', 'Codebuff', 'codebuff', 'https://www.codebuff.com/docs/help/quick-start', '#94a3b8'), deprecated: 'Service shut down on 2026-12-01.' },
   agent('continue', 'Continue', 'cn', 'https://docs.continue.dev/guides/cli', '#94a3b8', ['--allow', '*'], undefined, { kind: 'npm', name: '@continuedev/cli' }),
-  agent('rovo', 'Rovo Dev', 'rovo', 'https://support.atlassian.com/rovo/docs/install-and-run-rovo-dev-cli-on-your-device/', '#4285f4', ['--yolo']),
+  {
+    ...agent('rovo', 'Rovo Dev', 'acli', 'https://support.atlassian.com/rovo/docs/install-and-run-rovo-dev-cli-on-your-device/', '#4285f4', ['--yolo']),
+    baseArgs: ['rovodev'],
+    note: 'needs an Atlassian account; ACRYL does not set it up',
+  },
   agent('devin', 'Devin', 'devin', 'https://devin.ai/cli', '#34d399', ['--permission-mode', 'bypass', '--respect-workspace-trust', 'false'], undefined, {
     kind: 'binary',
     version: '3000.17.20',

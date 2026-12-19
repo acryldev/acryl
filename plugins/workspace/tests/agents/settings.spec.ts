@@ -28,6 +28,11 @@ describe('known agents', () => {
     expect(knownAgent('cursor')?.command).toBe('cursor-agent')
     expect(knownAgent('codebuff')?.deprecated).toBe('Service shut down on 2026-12-01.')
     expect(knownAgent('claude')?.deprecated).toBeUndefined()
+    expect(knownAgent('rovo')?.command).toBe('acli')
+    expect(knownAgent('rovo')?.baseArgs).toEqual(['rovodev'])
+    expect(knownAgent('rovo')?.note).toBe('needs an Atlassian account; ACRYL does not set it up')
+    expect(knownAgent('rovo')?.deprecated).toBeUndefined()
+    expect(knownAgent('trae')?.install).toMatchObject({ kind: 'binary', version: '0.225.0' })
   })
 })
 
@@ -44,6 +49,9 @@ describe('AgentSettings', () => {
     expect(view.agents.find(entry => entry.id === 'codex')?.installed).toBe(false)
     expect(view.agents.find(entry => entry.id === 'codebuff')?.deprecated).toBe('Service shut down on 2026-12-01.')
     expect(view.agents.find(entry => entry.id === 'claude')?.deprecated).toBeNull()
+    expect(view.agents.find(entry => entry.id === 'rovo')).toMatchObject({ defaultCommand: 'acli', preview: 'acli rovodev', note: 'needs an Atlassian account; ACRYL does not set it up' })
+    expect(view.agents.find(entry => entry.id === 'claude')?.note).toBeNull()
+    expect(settings.resolve('rovo')).toEqual({ command: 'acli', args: ['rovodev'] })
   })
 
   it('yolo adds each agent\'s own flags, and goose gets its environment', async () => {
@@ -54,6 +62,8 @@ describe('AgentSettings', () => {
     const view = await settings.view()
     expect(view.agents.find(entry => entry.id === 'goose')?.preview).toBe('GOOSE_MODE=auto goose')
     expect(view.agents.find(entry => entry.id === 'claude')?.preview).toBe('claude --dangerously-skip-permissions')
+    expect(settings.resolve('rovo')).toEqual({ command: 'acli', args: ['rovodev', '--yolo'] })
+    expect(view.agents.find(entry => entry.id === 'rovo')?.preview).toBe('acli rovodev --yolo')
   })
 
   it('a command override and extra arguments are added after the permission flags and can be cleared', async () => {
@@ -110,6 +120,7 @@ describe('AgentSettings', () => {
     const round: unknown = JSON.parse(JSON.stringify(await settings.view()))
     expect(parseAgentSettingsView(round).agents.length).toBe(KNOWN_AGENTS.length)
     expect(parseAgentSettingsView(round).agents.find(entry => entry.id === 'codebuff')?.deprecated).toBe('Service shut down on 2026-12-01.')
+    expect(parseAgentSettingsView(round).agents.find(entry => entry.id === 'rovo')?.note).toBe('needs an Atlassian account; ACRYL does not set it up')
     expect(() => parseAgentSettingsView({ permissions: 'x' })).toThrow()
   })
 })

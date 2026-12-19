@@ -47,6 +47,8 @@ export interface AgentSettingsEntry {
   readonly activationNote: string | null
   /** A short deprecation note, or null for an active agent. */
   readonly deprecated: string | null
+  /** A short note about setup ACRYL does not perform, or null. */
+  readonly note: string | null
   /** Custom agents only: the badge chosen when it was added. */
   readonly badge: { readonly letter: string; readonly color: string } | null
 }
@@ -68,18 +70,19 @@ const isStringArray = (value: unknown): value is string[] => Array.isArray(value
 
 function parseEntry(value: unknown): AgentSettingsEntry {
   if (!isObject(value)) throw new Error('invalid agent settings entry')
-  const { id, label, kind, homepageUrl, defaultCommand, command, args, permissionArgs, permissionEnv, enabled, installed, preview, activationNote, deprecated, badge } = value
+  const { id, label, kind, homepageUrl, defaultCommand, command, args, permissionArgs, permissionEnv, enabled, installed, preview, activationNote, deprecated, note, badge } = value
   if (typeof id !== 'string' || typeof label !== 'string' || (kind !== 'known' && kind !== 'custom')
     || (homepageUrl !== null && typeof homepageUrl !== 'string') || typeof defaultCommand !== 'string' || typeof command !== 'string'
     || !isStringArray(args) || !isStringArray(permissionArgs) || !isObject(permissionEnv)
     || !Object.values(permissionEnv).every(item => typeof item === 'string')
     || typeof enabled !== 'boolean' || typeof installed !== 'boolean' || typeof preview !== 'string'
     || !(activationNote === undefined || activationNote === null || typeof activationNote === 'string')
-    || !(deprecated === undefined || deprecated === null || typeof deprecated === 'string')) {
+    || !(deprecated === undefined || deprecated === null || typeof deprecated === 'string')
+    || !(note === undefined || note === null || typeof note === 'string')) {
     throw new Error('invalid agent settings entry')
   }
   const parsedBadge = isObject(badge) && typeof badge.letter === 'string' && typeof badge.color === 'string' ? { letter: badge.letter, color: badge.color } : null
-  return { id, label, kind, homepageUrl, defaultCommand, command, args, permissionArgs, permissionEnv: permissionEnv as Record<string, string>, enabled, installed, preview, activationNote: typeof activationNote === 'string' ? activationNote : null, deprecated: typeof deprecated === 'string' ? deprecated : null, badge: parsedBadge }
+  return { id, label, kind, homepageUrl, defaultCommand, command, args, permissionArgs, permissionEnv: permissionEnv as Record<string, string>, enabled, installed, preview, activationNote: typeof activationNote === 'string' ? activationNote : null, deprecated: typeof deprecated === 'string' ? deprecated : null, note: typeof note === 'string' ? note : null, badge: parsedBadge }
 }
 
 /** @param value - unknown JSON from the settings route. */

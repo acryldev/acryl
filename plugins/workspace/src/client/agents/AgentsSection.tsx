@@ -110,6 +110,8 @@ export function AgentsPanel({ agents }: AgentsSectionInjected) {
                 <div className="dshAgentsRowName">
                   <span className="dshAgentsRowLabel">{entry.label}</span>
                   <code className="dshAgentsRowCommand">{entry.defaultCommand}</code>
+                  {entry.deprecated !== null && <span className="dshAgentsHint" data-agent-deprecated>{entry.deprecated}</span>}
+                  {entry.note !== null && <span className="dshAgentsHint" data-agent-note>{entry.note}</span>}
                 </div>
                 <InstallControls entry={entry} state={installState(entry, installs)} onInstall={id => agents.install(id)} onUninstall={id => agents.uninstall(id)} />
               </div>

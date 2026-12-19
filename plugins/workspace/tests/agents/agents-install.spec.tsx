@@ -113,6 +113,20 @@ describe('Settings > Agents install controls', () => {
     expect(within(goose).queryByRole('button')).toBeNull()
   })
 
+  it('shows a catalog note under the label without marking the agent deprecated', async () => {
+    await renderPanel(view([entry('rovo', { note: 'needs an Atlassian account; ACRYL does not set it up' })]), installs([]))
+    const rovo = row('rovo')
+    expect(within(rovo).getByText('needs an Atlassian account; ACRYL does not set it up')).toBeTruthy()
+    expect(rovo.querySelector('[data-agent-deprecated]')).toBeNull()
+  })
+
+  it('shows a catalog note on an available agent row too', async () => {
+    await renderPanel(view([entry('rovo', { installed: false, note: 'needs an Atlassian account; ACRYL does not set it up' })]), installs([]))
+    const rovo = row('rovo')
+    expect(within(rovo).getByText('needs an Atlassian account; ACRYL does not set it up')).toBeTruthy()
+    expect(rovo.closest('[data-available]')).not.toBeNull()
+  })
+
   it('says "up to date" when the installed version matches the checked one', async () => {
     await renderPanel(settings, installs([status('claude', { version: '1.1.0', latest: '1.1.0' })]))
     expect(within(row('claude')).getByText(/1\.1\.0 · up to date/)).toBeTruthy()

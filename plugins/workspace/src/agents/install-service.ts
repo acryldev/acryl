@@ -8,13 +8,14 @@
 
 import { createHash, type Hash } from 'node:crypto'
 import { once } from 'node:events'
+import { tmpdir } from 'node:os'
 import { constants, createWriteStream } from 'node:fs'
-import { access, chmod, lstat, mkdir, mkdtemp, readlink, rename, rm, symlink } from 'node:fs/promises'
+import { access, chmod, lstat, mkdir, mkdtemp, readlink, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { finished } from 'node:stream/promises'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import type { AgentInstallStatus, AgentInstallView, InstallErrorCode, InstallHost } from './install-contract.ts'
-import { unpackTarGz } from './install-archive.ts'
-import type { InstallRecipe } from './install-recipe.ts'
+import { unpackTarGz, unpackTarGzMembers } from './install-archive.ts'
+import { isArchiveSet, type InstallRecipe } from './install-recipe.ts'
 import { KNOWN_AGENTS, type KnownAgent } from './known-agents.ts'
 
 export interface RunResult {
@@ -30,7 +31,7 @@ export interface InstallPorts {
   /** The npm registry base URL, without a trailing slash. */
   readonly npmRegistry: string
   /** Run a program with no shell semantics for the arguments. Resolves with the exit code; rejects when it cannot start or is aborted. */
-  run(file: string, args: readonly string[], signal: AbortSignal): Promise<RunResult>
+  run(file: string, args: readonly string[], signal: AbortSignal, env?: Readonly<Record<string, string>>): Promise<RunResult>
   getJson(url: string, signal: AbortSignal): Promise<unknown>
   /** Stream a download's body chunks in order; rejects for a failed HTTP response. */
   openDownload(url: string, signal: AbortSignal): Promise<AsyncIterable<Uint8Array>>
@@ -108,6 +109,9 @@ export class AgentInstaller {
         await rm(join(prefix, 'venvs', recipe.name), { recursive: true, force: true })
       } else {
         await rm(join(prefix, 'bin', agent.command), { force: true })
+        if (Object.values(recipe.files).some(file => file.archive !== undefined && isArchiveSet(file.archive))) {
+          await rm(join(prefix, 'lib', agent.command), { recursive: true, force: true })
+        }
       }
     })
   }
@@ -154,19 +158,28 @@ export class AgentInstaller {
 
   private async status(agent: KnownAgent, recipe: InstallRecipe, prefix: string | undefined): Promise<AgentInstallStatus> {
     const [version, latest, managed] = await Promise.all([
-      this.installedVersion(agent.command),
+      this.installedVersion(agent),
       this.latest(recipe).catch(() => undefined),
       prefix === undefined ? false : exists(join(prefix, this.ports.platform === 'win32' ? '' : 'bin', this.ports.platform === 'win32' ? `${agent.command}.cmd` : agent.command)),
     ])
     return { id: agent.id, recipe: recipe.kind, version, latest: latest?.version ?? null, sizeBytes: latest?.sizeBytes ?? null, managed }
   }
 
-  private async installedVersion(command: string): Promise<string | null> {
+  private async installedVersion(agent: KnownAgent): Promise<string | null> {
+    let temp: string | undefined
     try {
-      const result = await this.ports.run(command, ['--version'], AbortSignal.any([this.stop.signal, AbortSignal.timeout(VERSION_TIMEOUT_MS)]))
+      let env: Record<string, string> | undefined
+      if (agent.versionEnv !== undefined) {
+        temp = await mkdtemp(join(tmpdir(), 'acryl-version-'))
+        await chmod(temp, 0o700)
+        env = { [agent.versionEnv]: temp }
+      }
+      const result = await this.ports.run(agent.command, ['--version'], AbortSignal.any([this.stop.signal, AbortSignal.timeout(VERSION_TIMEOUT_MS)]), env)
       return result.code === 0 ? VERSION.exec(`${result.stdout}\n${result.stderr}`)?.[0] ?? null : null
     } catch {
       return null
+    } finally {
+      if (temp !== undefined) await rm(temp, { recursive: true, force: true }).catch(() => {})
     }
   }
 
@@ -240,6 +253,18 @@ export class AgentInstaller {
       const hash = createHash(algorithm)
       await this.writeDownload(chunks, downloadPath, hash)
       if (hash.digest('hex') !== expected) throw new AgentInstallError('install_failed', `The ${agent.label} download does not match its published checksum, so it was not installed.`)
+      if (file.archive !== undefined && isArchiveSet(file.archive)) {
+        const archive = file.archive
+        const releaseDir = join(tempDir, 'release')
+        try {
+          await unpackTarGzMembers(downloadPath, archive.members.map(path => ({ path, executable: archive.executables.includes(path) })), releaseDir)
+        } catch (cause) {
+          throw new AgentInstallError('install_failed', `The ${agent.label} download could not be unpacked: ${cause instanceof Error ? cause.message : String(cause)}`)
+        }
+        for (const [name, text] of Object.entries(archive.files ?? {})) await writeArchiveFile(releaseDir, name, text)
+        await this.installReleaseDir(agent, prefix, tempDir, releaseDir, archive.entry)
+        return
+      }
       let sourcePath = downloadPath
       if (file.archive !== undefined) {
         const unpacked = join(tempDir, 'executable')
@@ -267,6 +292,33 @@ export class AgentInstaller {
     }
   }
 
+  /** Replace the command's own folder under `<prefix>/lib` and point `<prefix>/bin/<command>` at one of its executables. */
+  private async installReleaseDir(agent: KnownAgent, prefix: string, tempDir: string, releaseDir: string, entry: string): Promise<void> {
+    const targetDir = join(prefix, 'lib', agent.command)
+    await mkdir(dirname(targetDir), { recursive: true })
+    const previous = join(tempDir, 'previous')
+    const hadPrevious = await exists(targetDir)
+    if (hadPrevious) await rename(targetDir, previous)
+    try {
+      await chmod(releaseDir, 0o755)
+      await rename(releaseDir, targetDir)
+    } catch (cause) {
+      if (hadPrevious) await rename(previous, targetDir).catch(() => {})
+      throw cause
+    }
+    const link = join(prefix, 'bin', agent.command)
+    await mkdir(dirname(link), { recursive: true })
+    const part = `${link}.part`
+    await rm(part, { force: true })
+    try {
+      await symlink(relative(dirname(link), join(targetDir, entry)), part)
+      await rename(part, link)
+    } catch (cause) {
+      await rm(part, { force: true }).catch(() => {})
+      throw cause
+    }
+  }
+
   /** Stream a download into a 0600 file while hashing it; neither the body nor the archive is held in memory. */
   private async writeDownload(chunks: AsyncIterable<Uint8Array>, destination: string, hash: Hash): Promise<void> {
     const output = createWriteStream(destination, { flags: 'wx', mode: 0o600 })
@@ -287,4 +339,15 @@ export class AgentInstaller {
       throw cause
     }
   }
+}
+
+/** Write a recipe-supplied text file into the unpacked release folder, refusing any path that leaves it. */
+async function writeArchiveFile(root: string, name: string, text: string): Promise<void> {
+  const base = resolve(root)
+  const destination = resolve(base, name)
+  const offset = relative(base, destination)
+  if (offset === '' || offset.startsWith('..') || isAbsolute(offset)) throw new AgentInstallError('install_failed', `The ${name} file leaves the release folder.`)
+  await mkdir(dirname(destination), { recursive: true, mode: 0o755 })
+  await writeFile(destination, text, { flag: 'wx', mode: 0o644 })
+  await chmod(destination, 0o644)
 }
