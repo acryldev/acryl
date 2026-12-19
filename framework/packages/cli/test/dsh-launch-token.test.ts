@@ -40,12 +40,40 @@ describe("DSH's connection authentication seam", () => {
     }
     const source = readFileSync(join(folder, 'lib', 'index.js'), 'utf8')
     const version = String(manifest.version)
-    assert.match(source, /super\(ctx, "connection\.authentication"\);/u, `dsh-client-connection ${version} no longer provides the connection.authentication registry`)
-    assert.match(source, /register\(provider\) \{/u, `dsh-client-connection ${version} no longer registers authentication providers`)
-    assert.match(source, /authenticate\(request\) \{/u, `dsh-client-connection ${version} no longer authenticates requests`)
-    assert.match(source, /this\.authentication = ctx\["connection\.authentication"\];/u, `dsh-client-connection ${version} no longer reads connection.authentication in its constructor`)
-    assert.match(source, /ctx\.on\("webserver\/authorize", \(request, policy\) => \{/u, `dsh-client-connection ${version} no longer authorizes routes through webserver/authorize`)
-    assert.match(source, /const admission = this\.authentication\.authenticate\(facts\);/u, `dsh-client-connection ${version} no longer asks the authentication registry`)
-    assert.match(source, /createPeer\(options\) \{/u, `dsh-client-connection ${version} no longer creates owner Peers for the frame provider`)
+    assert.match(
+      source,
+      /super\(ctx, "connection\.authentication"\);/u,
+      `dsh-client-connection ${version} no longer provides the connection.authentication registry`,
+    )
+    assert.match(
+      source,
+      /register\(provider\) \{/u,
+      `dsh-client-connection ${version} no longer registers authentication providers`,
+    )
+    assert.match(
+      source,
+      /authenticate\(request\) \{/u,
+      `dsh-client-connection ${version} no longer authenticates requests`,
+    )
+    assert.match(
+      source,
+      /this\.authentication = ctx\["connection\.authentication"\];/u,
+      `dsh-client-connection ${version} no longer reads connection.authentication in its constructor`,
+    )
+    assert.match(
+      source,
+      /ctx\.on\("webserver\/authorize", \(request, policy\) => \{/u,
+      `dsh-client-connection ${version} no longer authorizes routes through webserver/authorize`,
+    )
+    assert.match(
+      source,
+      /const admission = this\.authentication\.authenticate\(facts\);/u,
+      `dsh-client-connection ${version} no longer asks the authentication registry`,
+    )
+    assert.match(
+      source,
+      /createPeer\(options\) \{/u,
+      `dsh-client-connection ${version} no longer creates owner Peers for the frame provider`,
+    )
   })
 })

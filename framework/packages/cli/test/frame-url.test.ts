@@ -252,7 +252,10 @@ describe('the launcher', () => {
     })
     assert.match(plan.hostScript, /const frameRecordPath = join\(home, 'frame-url\.json'\)/u)
     assert.match(plan.hostScript, /frameAuth\.url\(server\.url\)/u)
-    assert.match(plan.hostScript, /let frameToken = reusedToken \? previousAddress\.token : randomBytes\(32\)\.toString\("base64url"\)/u)
+    assert.match(
+      plan.hostScript,
+      /let frameToken = reusedToken \? previousAddress\.token : randomBytes\(32\)\.toString\("base64url"\)/u,
+    )
     assert.match(plan.hostScript, /writeFrameRecord\(url\)/u)
     assert.match(plan.hostScript, /restrictFrameRecord\(frameRecordPath\)/u)
     assert.match(plan.hostScript, /new Acryl\(\)\.post\("\/token\/new"/u)
@@ -261,7 +264,10 @@ describe('the launcher', () => {
     // The launcher owns the frame token: the page exchanges it for the cookie, and DSH's connection admits that cookie's owner Peer.
     assert.match(plan.hostScript, /hostContext\.provide\('acrylFrameAuth', frameAuth\)/u)
     assert.match(plan.hostScript, /ctx\.get\('connection\.authentication'\)/u)
-    assert.match(plan.hostScript, /authentication\.register\(\{ authenticate: \(request\) => frameAuth\.matches\(request\.headers\) \? peer : undefined \}\)/u)
+    assert.match(
+      plan.hostScript,
+      /authentication\.register\(\{ authenticate: \(request\) => frameAuth\.matches\(request\.headers\) \? peer : undefined \}\)/u,
+    )
     assert.match(plan.hostScript, /set-cookie.*HttpOnly; SameSite=Lax/u)
     assert.doesNotMatch(plan.hostScript, /browserAuth|launchToken|connection\.authenticatedUrl/u)
     // The launcher is self-contained: an app whose installed acrylblends predates the address helpers still gets the stable token.
