@@ -71,7 +71,9 @@ describe.each(['web', 'cli'] as const)('@acryldev/system-prompt on the %s engine
     // `harness:source` states where this machine's harness checkout lives on disk, so its hash differs per
     // checkout location and says nothing about what the harness contributes; it is not part of the shape.
     const MACHINE_SPECIFIC = new Set(['harness:source'])
-    const byName = (list: Array<{ name: string; hash: string }>) => new Map(list.filter(section => !MACHINE_SPECIFIC.has(section.name)).map(section => [section.name, section.hash]))
+    // DSH 0.3 gates its computer-use provider by platform (not on Linux), so the CUA section is absent there by design.
+    const PLATFORM_GATED = process.platform === 'linux' ? new Set(['computer-use:dsh-cua']) : new Set<string>()
+    const byName = (list: Array<{ name: string; hash: string }>) => new Map(list.filter(section => !MACHINE_SPECIFIC.has(section.name) && !PLATFORM_GATED.has(section.name)).map(section => [section.name, section.hash]))
     const before = byName(baseline)
     const now = byName(upstream)
     const added = [...now.keys()].filter(name => !before.has(name))
