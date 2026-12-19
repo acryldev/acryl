@@ -5,7 +5,6 @@ import {
   readdirSync,
   readFileSync,
   statSync,
-  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
@@ -296,7 +295,8 @@ export function appendGitignore(appDir: string, lines: readonly string[] | undef
 /**
  * The generated app's guide for a coding agent: the shared core, then the template's own part. `AGENTS.md` is the one copy;
  * `CLAUDE.md` is only an import of it. The skills every app ships (`shared/skills/<name>/SKILL.md`) live once under
- * `.agents/skills/`; `.claude/skills` is a link to that folder (a directory junction on Windows) so the two never drift.
+ * `.agents/skills/`; Claude Code gets `.claude/skills` linked to that folder when the workspace activates it (templates may not
+ * carry symbolic links).
  */
 export function writeAgentFiles(
   sharedDir: string,
@@ -322,14 +322,6 @@ export function writeAgentFiles(
     mkdirSync(join(target, folder), { recursive: true })
     writeFileSync(join(target, folder, 'SKILL.md'), skillText)
     written.push(`${folder}/SKILL.md`)
-  }
-  const agentsSkills = join(target, '.agents', 'skills')
-  const claudeSkills = join(target, '.claude', 'skills')
-  if (existsSync(agentsSkills) && !existsSync(claudeSkills)) {
-    mkdirSync(join(target, '.claude'), { recursive: true })
-    if (process.platform === 'win32') symlinkSync(agentsSkills, claudeSkills, 'junction')
-    else symlinkSync(join('..', '.agents', 'skills'), claudeSkills, 'dir')
-    written.push('.claude/skills')
   }
   return written
 }

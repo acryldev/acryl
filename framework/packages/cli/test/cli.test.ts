@@ -1,7 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
   existsSync,
-  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -177,15 +176,11 @@ describe('a coding agent in a generated app', () => {
       // CLAUDE.md is an import of AGENTS.md, never a second copy that can drift.
       expect(readFileSync(join(dir, 'CLAUDE.md'), 'utf8')).toBe('@AGENTS.md\n')
       expect(agents).toContain('## Defaults you can swap')
-      // One skills folder, linked for Claude Code.
-      expect(lstatSync(join(dir, '.claude/skills')).isSymbolicLink()).toBe(true)
-      const appSkill = readFileSync(join(dir, '.claude/skills/acryl-app/SKILL.md'), 'utf8')
-      expect(readFileSync(join(dir, '.agents/skills/acryl-app/SKILL.md'), 'utf8')).toBe(appSkill)
+      // One skills folder; activation links it for Claude Code (templates may not carry symlinks).
+      expect(existsSync(join(dir, '.claude/skills'))).toBe(false)
+      const appSkill = readFileSync(join(dir, '.agents/skills/acryl-app/SKILL.md'), 'utf8')
       expect(appSkill).toContain(`Working in app-${template}`)
-      const pluginSkill = readFileSync(join(dir, '.claude/skills/cordis-plugin/SKILL.md'), 'utf8')
-      expect(readFileSync(join(dir, '.agents/skills/cordis-plugin/SKILL.md'), 'utf8')).toBe(
-        pluginSkill,
-      )
+      const pluginSkill = readFileSync(join(dir, '.agents/skills/cordis-plugin/SKILL.md'), 'utf8')
       expect(pluginSkill).toContain('Adding a Cordis plugin')
       // One plugin folder: the generated text and both skills name no second one except to forbid it.
       for (const text of [agents, appSkill, pluginSkill])
