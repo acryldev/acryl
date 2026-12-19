@@ -22,6 +22,7 @@ import { currentPerson } from '@acryldev/node-server/person'
 import { Presence, validAgent, validTab } from './presence.ts'
 import { parseSessionEvents } from './session-share.ts'
 import { startedTurn, TurnSpeakers } from './speaker.ts'
+import { installSpeakerContext } from './speaker-context.ts'
 import { storeRootOf } from '@acryldev/plugin-hub-core'
 import { GitRunner, Versions } from '@acryldev/versions'
 import * as workspaceHost from '@acryldev/workspace'
@@ -62,6 +63,7 @@ import {
   FRAME_SELECTION_PATH,
   FRAME_SELECTION_ARM_PATH,
   FRAME_SPEAKER_PATH,
+  FRAME_SPEAKER_ARM_PATH,
   FRAME_BRANCHES_SWITCH_PATH,
   FRAME_FEEDBACK_PATH,
   FRAME_FEEDBACK_SEEN_PATH,
@@ -881,6 +883,20 @@ export function frameRoutes({ state, report = () => {}, plugins, graph, feedback
     })
   }
   if (speakers !== undefined) {
+    // A named person's page is here: its coming send may post a speaker note after its turn has started, so the pre-step waits for it briefly
+    // (./speaker-context.ts).
+    app.post(FRAME_SPEAKER_ARM_PATH, ownPage, jsonBody(), async (c) => {
+      const session = sessionOf(await readJson(c))
+      if (session === undefined) return c.json(error('the note needs its chat'), 400)
+      speakers.arm(session)
+      return c.json({ ok: true }, 202)
+    })
+    app.delete(FRAME_SPEAKER_ARM_PATH, ownPage, (c) => {
+      const session = sessionOf({ session: c.req.query('session') })
+      if (session === undefined) return c.json(error('the note needs its chat'), 400)
+      speakers.disarm(session)
+      return c.json({ ok: true }, 202)
+    })
     // The composer's send gesture in a shared box: the gate's person is about to start a turn in this chat. Nothing to note without a gate.
     app.post(FRAME_SPEAKER_PATH, ownPage, jsonBody(), async (c) => {
       const session = sessionOf(await readJson(c))
@@ -1227,6 +1243,13 @@ export function apply(ctx: Context, config: FrameConfig = {}): void {
         ctx.logger.error(`@acryldev/blends-frame: the selected element did not reach the chat: ${cause instanceof Error ? cause.message : String(cause)}`)
       }),
       '@acryldev/blends-frame: the picked element as context',
+    )
+    // Who asked the step's message: the turn speaker is queued as context for the agent, as the selection is (./speaker-context.ts).
+    ctx.effect(
+      () => installSpeakerContext(ctx, speakers, (cause) => {
+        ctx.logger.error(`@acryldev/blends-frame: the speaker note did not reach the chat: ${cause instanceof Error ? cause.message : String(cause)}`)
+      }),
+      '@acryldev/blends-frame: who asked as context',
     )
     ctx.router.route('/', frameRoutes({
       state,
