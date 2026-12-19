@@ -92,7 +92,10 @@ rows hard-inject a service provided only by a lazy row.
   document request resets. If a reload's document GET races ahead of its old page socket close,
   the page boots with the rows already enabled (only a bigger first page, never a broken or
   unloaded surface); the old socket close then resets the rows and the HMR graph sync removes
-  them, so the page ends with the lazy rows excluded. Host state is process memory only.
+  them, so the page ends with the lazy rows excluded. The reset at zero can only run before the
+  new page's gateway socket is open, which is before any of its ensures, so a later ensure
+  (including the frame's first-use trigger for a restored nonblank session) re-enables what that
+  page needs in serialized order after the reset. Host state is process memory only.
 - Client-side effects: the settings launcher bridge is a small observable owned by the frame
   client; it binds the DSH `settings.launcher` props when the settings shell mounts, removes the
   binding on unmount, and opens Settings once the group A rows render. Its window

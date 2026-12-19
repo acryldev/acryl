@@ -484,6 +484,124 @@ try {
     if (/Open locally|在本地打开/u.test(page2Shortcuts))
       fail('group B stayed active after page 1 closed and page 2 reloaded')
     log('after page 1 closes, reloading page 2 resets the lazy rows: all 8 are excluded')
+
+    // A restored nonblank session must bring group B back after the last old socket closes resets the lazy rows.
+    const prompted = await evaluate2(`(async () => {
+      const rpc = async (method, args) => {
+        const response = await fetch('/api/' + method, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ type: 'client-request', rpcId: crypto.randomUUID(), method, payload: { args } }),
+        })
+        return response.json()
+      }
+      const chats = await (await fetch('/api/acryl-blends-frame/branches/chats', { credentials: 'same-origin' })).json()
+      const open = Array.isArray(chats.open) ? chats.open : []
+      const sessionId = open[0]
+      if (typeof sessionId !== 'string') return { error: 'no open chat', chats }
+      const prompt = await rpc('session/prompt', {
+        request: {
+          requestId: crypto.randomUUID(),
+          sessionId,
+          mode: 'queue',
+          content: [{ type: 'text', text: 'restored nonblank session test' }],
+        },
+      })
+      return { sessionId, prompt }
+    })()`)
+    if (typeof prompted?.sessionId !== 'string')
+      fail(`could not find an open session to make nonblank: ${JSON.stringify(prompted)}`)
+    if (prompted.prompt?.result?.ok !== true)
+      fail(`session/prompt did not accept the prompt: ${JSON.stringify(prompted)}`)
+    await waitFor2(
+      async () => {
+        const real = await evaluate2(
+          `fetch('/api/acryl-blends-frame/real-chats', { credentials: 'same-origin' }).then((response) => response.json())`,
+        )
+        return Array.isArray(real?.chats) &&
+          real.chats.some((chat) => chat.id === prompted.sessionId)
+          ? true
+          : undefined
+      },
+      15_000,
+      'the prompted session never became real (nonblank)',
+    )
+    await evaluate2('window.__lazyTestMarker = true')
+    const nonblankReloadStart = session2.events().length
+    await session2.send('Page.reload')
+    await waitFor2(
+      async () => (await evaluate2('window.__lazyTestMarker === undefined')) === true,
+      20_000,
+      'the nonblank-session reload did not replace the page',
+    )
+    await bootOn(session2)
+    await waitFor2(
+      async () =>
+        (await evaluate2(`document.querySelector('.acrylBlendsSettingsFallback') !== null`)) ===
+        true,
+      15_000,
+      'the reloaded nonblank page did not end with Settings back on the lazy fallback gear',
+    )
+    const viewerEnsure = await waitFor2(
+      async () => {
+        const rows = session2
+          .events()
+          .slice(nonblankReloadStart)
+          .filter(
+            (message) =>
+              message.method === 'Network.requestWillBeSent' &&
+              String(message.params?.request?.url ?? '').endsWith('/api/acryl-frame/client-rows'),
+          )
+        return rows.find((message) => {
+          const body = String(message.params?.request?.postData ?? '')
+          return viewerRows.some(([id]) => body.includes(id))
+        })
+      },
+      15_000,
+      'the restored nonblank page did not ensure group B after the old socket closed',
+    )
+    if (viewerEnsure === undefined) fail('group B was not ensured on the restored nonblank page')
+    const nonblankGearClicked = await evaluate2(`(() => {
+      const gear = document.querySelector('.acrylBlendsSettings button[aria-label="Settings"]')
+      gear?.click()
+      return gear !== null
+    })()`)
+    if (nonblankGearClicked !== true) fail('the restored nonblank page has no Settings gear')
+    await waitFor2(
+      async () =>
+        (await evaluate2(
+          `[...document.querySelectorAll('[role=dialog]')].some((dialog) => dialog.querySelector('nav') !== null)`,
+        )) === true,
+      20_000,
+      'Settings did not open on the restored nonblank page',
+    )
+    await waitFor2(
+      async () =>
+        (await evaluate2(`(() => {
+          const button = [...document.querySelectorAll('[role=dialog] button')]
+            .find((candidate) => ['Edit shortcuts', '编辑快捷键'].includes((candidate.getAttribute('aria-label') ?? '').trim()))
+          button?.click()
+          return button !== undefined
+        })()`)) === true,
+      10_000,
+      'the restored nonblank page Settings has no Shortcuts row',
+    )
+    const nonblankShortcuts = await waitFor2(
+      async () => {
+        const text = await evaluate2('document.body?.innerText ?? ""')
+        return /Find a file/u.test(text) && /Keyboard shortcuts|快捷键/u.test(text)
+          ? text
+          : undefined
+      },
+      10_000,
+      'the Shortcuts reference did not render on the restored nonblank page',
+    )
+    if (!/Open locally|在本地打开/u.test(nonblankShortcuts))
+      fail('group B is not active on the page restored with a nonblank session')
+    log(
+      'a page restored with a nonblank session ends with group B active after the old socket closes',
+    )
   } finally {
     session2?.close()
     session?.close()

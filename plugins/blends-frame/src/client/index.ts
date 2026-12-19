@@ -576,7 +576,10 @@ export function apply(ctx: ClientContext): void {
         const current = state.ids.find(id => (summaries[id]?.retainedBy?.mainView ?? 0) > 0)
         return { populated: state.ids.length > 0, running, current, blank: current === undefined ? undefined : summaries[current]?.blank }
       }
+      const nonblankCurrent = (snapshot: ReturnType<typeof read>): boolean =>
+        snapshot.current !== undefined && (snapshot.blank === false || snapshot.running.has(snapshot.current))
       const start = read()
+      if (nonblankCurrent(start)) requestViewers()
       let initialized = start.populated
       let previousRunning = start.running
       let previousCurrent = start.current
@@ -588,6 +591,7 @@ export function apply(ctx: ClientContext): void {
           previousRunning = next.running
           previousCurrent = next.current
           previousBlank = next.blank
+          if (nonblankCurrent(next)) requestViewers()
           return
         }
         const startedTurn = [...next.running].some(id => !previousRunning.has(id))
