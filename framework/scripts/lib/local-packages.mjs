@@ -38,6 +38,29 @@ function workspacePackages(repoRoot) {
   )
 }
 
+/** The dependency fields of a published package at `name@version`, for comparing with the checkout's manifest; undefined when npm cannot read it. */
+function npmManifest(name, version) {
+  const found = run('npm', ['view', `${name}@${version}`, 'dependencies', 'peerDependencies', 'optionalDependencies', 'peerDependenciesMeta', '--json'])
+  if (found.status !== 0) return undefined
+  try {
+    const parsed = JSON.parse(found.stdout.trim() || '{}')
+    return parsed !== null && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return undefined
+  }
+}
+
+/** The manifest fields that decide whether a published package resolves with the rest of an app; sorted for comparison. */
+function manifestShape(manifest) {
+  const fields = ['dependencies', 'peerDependencies', 'optionalDependencies', 'peerDependenciesMeta']
+  const shape = {}
+  for (const field of fields) {
+    const value = manifest?.[field] ?? {}
+    shape[field] = Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+  }
+  return JSON.stringify(shape)
+}
+
 /** Whether npm has `name@version`. npm's 404 or an empty answer means not published; any other failure stops the gate rather than guessing. */
 function onNpm(name, version) {
   const found = run('npm', ['view', `${name}@${version}`, 'version', '--json'], undefined)
@@ -48,6 +71,7 @@ function onNpm(name, version) {
 
 const workspaceByRoot = new Map()
 const availability = new Map()
+const publishedManifests = new Map()
 const packed = new Map()
 
 /**
@@ -80,7 +104,14 @@ export function pinUnpublishedPackages(app, repoRoot, packInto, log = () => {}, 
     if (except.includes(name) || /^(?:file|link):/u.test(String(direct[name] ?? ''))) continue
     const key = `${name}@${version}`
     if (!availability.has(key)) availability.set(key, onNpm(name, version))
-    if (availability.get(key)) continue
+    if (availability.get(key)) {
+      // Same version, different manifest (a branch ahead of its release, e.g. a bumped peer range): the published copy cannot satisfy the
+      // app's dependencies, so the checkout's copy is packed too.
+      if (!publishedManifests.has(key)) publishedManifests.set(key, npmManifest(name, version))
+      const published = publishedManifests.get(key)
+      const local = JSON.parse(readFileSync(join(path, 'package.json'), 'utf8'))
+      if (published === undefined || manifestShape(local) === manifestShape(published)) continue
+    }
     if (!packed.has(key)) {
       const made = run('pnpm', ['pack', '--pack-destination', packInto], path)
       const tarball = join(packInto, `${name.slice(1).replace('/', '-')}-${version}.tgz`)
