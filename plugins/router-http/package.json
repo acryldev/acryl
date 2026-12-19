@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/router-http",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The Web adapter for @acryldev/router: mounts path prefixes on the DSH webServer and serves them through the router as Web-standard Request and Response",
   "license": "MIT",
   "repository": {

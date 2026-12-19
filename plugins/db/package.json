@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/db",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The ACRYL db port: the relational database an app plugin sees through inject: ['db'], whichever provider serves it, with numbered SQL migrations and the conformance suite every provider passes",
   "license": "MIT",
   "repository": {

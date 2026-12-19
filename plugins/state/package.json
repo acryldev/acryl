@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/state",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The ACRYL state service, one Cordis service: observable cells and derived values owned by plugins, readable in process, streamed over the router as server-sent events, and bound to React with one hook",
   "license": "MIT",
   "repository": {

@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/cloud-sessions",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Continue in the cloud: move a DSH chat between ACRYL and a WebBoxes box, with the button in the chat header and on the chat's row in the chat list",
   "license": "MIT",
   "repository": {

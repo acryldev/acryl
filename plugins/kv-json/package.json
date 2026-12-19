@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/kv-json",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The JSON-file provider of the ACRYL kv port, one Cordis plugin: one file, rewritten atomically (temp file, then rename) on every write",
   "license": "MIT",
   "repository": {

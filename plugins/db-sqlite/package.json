@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/db-sqlite",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The SQLite provider of the ACRYL db port, one Cordis plugin: opens one node:sqlite file, applies the app's numbered migrations and provides db",
   "license": "MIT",
   "repository": {

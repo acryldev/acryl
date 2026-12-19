@@ -88,6 +88,8 @@ generated Blend app the same names are the vendored plugin source in `plugins/ro
 - [Release notes @acryldev/create-blends 1.7.56](release-notes/create-blends-1.7.56.md) - released with blends 1.7.56
 - [Release notes @acryldev/blends 1.7.57](release-notes/blends-1.7.57.md) - Open in Control Center from the Blends store (acryl:// links: desktop-shell 0.2.5, launcher-desktop 0.2.12, launcher 0.3.1)
 - [Release notes @acryldev/create-blends 1.7.57](release-notes/create-blends-1.7.57.md) - released with blends 1.7.57
+- [Release notes @acryldev/blends 1.7.58](release-notes/blends-1.7.58.md) - a picked element reaches a box chat (T109); a brought-back chat's title and saved-copy link (T112); a smaller, faster first page and leaner packages (T101); smaller durable writes (T106); the KV row lock on Postgres (T100); the kit's signed-call verification (TD-013)
+- [Release notes @acryldev/create-blends 1.7.58](release-notes/create-blends-1.7.58.md) - released with blends 1.7.58
 - [Release notes @acryldev/blends 1.7.51](release-notes/blends-1.7.51.md) - a refused page channel stops retrying; a hosted frame says where it runs; skill-mcp-manager 1.3.3
 - [Release notes @acryldev/create-blends 1.7.51](release-notes/create-blends-1.7.51.md) - released with blends 1.7.51
 - [Release notes @acryldev/blends 1.7.50](release-notes/blends-1.7.50.md) - the editor bar shows an attached agent's shared session, read-only (blends-frame 0.5.0)

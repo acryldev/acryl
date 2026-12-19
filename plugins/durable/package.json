@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/durable",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Durable agent sessions: a crash-safe conversation, task and document runtime on SQLite, with a model layer for OpenAI-compatible endpoints. A port of @earendil-works/pi-durable (MIT).",
   "license": "MIT",
   "repository": {

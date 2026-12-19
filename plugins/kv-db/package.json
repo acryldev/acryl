@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/kv-db",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The kv provider over the ACRYL db port, one Cordis plugin: a kv table in the app's SQL database, so an app that grows into SQL keeps its data",
   "license": "MIT",
   "repository": {

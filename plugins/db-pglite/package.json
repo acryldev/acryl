@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/db-pglite",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The embedded Postgres provider of the ACRYL db port, one Cordis plugin: PGlite (Postgres in WebAssembly) with its data folder in the app home, no server, applies the app's numbered migrations and provides db; openDb from @acryldev/db-pglite/open does the same without Cordis",
   "license": "MIT",
   "repository": {

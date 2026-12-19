@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/control",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "private": false,
   "description": "Host-neutral Cordis control plane for ACRYL",
   "license": "MIT",

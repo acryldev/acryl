@@ -6,8 +6,8 @@
   "provides": [],
   "dependencies": {
     "@deepseek-ai/cordis": "4.0.4",
-    "@acryldev/blends-core": "0.6.4",
-    "@acryldev/plugin-hub-core": "0.2.6"
+    "@acryldev/blends-core": "0.7.0",
+    "@acryldev/plugin-hub-core": "0.3.0"
   },
   "mount": "mount it after agent and extensions: root.plugin(builder, { dir: join(root, 'plugins') }); dir must be an extensions source",
   "entries": {
