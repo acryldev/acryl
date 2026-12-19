@@ -38,6 +38,11 @@ export interface LibraryPlugin {
    * files). A pattern is an exact path or a glob: `*` matches within one folder name, `**` across folders, `?` one character; `**` followed by a slash also matches no folder.
    */
   readonly omit?: readonly string[]
+  /**
+   * Built files inside the plugin folder that a source package copies into an app beside `src/` (for example the door's page runtime bundle). Paths
+   * are exact file paths inside the plugin folder with forward slashes.
+   */
+  readonly include?: readonly string[]
 }
 
 /** A glob as a regular expression: `*` within a name, `**` across folders, `**` plus a slash may match no folder, `?` one character. */
@@ -226,7 +231,16 @@ export function copyPlugin(
         .split(sep)
         .join('/')
       if (isPackage && inSourceDir) {
-        if (inside !== '' && inside !== 'LICENSE' && inside !== 'src' && !inside.startsWith('src/'))
+        const included = (plugin.include ?? []).some(
+          (file) => inside === file || file.startsWith(`${inside}/`),
+        )
+        if (
+          inside !== '' &&
+          inside !== 'LICENSE' &&
+          inside !== 'src' &&
+          !inside.startsWith('src/') &&
+          !included
+        )
           return false
       } else if (isPackage && inside !== '' && PACKAGE_ONLY.has(inside.split('/')[0] ?? '')) {
         return false

@@ -33,6 +33,9 @@
     "**/*.spec.*",
     "**/*.case.ts"
   ],
+  "include": [
+    "lib/page-runtime.js"
+  ],
   "entries": {
     "": "src/index.ts"
   }

@@ -285,6 +285,46 @@ describe('vendored framework plugins', () => {
   })
 })
 
+describe('declared built includes', () => {
+  it('copies only the declared built file beside a source package and leaves its other lib files behind', () => {
+    const library = mkdtempSync(join(tmpdir(), 'include-lib-'))
+    const app = mkdtempSync(join(tmpdir(), 'include-app-'))
+    try {
+      const folder = join(library, 'demo')
+      mkdirSync(join(folder, 'src'), { recursive: true })
+      mkdirSync(join(folder, 'lib'), { recursive: true })
+      writeFileSync(join(folder, 'plugin.json'), JSON.stringify({ name: 'demo' }))
+      writeFileSync(
+        join(folder, 'package.json'),
+        JSON.stringify({ name: '@acryldev/demo', version: '0.0.1' }),
+      )
+      writeFileSync(join(folder, 'LICENSE'), 'MIT')
+      writeFileSync(join(folder, 'src', 'index.ts'), 'export {}')
+      writeFileSync(join(folder, 'lib', 'page-runtime.js'), 'export {}')
+      writeFileSync(join(folder, 'lib', 'index.js'), 'export {}')
+      copyPlugin(
+        {
+          name: 'demo',
+          description: '',
+          requires: [],
+          dependencies: {},
+          entries: { '': 'src/index.ts' },
+          include: ['lib/page-runtime.js'],
+        },
+        app,
+        library,
+      )
+      const copied = (path: string) => existsSync(join(app, 'plugins', 'demo', path))
+      expect(copied('src/index.ts')).toBe(true)
+      expect(copied('lib/page-runtime.js')).toBe(true)
+      expect(copied('lib/index.js')).toBe(false)
+    } finally {
+      rmSync(library, { recursive: true, force: true })
+      rmSync(app, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('omit patterns', () => {
   it('match exact paths and globs: * within a folder name, ** across folders', () => {
     const omit = ['src/react.ts', '**/*.test.*', '**/*.case.ts', 'fixtures/**']

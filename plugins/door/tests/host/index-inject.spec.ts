@@ -15,7 +15,7 @@ describe('the door page in DSH\'s index', () => {
     try {
       expect(running.indexTaps).toHaveLength(1)
       const html = running.indexTaps[0]!('<!doctype html><html><body><main>app</main></body></html>')
-      expect(html).toContain(`<script type="module" src="${DOOR_PREFIX}/page.js"></script></body>`)
+      expect(html).toMatch(new RegExp(`<script type="module" src="${DOOR_PREFIX}/page\\.js\\?rev=[a-f0-9]{12}"></script></body>`))
       expect(running.indexTaps[0]!(html)).toBe(html)
       await running.doorFiber.dispose()
       expect(running.indexTaps).toHaveLength(0)

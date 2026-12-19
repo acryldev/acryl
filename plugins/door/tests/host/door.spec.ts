@@ -286,11 +286,14 @@ describe('the page script on every HTML page', () => {
       .get('/fragment', c => c.html('<p>no body tag</p>'))
       .get('/has', c => c.html('<html><body><p>x</p><script type="module" src="/api/acryl-door/page.js"></script></body></html>'))
       .get('/data', c => c.json({ ok: true })))
-    const tag = '<script type="module" src="/api/acryl-door/page.js"></script>'
+    const tagPattern = /<script type="module" src="\/api\/acryl-door\/page\.js\?rev=[a-f0-9]{12}"><\/script>/u
     const count = (text: string): number => text.split('/api/acryl-door/page.js').length - 1
     const plain = await (await fetch(`${running.origin}/plain`)).text()
-    expect(plain).toBe(`<!doctype html><html><body><p>hi</p>${tag}</body></html>`)
-    expect(await (await fetch(`${running.origin}/fragment`)).text()).toBe(`<p>no body tag</p>${tag}`)
+    expect(plain).toMatch(/^<!doctype html><html><body><p>hi<\/p><script type="module" src="\/api\/acryl-door\/page\.js\?rev=[a-f0-9]{12}"><\/script><\/body><\/html>$/u)
+    const fragment = await (await fetch(`${running.origin}/fragment`)).text()
+    expect(fragment).toMatch(/^<p>no body tag<\/p><script type="module" src="\/api\/acryl-door\/page\.js\?rev=[a-f0-9]{12}"><\/script>$/u)
+    expect(plain.match(tagPattern)?.[0]).not.toBeUndefined()
+    expect(fragment.match(tagPattern)?.[0]).toBe(plain.match(tagPattern)?.[0])
     expect(count(await (await fetch(`${running.origin}/has`)).text())).toBe(1)
     expect(await (await fetch(`${running.origin}/data`)).json()).toEqual({ ok: true })
   })
@@ -299,14 +302,13 @@ describe('the page script on every HTML page', () => {
     const running = await app()
     const { Acryl } = await import('@acryldev/router')
     running.ctx.router.route('/', new Acryl().get('/api-missing', c => c.json({ error: 'no such thing' }, 404)))
-    const tag = '<script type="module" src="/api/acryl-door/page.js"></script>'
     const opened = await fetch(`${running.origin}/nope?x=<b>`, { headers: { accept: 'text/html,application/xhtml+xml' } })
     const html = await opened.text()
     expect(opened.status).toBe(404)
     expect(opened.headers.get('content-type')).toContain('text/html')
     expect(html).toContain('<h1>404 Not Found</h1>')
     expect(html).toContain('<code>/nope</code>')
-    expect(html).toContain(tag)
+    expect(html).toMatch(/<script type="module" src="\/api\/acryl-door\/page\.js\?rev=[a-f0-9]{12}"><\/script>/u)
     expect(html).not.toContain('<b>')
     // A fetch from a script (no HTML in Accept) and an app's own JSON 404 are left alone.
     const plain = await fetch(`${running.origin}/nope`)

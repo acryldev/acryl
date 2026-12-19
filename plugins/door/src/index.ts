@@ -14,7 +14,6 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { Acryl } from '@acryldev/router'
 import type { UpgradeWebSocket } from '@acryldev/router/helpers'
-import { clientModules } from '@acryldev/node-server/client-modules'
 import { auditPath, AuditLog } from './host/audit.ts'
 import { UiChannel } from './host/channel.ts'
 import { registerChatTools, registerDshChatTools } from './host/chat-tools.ts'
@@ -24,6 +23,7 @@ import { assertDoorIsFree, newSecret, removeDoorFile, stateDir, writeDoorFile } 
 import { DOOR_PREFIX, privateApi } from './host/http.ts'
 import { mcpRoutes } from './host/mcp-routes.ts'
 import { operatorRoutes } from './host/operator-routes.ts'
+import { etagMatches, loadDoorPageBundle, preferredEncoding } from './host/page-bundle.ts'
 import { pageChannelRoutes } from './host/page-routes.ts'
 import { pageSocketRoutes } from './host/page-socket.ts'
 import { ShellChannel, shellRoutes } from './host/shell.ts'
@@ -103,8 +103,8 @@ export const Config: z<Config> = z.object({
   }),
 })
 
-/** The page module, served compiled from source by the app's own TypeScript. */
-const PAGE_DIR = join(import.meta.dirname, import.meta.url.endsWith('.ts') ? 'page' : join('..', 'src', 'page'))
+/** The prebuilt browser runtime: `lib/page-runtime.js` next to the built plugin, or beside `src/` when the plugin runs from source. */
+const PAGE_RUNTIME = join(import.meta.dirname, import.meta.url.endsWith('.ts') ? join('..', 'lib', 'page-runtime.js') : 'page-runtime.js')
 
 /** The operator client this build runs: the source next to this file, or the built `cli.js`. */
 const CLIENT = import.meta.url.endsWith('.ts') ? join(import.meta.dirname, 'cli', 'acryl.ts') : join(import.meta.dirname, 'cli.js')
@@ -131,6 +131,7 @@ function loopbackUrl(url: string): string {
 }
 
 const escapeHtml = (text: string): string => text.replace(/[&<>"']/gu, char => `&#${char.charCodeAt(0)};`)
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
 
 /** The page of a path the app does not serve, development only: what is missing, a way back, and the door's script. */
 export function notFoundPage(path: string, scriptTag: string): string {
@@ -189,13 +190,34 @@ export function apply(ctx: Context, rawConfig: Config = {}): void {
   })
   ctx.effect(() => () => { channel.close() }, '@acryldev/door: page channel')
   ctx.effect(() => () => { shell.close() }, '@acryldev/door: desktop shell channel')
-  // One script tag for the page (`page.js`): it imports the module tree served below it.
-  const pageModule = new Acryl()
-    .get(`${DOOR_PREFIX}/page.js`, c => c.body(`import '${DOOR_PREFIX}/page/main.ts'\n`, 200, { 'content-type': 'text/javascript; charset=utf-8' }))
-    .route(`${DOOR_PREFIX}/page`, clientModules({ root: PAGE_DIR, mount: `${DOOR_PREFIX}/page` }))
+  // One script tag for the page (`page.js?rev=<hash>`): one minified, precompressed, immutable bundle of the browser runtime, like the other client files.
+  const pageBundle = loadDoorPageBundle(PAGE_RUNTIME)
+  const pageModule = new Acryl().get(`${DOOR_PREFIX}/page.js`, (c) => {
+    const headers = {
+      'content-type': 'text/javascript; charset=utf-8',
+      'cache-control': 'public, max-age=31536000, immutable',
+      vary: 'Accept-Encoding',
+      etag: `"${pageBundle.rev}"`,
+    }
+    if (etagMatches(c.req.header('if-none-match'), headers.etag)) return c.body(null, 304, headers)
+    const encoding = preferredEncoding(c.req.header('accept-encoding'))
+    if (encoding === 'br')
+      return c.body(pageBundle.brotli, 200, { ...headers, 'content-encoding': 'br', 'content-length': String(pageBundle.brotli.byteLength) })
+    if (encoding === 'gzip')
+      return c.body(pageBundle.gzip, 200, { ...headers, 'content-encoding': 'gzip', 'content-length': String(pageBundle.gzip.byteLength) })
+    return c.body(pageBundle.identity, 200, { ...headers, 'content-length': String(pageBundle.identity.byteLength) })
+  })
   // The page script on every HTML page the app answers, whenever its plugin was mounted (the pages of a plugin that loaded at boot, before this one, included): a page an agent writes
   // can be looked at and driven without anyone adding the tag. A page that already carries it keeps one copy. Development only, like the rest of the door.
-  const tag = `<script type="module" src="${DOOR_PREFIX}/page.js"></script>`
+  const tag = `<script type="module" src="${DOOR_PREFIX}/page.js?rev=${pageBundle.rev}"></script>`
+  // A page that already carries the door's script tag keeps it, with the current revision so its immutable cache is content-addressed.
+  const withPageScript = (html: string): string => {
+    const existing = new RegExp(`src=(["'])${escapeRegExp(DOOR_PREFIX)}/page\\.js(?:\\?[^"']*)?\\1`, 'gu')
+    if (existing.test(html))
+      return html.replace(existing, (_match, quote: string) => `src=${quote}${DOOR_PREFIX}/page.js?rev=${pageBundle.rev}${quote}`)
+    if (html.includes(`${DOOR_PREFIX}/page.js`)) return html
+    return html.includes('</body>') ? html.replace('</body>', `${tag}</body>`) : html + tag
+  }
   const meta = appBase === '' ? '' : `<meta name="acryl-app-base" content="${appBase}">`
   const addScript = async (c: { res: Response; req: { path: string; header(name: string): string | undefined } }, next: () => Promise<void>): Promise<void> => {
     await next()
@@ -211,8 +233,7 @@ export function apply(ctx: Context, rawConfig: Config = {}): void {
     headers.delete('content-length')
     if (meta !== '' && !html.includes('name="acryl-app-base"'))
       html = html.includes('</head>') ? html.replace('</head>', `${meta}</head>`) : meta + html
-    if (!html.includes(`${DOOR_PREFIX}/page.js`))
-      html = html.includes('</body>') ? html.replace('</body>', `${tag}</body>`) : html + tag
+    html = withPageScript(html)
     c.res = new Response(html, { status: c.res.status, headers })
   }
   const router = ctx.router as unknown as { wrap?: (middleware: typeof addScript) => unknown }
@@ -225,10 +246,7 @@ export function apply(ctx: Context, rawConfig: Config = {}): void {
     inner.effect(() => {
       const taps = inner.get('webServer') as unknown as { tapIndex?: (transform: (html: string) => string) => () => void } | undefined
       if (typeof taps?.tapIndex !== 'function') return () => {}
-      return taps.tapIndex(html => {
-        if (html.includes(`${DOOR_PREFIX}/page.js`)) return html
-        return html.includes('</body>') ? html.replace('</body>', `${tag}</body>`) : html + tag
-      })
+      return taps.tapIndex(withPageScript)
     }, '@acryldev/door: the page script in the host index')
   })
   // The page channel also runs over a WebSocket, which is not one of the browser's six connections per host. Without `ws` or an adapter that
@@ -289,9 +307,10 @@ export function apply(ctx: Context, rawConfig: Config = {}): void {
     }, '@acryldev/door: the page socket on the node server')
   })
   ctx.router.route('/', pageSocketRoutes(channel, { prefix: DOOR_PREFIX, upgrade: () => pageUpgrade }))
+  // The runtime bundle is its own immutable client asset, outside the private routes' `no-store` rule.
+  ctx.router.route('/', pageModule)
   ctx.router.route('/', privateApi(
     DOOR_PREFIX,
-    pageModule,
     pageChannelRoutes(channel, { prefix: DOOR_PREFIX }),
     ...(pageOnly ? [] : [
       shellRoutes(DOOR_PREFIX, secret, shell),

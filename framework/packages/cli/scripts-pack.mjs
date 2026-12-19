@@ -36,7 +36,10 @@ function shipped(path) {
     existsSync(join(from, plugin, 'package.json')) &&
     (manifest.entries?.[''] ?? 'index.ts').startsWith('src/') &&
     !['plugin.json', 'package.json', 'LICENSE'].includes(rest.join('/')) &&
-    rest[0] !== 'src'
+    rest[0] !== 'src' &&
+    !(manifest.include ?? []).some(
+      (file) => rest.join('/') === file || file.startsWith(`${rest.join('/')}/`),
+    )
   )
     return false
   // An app plugin keeps its source at the folder root: its build output and build files are the repository's own.

@@ -116,11 +116,13 @@ describe('@acryldev/door through a real Loader', () => {
       await ctx.loader.await()
     }
     expect(secrets.size).toBe(10)
-    // One mounted route set: the page module answers once, not ten times over.
+    // One mounted route set: the page runtime answers once, not ten times over; the source module tree is gone.
     const server = ctx.get('nodeServer') as unknown as { port: number }
     const response = await fetch(`http://127.0.0.1:${String(server.port)}/api/acryl-door/page.js`)
     expect(response.status).toBe(200)
-    expect(await response.text()).toBe('import \'/api/acryl-door/page/main.ts\'\n')
+    expect(response.headers.get('content-type')).toContain('javascript')
+    expect(response.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
+    expect(await response.text()).toContain('__acrylDoor')
   })
 
   it('replaces a connection file whose process is gone', async () => {
