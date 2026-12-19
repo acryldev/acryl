@@ -175,6 +175,7 @@ patchedDependencies:
   '@deepseek-ai/cordis-plugin-loader@1.2.1': eefb0f892b17734a24a01cebdaf1b6e91ae654f2f147f7a8bbd495f873881a20
   '@deepseek-ai/dsh-app-boot@0.3.0-rc.4': 830e2a1797b692c83210fa14d730de95221be128255717688093be3307ef7704
   '@deepseek-ai/dsh-subprocess-local@0.3.0-rc.4': ba84b3c9ce32db4a9511cc431cf1a666180bbbefa81a46122054a6394d763da0
+  '@deepseek-ai/dsh-web-app@0.3.0-rc.4': 7e46bd09e194562ce4c958c4b05ffe13300e4a91fa697daff9cfe93d67307845
   '@earendil-works/pi-tui@1.1.0': cafd73997964c16b4eb13f7220af2c9046a6de820cf652bbd1f181ca494fb1ee
   node-pty@1.2.0-beta.15: 76ba48ec629e2a6ebc193ec734b522f890287419a74efee65d80ee1652de1e0d
 
@@ -3498,7 +3499,7 @@ importers:
         version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-error@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1))
       '@deepseek-ai/dsh-web-app':
         specifier: 0.3.0-rc.4
-        version: 0.3.0-rc.4(376006bb7ee25ef9f9b04c40218b7253)
+        version: 0.3.0-rc.4(patch_hash=7e46bd09e194562ce4c958c4b05ffe13300e4a91fa697daff9cfe93d67307845)(376006bb7ee25ef9f9b04c40218b7253)
       '@deepseek-ai/dsh-web-search-deepseek':
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-agent@0.3.0-rc.4(9feb8ce19fbf769c27d0d8ca241c7f28))(@deepseek-ai/dsh-credentials@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-launch-environment@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)))(@deepseek-ai/dsh-deepseek-auth@0.3.0-rc.4(414e939273e95607d452e9eff8db49d9))(@deepseek-ai/dsh-launch-environment@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1))(@deepseek-ai/dsh-session@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-error@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1))(@deepseek-ai/dsh-llm@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-error@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1))))(@deepseek-ai/dsh-web@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-error@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)))
@@ -15353,7 +15354,7 @@ snapshots:
     dependencies:
       '@deepseek-ai/cordis': 4.2.1(@deepseek-ai/cordis-plugin-include@1.2.1)(@deepseek-ai/cordis-plugin-loader@1.2.1)
 
-  '@deepseek-ai/dsh-web-app@0.3.0-rc.4(376006bb7ee25ef9f9b04c40218b7253)':
+  '@deepseek-ai/dsh-web-app@0.3.0-rc.4(patch_hash=7e46bd09e194562ce4c958c4b05ffe13300e4a91fa697daff9cfe93d67307845)(376006bb7ee25ef9f9b04c40218b7253)':
     dependencies:
       '@deepseek-ai/cordis': 4.2.1(@deepseek-ai/cordis-plugin-include@1.2.1)(@deepseek-ai/cordis-plugin-loader@1.2.1)
       '@deepseek-ai/cordis-plugin-loader': 1.2.1(patch_hash=eefb0f892b17734a24a01cebdaf1b6e91ae654f2f147f7a8bbd495f873881a20)(@deepseek-ai/cordis@4.2.1)
@@ -15814,7 +15815,7 @@ snapshots:
       '@deepseek-ai/dsh-tool-web': 0.3.0-rc.4(9c487fe964e7322510f4196a0508d145)
       '@deepseek-ai/dsh-tool-workflow': 0.3.0-rc.4(f14a5778c79952704cf7a8989173d39a)
       '@deepseek-ai/dsh-tool-workspace-dependencies': 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-error@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1))(@deepseek-ai/dsh-tools@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-agent@0.3.0-rc.4(9feb8ce19fbf769c27d0d8ca241c7f28))(@deepseek-ai/dsh-error@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1))(@deepseek-ai/dsh-llm@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-error@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)))(@deepseek-ai/dsh-scope@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1))(@deepseek-ai/dsh-session@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-error@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1))(@deepseek-ai/dsh-llm@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-error@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1))))(@deepseek-ai/dsh-system-prompt@0.3.0-rc.4(44986a187d8a0204f8e1ebb3d69bc1a2))(@deepseek-ai/dsh-user-approval@0.3.0-rc.4(681c8b4cc859223cf204708363be5a98)))
-      '@deepseek-ai/dsh-web-app': 0.3.0-rc.4(376006bb7ee25ef9f9b04c40218b7253)
+      '@deepseek-ai/dsh-web-app': 0.3.0-rc.4(patch_hash=7e46bd09e194562ce4c958c4b05ffe13300e4a91fa697daff9cfe93d67307845)(376006bb7ee25ef9f9b04c40218b7253)
       '@deepseek-ai/dsh-workflow-ptc': 0.3.0-rc.4(8567ff97196a8ce2a9ede752f9ff498d)
       '@deepseek-ai/schemastery': 3.20.1
       commander: 15.0.0

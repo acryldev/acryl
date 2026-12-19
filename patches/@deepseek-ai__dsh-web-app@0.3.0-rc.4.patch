@@ -1,29 +1,29 @@
 diff --git a/cordis.patch.yml b/cordis.patch.yml
-index f9c2abf..e02f062 100644
+index 6fbbf62728e2f6fe9f924aaac084b9837a25399b..c9ec39a4098b87229e6f5fc100e300e974a917d5 100644
 --- a/cordis.patch.yml
 +++ b/cordis.patch.yml
-@@ -190,7 +190,7 @@
-       name: '@deepseek-ai/dsh-web-app'
-       inject: [webStartup]
+@@ -222,7 +222,7 @@
        config:
+         publicUrl: !!js ctx.webStartup.publicUrl
+         surfaceContext: true
 -        openBrowser: !!js ctx.webStartup.openBrowser
 +        openBrowser: false
          printUrl: true
-         surfaceContext: true
-         trustedHosts: !!js ctx.webStartup.trustedHosts
+ 
+     # Model context for an agent that inspects or extends the harness serving
 diff --git a/lib/index.js b/lib/index.js
-index 5cab997..5510301 100644
+index 4879f36f8c107c1a898de12eab09c62b10ed4848..e151d585cea2d807b3bbfa977dc6e47ff7c6a2ed 100644
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -43,6 +43,7 @@ const LOOPBACK_HOST = "127.0.0.1";
- const ALL_INTERFACES_HOST = "0.0.0.0";
+@@ -38,6 +38,7 @@ const Config = z.object({
+ const DSH_WEB_URL = "DSH_WEB_URL";
  const BROWSER_OPENER_MODULE = import.meta.resolve("open");
  const BROWSER_OPENER_PROGRAM = `
 +for (const name of Object.keys(process.env)) if (name.toUpperCase() === 'ELECTRON_RUN_AS_NODE') delete process.env[name]
  try {
    const { default: open } = await import(${JSON.stringify(BROWSER_OPENER_MODULE)})
    const launcher = await open(process.argv[1])
-@@ -122,7 +123,10 @@ function spawnBrowserLauncher(url) {
+@@ -90,7 +91,10 @@ function spawnBrowserLauncher(url) {
  		"--",
  		url
  	], {
