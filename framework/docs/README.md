@@ -88,6 +88,8 @@ generated Blend app the same names are the vendored plugin source in `plugins/ro
 - [Release notes @acryldev/create-blends 1.7.56](release-notes/create-blends-1.7.56.md) - released with blends 1.7.56
 - [Release notes @acryldev/blends 1.7.57](release-notes/blends-1.7.57.md) - Open in Control Center from the Blends store (acryl:// links: desktop-shell 0.2.5, launcher-desktop 0.2.12, launcher 0.3.1)
 - [Release notes @acryldev/create-blends 1.7.57](release-notes/create-blends-1.7.57.md) - released with blends 1.7.57
+- [Release notes @acryldev/blends 1.7.61](release-notes/blends-1.7.61.md) - lazy C1 chat display rows; Kiro, Ante, Devin, Antigravity and Autohand in a box plus version rows (T107); cloud send preflight (session-move); owed-package release publishing; tar alerts wait on DeepSeek Harness
+- [Release notes @acryldev/create-blends 1.7.61](release-notes/create-blends-1.7.61.md) - released with blends 1.7.61
 - [Release notes @acryldev/blends 1.7.60](release-notes/blends-1.7.60.md) - new apps install again with npm (skill-mcp-manager 1.3.4 accepts React 19); a pre-publish npm install check
 - [Release notes @acryldev/create-blends 1.7.60](release-notes/create-blends-1.7.60.md) - released with blends 1.7.60
 - [Release notes @acryldev/blends 1.7.59](release-notes/blends-1.7.59.md) - DeepSeek Harness 0.3 and React 19; catalog agents in a box (T107); lazy client chunks, a bundled door page runtime and compressed JSON responses (T101)
