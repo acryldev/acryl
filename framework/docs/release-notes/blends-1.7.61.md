@@ -8,8 +8,9 @@ Released 2026-12-19.
   session, active user questions or a goal, or the first attachment input. The frame boot check proves a first-turn
   approval card shows without a click and survives a reload.
 - **More coding agents in a box (T107 slices 6b and 6c), plus clearer version rows.** `@acryldev/workspace` 0.8.0
-  activates Kiro, Ante, Devin, Antigravity and Autohand in a box with their documented sign-in or box model proxy setups
-  and private configuration files; Antigravity keeps ACRYL's checked binary by disabling its auto-update and explains the
+  activates Kiro, Ante, Devin, Antigravity, Autohand and Trae in a box with their documented sign-in or box model proxy
+  setups and private configuration files (Trae's multi-member archive is installed from its named member; the Rovo Dev
+  catalog entry is corrected); Antigravity keeps ACRYL's checked binary by disabling its auto-update and explains the
   private sign-in. Binary recipes accept SHA-256 or SHA-512, installer downloads stream to private temporary files
   (a 203.8 MB Goose install in a 1 GiB box peaked at 303.7 MB Host RSS with no OOM), and Settings > Agents now says
   plainly when an installed agent is newer than, older than, or differs from ACRYL's checked version.
@@ -21,9 +22,10 @@ Released 2026-12-19.
   package on the release commit whose version npm lacks outside its closure, packs and checks them (tarball files, no
   source maps, no `workspace:` ranges, every `@acryldev` dependency available), publishes and tags them
   `pkg/<folder>/v<version>`, and verifies Control Center's and ADE's pins on npm before calling the release done.
-- **MCP server dependency fixed.** The workspace and every generated or upgraded app override `@modelcontextprotocol/server` to
-  `^2.3.0` (2.6.0 installed), so DeepSeek Harness's pinned 2.2.0 server no longer brings its MCP server advisories; the
-  fresh-app npm install check asserts the installed version is at least 2.3.0.
+- **MCP dependencies fixed.** The workspace overrides `@modelcontextprotocol/server` to `^2.3.0` (2.6.0 installed), and every
+  generated or upgraded app overrides both `@modelcontextprotocol/server` and `@modelcontextprotocol/client` to `^2.3.0`, so
+  DeepSeek Harness's pinned 2.2.0 server no longer brings its MCP server advisories; the fresh-app npm install check asserts
+  every installed server copy is at least 2.3.0.
 - **Tar alerts wait upstream.** The 22 npm audit alerts for `tar` remain open because the affected copy comes from
   DeepSeek Harness: ACRYL does not override `tar`, since tar 8 breaks DSH's skill extraction, so the fix waits on an
   upstream DeepSeek Harness change.
