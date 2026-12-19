@@ -19,6 +19,7 @@
 import './lib/scratch-home.mjs'
 import { spawn, spawnSync } from 'node:child_process'
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -30,7 +31,7 @@ import {
 } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { delimiter, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { packFolder } from '@acryldev/plugin-hub-core'
 import { devtools, startChrome, stopChrome } from './lib/door-probe.mjs'
@@ -445,8 +446,21 @@ try {
 ${install.stdout}${install.stderr}`)
   log('installed the framework, the DSH driver and the frame packages')
 
+  // The + menu lists the catalog agents installed on PATH (T107); the gate supplies empty executables so its assertions do not depend on what the
+  // machine has installed.
+  const agentBin = join(scratch, 'agent-bin')
+  mkdirSync(agentBin, { recursive: true })
+  for (const command of ['claude', 'codex', 'pi']) {
+    const file = join(agentBin, process.platform === 'win32' ? `${command}.cmd` : command)
+    writeFileSync(
+      file,
+      process.platform === 'win32' ? '@echo off\r\nexit /b 0\r\n' : '#!/bin/sh\nexit 0\n',
+    )
+    if (process.platform !== 'win32') chmodSync(file, 0o755)
+  }
   const bootEnv = {
     ...process.env,
+    PATH: [agentBin, process.env.PATH ?? ''].filter(Boolean).join(delimiter),
     ACRYLBLENDS_HOME: join(app, '.acrylblends'),
     // DSH's own home is the app's home too; the launcher sets it in-process, and the environment covers the modules that read it at import.
     DSH_HOME: join(app, '.acrylblends'),
