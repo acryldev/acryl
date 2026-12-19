@@ -322,6 +322,10 @@ if [ -z "$PACK_OUT" ]; then
   OWED_UNPACKABLE=""
   while IFS=$'\t' read -r n v dir tag; do
     [ -n "$n" ] || continue
+    if ! nice -n 10 corepack pnpm --filter "$n..." --if-present run build > "$work/owed-build.log" 2>&1; then
+      tail -20 "$work/owed-build.log"
+      die "building owed package $n failed"
+    fi
     if ! tgz=$(pack_ws "$repo/$dir"); then
       echo "UNPACKABLE $dir: owed package $n@$v did not pack" >&2
       OWED_UNPACKABLE="$OWED_UNPACKABLE $n@$v"
