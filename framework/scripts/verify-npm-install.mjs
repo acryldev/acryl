@@ -7,7 +7,15 @@
 //   node scripts/verify-npm-install.mjs [--keep]
 import './lib/scratch-home.mjs'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pinWorkspaceTarballs } from './lib/local-packages.mjs'
@@ -45,6 +53,29 @@ function atLeast(version, minimum) {
     if (left !== right) return left > right
   }
   return true
+}
+
+/** Every installed copy of one package under an app's node_modules tree. */
+function installedVersions(dir, name, found = []) {
+  const manifest = join(dir, ...name.split('/'), 'package.json')
+  if (existsSync(manifest)) {
+    try {
+      found.push(JSON.parse(readFileSync(manifest, 'utf8')).version)
+    } catch {
+      // A malformed manifest is caught by the caller if it matters.
+    }
+  }
+  let entries
+  try {
+    entries = readdirSync(dir, { withFileTypes: true })
+  } catch {
+    return found
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name === '.bin') continue
+    installedVersions(join(dir, entry.name), name, found)
+  }
+  return found
 }
 
 /** Run npm/pnpm; npm and pnpm are .cmd files on Windows and need the shell. */
@@ -125,19 +156,20 @@ try {
   const skill = JSON.parse(
     readFileSync(join(app, 'node_modules', 'skill-mcp-manager', 'package.json'), 'utf8'),
   )
-  const mcpServerManifest = join(
-    app,
-    'node_modules',
-    '@modelcontextprotocol',
-    'server',
-    'package.json',
+  if (manifest.overrides?.['@modelcontextprotocol/server'] === undefined)
+    fail('the app package.json has no @modelcontextprotocol/server override')
+  // The blank app does not pull DSH's MCP server package today (dsh-cua-mcp belongs to the @deepseek-ai/dsh umbrella,
+  // not the generated profile's dsh-base/dsh-web-app); any copy that enters the tree must respect the override.
+  const mcpServers = installedVersions(join(app, 'node_modules'), '@modelcontextprotocol/server')
+  for (const version of mcpServers) {
+    if (!atLeast(version, '2.3.0'))
+      fail(`@modelcontextprotocol/server installed as ${String(version)}, below 2.3.0`)
+  }
+  log(
+    mcpServers.length === 0
+      ? '@modelcontextprotocol/server is absent from the blank app install tree (override present; no vulnerable copy)'
+      : `@modelcontextprotocol/server installed as ${mcpServers.join(', ')}, every copy >= 2.3.0`,
   )
-  if (!existsSync(mcpServerManifest))
-    fail('@modelcontextprotocol/server was not installed in the app')
-  const mcpServer = JSON.parse(readFileSync(mcpServerManifest, 'utf8')).version
-  if (!atLeast(mcpServer, '2.3.0'))
-    fail(`@modelcontextprotocol/server installed as ${String(mcpServer)}, below 2.3.0`)
-  log(`@modelcontextprotocol/server ${mcpServer} >= 2.3.0`)
   log(
     `my-app installed with npm: ${pinned.length} @acryldev packages from packed tarballs, skill-mcp-manager ${skill.version}`,
   )
