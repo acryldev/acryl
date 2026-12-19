@@ -8,6 +8,7 @@ import { bootAcrylHarnessProfile } from '../src/index.ts'
 import { TOOL_NAME } from '../src/plugin-acryl-workspace-status.ts'
 
 const temporaryHomes: string[] = []
+const runtimes: Array<{ dispose(): Promise<void> }> = []
 const initialDshHome = process.env.DSH_HOME
 
 async function bootRuntime(profile: string) {
@@ -16,14 +17,17 @@ async function bootRuntime(profile: string) {
   const profileDirectory = resolveProfileDir(profile)
   initProfile(profileDirectory, DEFAULT_PROFILE_BUNDLES)
   await writeFile(join(profileDirectory, 'cordis.patch.yml'), '- id: hmr\n  disabled: true\n')
-  return bootAcrylHarnessProfile({ profile })
+  const runtime = await bootAcrylHarnessProfile({ profile })
+  runtimes.push(runtime)
+  return runtime
 }
 
 afterEach(async () => {
+  await Promise.all(runtimes.splice(0).map(runtime => runtime.dispose().catch(() => {})))
   // Assigning undefined would store the string "undefined" and the next boot would create a ./undefined profile directory.
   if (initialDshHome === undefined) delete process.env.DSH_HOME
   else process.env.DSH_HOME = initialDshHome
-  await Promise.all(temporaryHomes.splice(0).map(home => rm(home, { force: true, recursive: true })))
+  await Promise.all(temporaryHomes.splice(0).map(home => rm(home, { force: true, recursive: true, maxRetries: 5, retryDelay: 50 })))
 })
 
 describe('acryl_workspace_status tool (the ACRYL Cordis Tool gate)', () => {

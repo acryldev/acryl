@@ -824,8 +824,8 @@ const ACRYL_OWNED_CLASSES: ReadonlySet<string> = new Set(['ToolCallCard/ToolCall
 describe('provenance: extracted files stay faithful to the pinned DSH source', () => {
   it('fields.tsx is DSH\'s settings-form fields.tsx apart from the header and imports, and its stylesheet is byte-identical', () => {
     const body = (text: string): string => text.slice(text.indexOf("import css from './fields.module.css'"))
-    expect(body(readFileSync(join(root, 'src/client/registry/fields/fields.tsx'), 'utf8'))).toBe(body(readFileSync(join(harness, 'ui-primitives/src/settings-form/fields.tsx'), 'utf8')))
-    expect(readFileSync(join(root, 'src/client/registry/fields/fields.module.css'), 'utf8')).toBe(readFileSync(join(harness, 'ui-primitives/src/settings-form/fields.module.css'), 'utf8'))
+    expect(body(readFileSync(join(root, 'src/client/registry/fields/fields.tsx'), 'utf8'))).toBe(body(readFileSync(join(harness, 'ui-primitives/src/client/settings-form/fields.tsx'), 'utf8')))
+    expect(readFileSync(join(root, 'src/client/registry/fields/fields.module.css'), 'utf8')).toBe(readFileSync(join(harness, 'ui-primitives/src/client/settings-form/fields.module.css'), 'utf8'))
   })
 
   it('AppearanceCubes.module.css is byte-identical to DSH\'s AppearanceRow.module.css', () => {
