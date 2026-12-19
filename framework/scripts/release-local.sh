@@ -11,12 +11,15 @@
 #   --promote      after a `--tag next` release is proven from npm: moves `latest` to this release, for exactly the packages whose `next` is the workspace's
 #                  version (the ones this release published), and prints each one's latest after. Print-only without --go, like the rest.
 # The version is the CLI's package.json version. Run it from an acryl checkout whose HEAD is a landed main commit (clean tree, on origin/main).
-# Checks: every @acryldev dependency of the CLI, the library plugins, the frame (framework/frame/packages.json), the templates, ADE and Control
-# Center is on npm with the same content or is packed and published first, in dependency order; a package whose npm copy differs at the same
-# A freshly scaffolded app must then install with npm from the packed tarballs (node framework/scripts/verify-npm-install.mjs) before anything is published.
-# version, or whose prepack check fails, stops the release; so does any tarball that imports the CLI by its alias (a bin with no exports).
-# Order: missing @acryldev packages, then the two (the acryldevadmin npm account). The short names acrylblends and create-acrylblends are deprecated
-# on npm and no longer released (owner 2026-11-26).
+# Checks: every @acryldev dependency of the CLI, the library plugins, the frame (framework/frame/packages.json), the templates and the
+# required new-app packages is on npm with the same content or is packed and published first, in dependency order; a package whose npm copy
+# differs at the same version, or whose prepack check fails, stops the release; so does any tarball that imports the CLI by its alias (a bin
+# with no exports). A freshly scaffolded app must then install with npm from the packed tarballs (node framework/scripts/verify-npm-install.mjs).
+# After the closure, every other public @acryldev package on the release commit whose version npm lacks is listed and, with --go, packed,
+# checked (tarball files, no .map, no workspace: ranges, every @acryldev dependency available), published in dependency order and tagged
+# pkg/<folder>/v<version>. Before the release says it is done, the @acryldev pins of Control Center and ADE main are checked on npm.
+# Order: missing @acryldev packages and owed packages, then the two (the acryldevadmin npm account). The short names acrylblends and create-acrylblends
+# are deprecated on npm and no longer released (owner 2026-11-26).
 # Tokens are read from ~/.secure-storage/npm/npm.json into temporary 0600 userconfigs that are deleted on exit; no token is ever printed or stored here.
 set -euo pipefail
 
@@ -43,6 +46,11 @@ repo=$(git rev-parse --show-toplevel)
 cd "$repo"
 # shellcheck disable=SC2329
 outward() { if [ "$GO" = 1 ]; then echo "+ $*"; "$@"; else echo "would run: $*"; fi; }
+visible() { # $1 name, $2 version: wait for the registry (a dependent installed before it would fail)
+  for _ in $(seq 1 20); do npm view "$1@$2" version >/dev/null 2>&1 && break; sleep 20; done
+  npm view "$1@$2" version >/dev/null 2>&1 || die "$1@$2 not visible on npm after 6 min"
+  echo "$1@$2 is on npm"
+}
 
 # The two packages: folder, published name (both owned by the acryldev npm account).
 DIRS=(cli create)
@@ -284,6 +292,53 @@ for d in "${DIRS[@]}"; do
 done
 echo "neither is on npm at $version yet"
 
+if [ -z "$PACK_OUT" ]; then
+  step "owed @acryldev packages: pack and check (public packages on this commit npm lacks, outside this release's closure)"
+  node framework/scripts/release-owed.mjs list --workspace "$work/workspace.tsv" --repo "$repo" --releasing "$ALL_NAMES $EXTRA" > "$work/owed.tsv" || die "could not list the owed @acryldev packages"
+  deps_of_tgz_all() { tar -xzOf "$1" package/package.json | node -e 'const m=JSON.parse(require("fs").readFileSync(0));const seen=new Set();for(const f of ["dependencies","peerDependencies","optionalDependencies"])for(const[k,v]of Object.entries(m[f]??{}))if(k.startsWith("@acryldev/")&&!seen.has(k)){seen.add(k);console.log(k+" "+v)}'; }
+  closure_has() { case " $ALL_NAMES $EXTRA " in *" $1 "*) return 0;; esac; return 1; }
+  ws_version_of() { local dir; dir=$(ws_dir_of "$1"); [ -n "$dir" ] || return 1; node -p 'require(process.argv[1]).version' "$repo/$dir/package.json"; }
+  owed_seen_version() { [ -f "$work/owed-seen.tsv" ] || return 0; awk -F'\t' -v n="$1" '$1 == n { print $2; exit }' "$work/owed-seen.tsv"; }
+  check_owed_deps() { # $1 label, $2 tarball
+    local label=$1 tgz=$2 dep range have found
+    while read -r dep range; do
+      [ -n "$dep" ] || continue
+      if closure_has "$dep"; then
+        have=$(ws_version_of "$dep") || die "$label needs $dep@$range, but $dep is not a workspace package"
+        satisfies "$have" "$range" || die "$label needs $dep@$range, but this release has $dep $have"
+        continue
+      fi
+      have=$(owed_seen_version "$dep")
+      if [ -n "$have" ]; then
+        satisfies "$have" "$range" || die "$label needs $dep@$range, but the earlier owed package has $dep $have"
+        continue
+      fi
+      found=$(npm view "$dep@$range" version 2>/dev/null | tail -1 | awk '{print $NF}' | tr -d "'") || found=""
+      [ -n "$found" ] || die "$label needs $dep@$range: not on npm and not in this release"
+    done < <(deps_of_tgz_all "$tgz")
+  }
+  : > "$work/owed-tgz.tsv"
+  : > "$work/owed-seen.tsv"
+  OWED_UNPACKABLE=""
+  while IFS=$'\t' read -r n v dir tag; do
+    [ -n "$n" ] || continue
+    if ! tgz=$(pack_ws "$repo/$dir"); then
+      echo "UNPACKABLE $dir: owed package $n@$v did not pack" >&2
+      OWED_UNPACKABLE="$OWED_UNPACKABLE $n@$v"
+      continue
+    fi
+    node scripts/check-tarball-files.mjs "$tgz" || die "owed $n@$v tarball lacks what its package.json files names"
+    if tar -tzf "$tgz" | grep -q '\.map$'; then die "owed $n@$v ships a .map file"; fi
+    if tar -xzOf "$tgz" package/package.json | grep -q '"workspace:'; then die "owed $n@$v still has a workspace: range after packing"; fi
+    scan "$tgz"
+    check_owed_deps "$n@$v" "$tgz"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$n" "$v" "$dir" "$tag" "$tgz" >> "$work/owed-tgz.tsv"
+    printf '%s\t%s\n' "$n" "$v" >> "$work/owed-seen.tsv"
+  done < "$work/owed.tsv"
+  [ -z "$OWED_UNPACKABLE" ] || die "unpackable owed packages:$OWED_UNPACKABLE"
+  echo "owed @acryldev packages: $(wc -l < "$work/owed.tsv" | tr -d ' ')"
+fi
+
 step "pre-publish npm install check (new app, npm, packed tarballs)"
 node framework/scripts/verify-npm-install.mjs || die "a freshly scaffolded app did not install with npm from the packed tarballs"
 
@@ -327,11 +382,6 @@ step "publish (missing @acryldev dependencies, then the two)"
 # `npm publish` does not need a package's dependencies visible (the registry lags a few minutes), so nothing waits per package (28 packages took over an
 # hour that way, spec 051 T040): every published name@version is recorded here and waited for once, after the last publish, before the tags and the proofs.
 PUBLISHED=()
-visible() { # $1 name, $2 version: wait for the registry (a dependent installed before it would fail)
-  for _ in $(seq 1 20); do npm view "$1@$2" version >/dev/null 2>&1 && break; sleep 20; done
-  npm view "$1@$2" version >/dev/null 2>&1 || die "$1@$2 not visible on npm after 6 min"
-  echo "$1@$2 is on npm"
-}
 for t in $EXTRA_TGZ; do
   outward npm publish "$t" --access public --tag "$TAG" --userconfig "$cfg_acryldev"
   [ "$GO" = 1 ] && PUBLISHED+=("$(tar -xzOf "$t" package/package.json | node -p 'const p=JSON.parse(require("fs").readFileSync(0));p.name+"@"+p.version')")
@@ -351,6 +401,54 @@ for d in cli create; do
   outward git tag "$t" "$commit"
   outward git push git@github.com:acryldev/acryl.git "refs/tags/$t"
 done
+fi
+
+step "owed @acryldev packages (not on npm, outside this release's closure)"
+if [ ! -s "$work/owed.tsv" ]; then
+  echo "none"
+else
+  echo "$(wc -l < "$work/owed.tsv" | tr -d ' ') owed:"
+  while IFS=$'\t' read -r n v dir tag; do
+    [ -n "$n" ] && echo "  $n $v  $tag"
+  done < "$work/owed.tsv"
+  if [ "$GO" = 0 ]; then
+    while IFS=$'\t' read -r n v dir tag tgz; do
+      [ -n "$n" ] && echo "would publish $n@$v and tag $tag"
+    done < "$work/owed-tgz.tsv"
+  elif [ "$TOKEN" = 0 ]; then
+    # Workflow path: each pkg/<folder>/v<version> tag runs npm-publish.yml; wait for its run and npm visibility before the next.
+    while IFS=$'\t' read -r n v dir tag tgz; do
+      [ -n "$n" ] || continue
+      git tag "$tag" "$commit"
+      git push git@github.com:acryldev/acryl.git "refs/tags/$tag"
+      run=""
+      for _ in $(seq 1 20); do
+        run=$(gh run list --repo acryldev/acryl --workflow npm-publish.yml --event push --limit 60 --commit "$commit" --json databaseId,headBranch --jq ".[] | select(.headBranch == \"$tag\") | .databaseId" | head -1)
+        [ -n "$run" ] && break
+        sleep 15
+      done
+      [ -n "$run" ] || die "no npm-publish.yml run started for $tag within 5 min"
+      echo "run https://github.com/acryldev/acryl/actions/runs/$run - approve its publish job (environment npm-release) when the checks pass"
+      gh run watch --repo acryldev/acryl "$run" --interval 30 --exit-status > /dev/null || die "npm-publish.yml run $run did not succeed: gh run view --repo acryldev/acryl $run --log-failed"
+      visible "$n" "$v"
+    done < "$work/owed-tgz.tsv"
+  else
+    # Token path: publish directly in dependency order, wait once for visibility, then tag.
+    while IFS=$'\t' read -r n v dir tag tgz; do
+      [ -n "$n" ] || continue
+      outward npm publish "$tgz" --access public --tag "$TAG" --userconfig "$cfg_acryldev"
+    done < "$work/owed-tgz.tsv"
+    if [ "$GO" = 1 ]; then
+      while IFS=$'\t' read -r n v dir tag tgz; do
+        [ -n "$n" ] && visible "$n" "$v"
+      done < "$work/owed-tgz.tsv"
+    fi
+    while IFS=$'\t' read -r n v dir tag tgz; do
+      [ -n "$n" ] || continue
+      outward git tag "$tag" "$commit"
+      outward git push git@github.com:acryldev/acryl.git "refs/tags/$tag"
+    done < "$work/owed-tgz.tsv"
+  fi
 fi
 
 step "proof from npm: the create command in a scratch HOME, plus the CLI"
@@ -374,6 +472,9 @@ if [ "$GO" = 1 ]; then
 else
   echo "would run in an empty HOME: npm exec --yes @acryldev/blends@$version -- --version (expect $version)"
 fi
+
+step "product pins on npm (Control Center, ADE)"
+node framework/scripts/release-owed.mjs pins || die "Control Center or ADE pins a version that is not on npm"
 
 step "done"
 [ "$GO" = 1 ] && echo "release $version published under the npm tag $TAG, tagged and proven from npm" || echo "print-only run: every check passed; run again with --go to release $version (npm tag $TAG)"
