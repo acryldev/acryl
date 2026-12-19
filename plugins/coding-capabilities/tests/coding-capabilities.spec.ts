@@ -23,11 +23,13 @@ const SURFACES: readonly AcrylSurface[] = ['tui', 'web', 'desktop']
  * Exact composed rows per surface, measured from the real function below.
  * `tui` is the only surface that composes ACRYL's persona, roster and
  * session-stat rows: `web`/`desktop` build on `dsh-web-app`, which already
- * composes its own. Every surface composes the authorization service.
+ * composes its own. TUI also id-targets `agent-preset-registry` because
+ * DSH 0.3's base bundle carries that row disabled. Every surface composes
+ * the authorization service.
  */
 const expectedComposition: Record<AcrylSurface, PatchShape> = {
   tui: {
-    idRows: ['system-prompt', 'deepseek-account'],
+    idRows: ['system-prompt', 'agent-preset-registry', 'deepseek-account'],
     insertedIds: ['agent-preset-registry', 'session-stats', 'authorization', 'acryl-settings', 'acryl-sign-in-account-callback'],
   },
   web: { idRows: [], insertedIds: ['authorization', 'acryl-settings', 'acryl-app-shell', 'acryl-workspace', 'acryl-cloud-sessions', 'acryl-plugin-admin', 'acryl-sign-in', 'acryl-launcher-desktop', 'acryl-support', 'acryl-agent-control'] },
@@ -120,7 +122,7 @@ describe('createAcrylCodingCapabilityPatches', () => {
     expect(both.insertedIds).toEqual(['authorization', 'acryl-settings', 'acryl-app-shell', 'acryl-workspace', 'acryl-cloud-sessions', 'acryl-plugin-admin', 'acryl-sign-in', 'acryl-launcher-desktop', 'acryl-support', 'acryl-agent-control'])
 
     const all = shapeOf(createAcrylCodingCapabilityPatches(new Set(SURFACES)))
-    expect(all.idRows).toEqual(['system-prompt', 'deepseek-account'])
+    expect(all.idRows).toEqual(['system-prompt', 'agent-preset-registry', 'deepseek-account'])
     expect(all.insertedIds).toEqual(['agent-preset-registry', 'session-stats', 'authorization', 'acryl-settings', 'acryl-app-shell', 'acryl-workspace', 'acryl-cloud-sessions', 'acryl-plugin-admin', 'acryl-sign-in', 'acryl-launcher-desktop', 'acryl-sign-in-account-callback', 'acryl-support', 'acryl-agent-control'])
   })
 
@@ -151,7 +153,7 @@ describe('createAcrylCodingCapabilityPatches', () => {
         new Set(['agent-preset-registry', 'session-stats', 'authorization', 'acryl-settings', 'acryl-sign-in-account-callback']),
       ),
     )
-    expect(allProvided).toEqual({ idRows: ['system-prompt', 'deepseek-account'], insertedIds: [] })
+    expect(allProvided).toEqual({ idRows: ['system-prompt', 'agent-preset-registry', 'deepseek-account'], insertedIds: [] })
   })
 
   it('still inserts a row existingRowIds does not name', () => {
