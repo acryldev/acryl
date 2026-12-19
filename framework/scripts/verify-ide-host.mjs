@@ -78,8 +78,12 @@ try {
     { cwd: app, env: hostEnv, stdio: ['ignore', 'pipe', 'pipe'] },
   )
   let hostOutput = ''
-  host.stdout.on('data', (chunk) => { hostOutput += chunk })
-  host.stderr.on('data', (chunk) => { hostOutput += chunk })
+  host.stdout.on('data', (chunk) => {
+    hostOutput += chunk
+  })
+  host.stderr.on('data', (chunk) => {
+    hostOutput += chunk
+  })
   const chromeProfile = mkdtempSync(join(tmpdir(), 'verify-ide-host-chrome-'))
   let chrome
   let session
@@ -89,7 +93,10 @@ try {
       while (Date.now() < deadline) {
         const found = /acrylblends host: (http:\/\/\S+)/u.exec(hostOutput)
         if (found !== null) return found[1]
-        if (host.exitCode !== null) fail(`the client boot host exited (${String(host.exitCode)}):\n${hostOutput.slice(-2500)}`)
+        if (host.exitCode !== null)
+          fail(
+            `the client boot host exited (${String(host.exitCode)}):\n${hostOutput.slice(-2500)}`,
+          )
         await sleep(100)
       }
       fail(`the client boot host printed no address:\n${hostOutput.slice(-2500)}`)
@@ -112,9 +119,13 @@ try {
       const right = answer.result?.result?.value?.right === true
       if (/Failed to load plugins|web boot:|did not activate|pending \(waiting/iu.test(pageText))
         fail(`the client boot failed in the browser:\n${pageText.slice(0, 2500)}`)
-      if (right && pageText.includes('DeepSeek')) { booted = true; break }
+      if (right && pageText.includes('DeepSeek')) {
+        booted = true
+        break
+      }
     }
-    if (!booted) fail(`the client page did not render the frame in 30 s:\n${pageText.slice(0, 2500)}`)
+    if (!booted)
+      fail(`the client page did not render the frame in 30 s:\n${pageText.slice(0, 2500)}`)
     log('the client page boots in headless Chrome with no required client entry pending')
   } finally {
     session?.close()
@@ -123,7 +134,9 @@ try {
       host.kill('SIGTERM')
       await Promise.race([
         new Promise((done) => host.once('exit', done)),
-        sleep(5_000).then(() => { host.kill('SIGKILL') }),
+        sleep(5_000).then(() => {
+          host.kill('SIGKILL')
+        }),
       ])
     }
     rmSync(chromeProfile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
