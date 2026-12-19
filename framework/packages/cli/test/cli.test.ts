@@ -473,10 +473,10 @@ describe('init', () => {
     expect(readFileSync(join(dir, '.gitattributes'), 'utf8')).toMatch(/^\* text=auto eol=lf$/mu)
     expect(existsSync(join(dir, 'template.json'))).toBe(false)
     expect(manifest(dir).dependencies).toEqual({
-      '@deepseek-ai/cordis': '4.0.4',
+      '@deepseek-ai/cordis': '4.2.1',
       // Every template depends on the framework: a shared plugin imports it, and the app runs it.
       '@acryldev/blends': `^${VERSION}`,
-      '@deepseek-ai/schemastery': '3.18.4',
+      '@deepseek-ai/schemastery': '3.20.1',
       '@acryldev/app-persistence': workspaceVersion('app-persistence', 'runtime'),
       '@acryldev/blends-core': workspaceVersion('blends-core', 'runtime'),
       '@acryldev/instance': workspaceVersion('instance'),

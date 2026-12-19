@@ -96,6 +96,10 @@ test("the frame leaves DSH's Office converter out: its row is off and npm instal
   const theirs = JSON.stringify({ name: 'my-app', overrides: { 'left-pad': '1.0.0' } })
   const manifest = JSON.parse(ideProfilePlan(input, theirs).packageJson)
   assert.equal(manifest.overrides['left-pad'], '1.0.0')
+  assert.equal(
+    manifest.overrides['@deepseek-ai/cordis'],
+    manifest.dependencies['@deepseek-ai/cordis'],
+  )
   for (const name of OMITTED_PACKAGES)
     assert.equal(manifest.overrides[name], `npm:${OMIT_PLACEHOLDER}`)
   assert.ok(OMITTED_PACKAGES.includes('@deepseek-ai/libreoffice-kit-darwin-arm64'))

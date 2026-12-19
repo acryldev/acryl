@@ -2,7 +2,11 @@ import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { parse } from 'yaml'
 import { OMIT_PLACEHOLDER, OMITTED_PACKAGES } from '../src/frame-omit.ts'
-import { FRAME_ALLOW_BUILDS, withFramePnpmSettings } from '../src/pnpm-settings.ts'
+import {
+  FRAME_ALLOW_BUILDS,
+  FRAME_CORDIS_VERSION,
+  withFramePnpmSettings,
+} from '../src/pnpm-settings.ts'
 
 test('an app with no pnpm-workspace.yaml gets the flat layout and every frame build allowed', () => {
   const text = withFramePnpmSettings(undefined)
@@ -32,10 +36,10 @@ test('a key the person set is kept: their own nodeLinker and an inline allowBuil
 test('what the frame omits (the LibreOffice engines) becomes the empty placeholder, as npm overrides it', () => {
   const settings = parse(withFramePnpmSettings(undefined))
   assert.ok(OMITTED_PACKAGES.includes('@deepseek-ai/libreoffice-kit-darwin-arm64'))
-  assert.deepEqual(
-    settings.overrides,
-    Object.fromEntries(OMITTED_PACKAGES.map((name) => [name, `npm:${OMIT_PLACEHOLDER}`])),
-  )
+  assert.deepEqual(settings.overrides, {
+    '@deepseek-ai/cordis': FRAME_CORDIS_VERSION,
+    ...Object.fromEntries(OMITTED_PACKAGES.map((name) => [name, `npm:${OMIT_PLACEHOLDER}`])),
+  })
 })
 
 test("an overrides block of the person's keeps their values and gets only the missing names", () => {

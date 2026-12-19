@@ -1,6 +1,28 @@
-import { defineConfig } from 'tsdown'
+import { defineConfig, Rolldown } from 'tsdown'
 
 const PACKAGE_NAME = '@acryldev/blends-frame'
+
+/** Render rolldown's split dynamic import through the Module Loader's asynchronous chunk operation. */
+function asyncChunkRequire() {
+  return {
+    name: 'acryl-client-async-chunk',
+    renderChunk(code: string, chunk: { readonly dynamicImports?: readonly string[] }) {
+      const transformed = new Rolldown.RolldownMagicString(code)
+      for (const dynamicImport of chunk.dynamicImports ?? []) {
+        const fileName = dynamicImport.startsWith('./') ? dynamicImport.slice(2) : dynamicImport
+        if (!/^client\.[A-Za-z0-9][A-Za-z0-9._-]*\.js$/u.test(fileName)) continue
+        const specifier = `./${fileName}`
+        const escaped = specifier.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
+        const call = new RegExp(`Promise\\.resolve\\(\\)\\.then\\(\\(\\)\\s*=>\\s*require\\((['"])${escaped}\\1\\)\\)`, 'gu')
+        const matches = [...code.matchAll(call)]
+        if (matches.length === 0) throw new Error(`blends-frame client: no generated import for ${specifier}`)
+        for (const match of matches)
+          transformed.overwrite(match.index, match.index + match[0].length, `require.async(${JSON.stringify(specifier)})`)
+      }
+      return transformed.hasChanged() ? transformed : null
+    },
+  }
+}
 
 export default defineConfig([
   {
@@ -42,9 +64,12 @@ export default defineConfig([
       '@acryldev/versions/client',
     ],
     noExternal: (id: string) => id.startsWith('@deepseek-ai/') ? undefined : true,
+    plugins: [asyncChunkRequire()],
     outputOptions: {
       entryFileNames: 'client.js',
-      banner: `window.__ModuleLoader__.load({ id: ${JSON.stringify(PACKAGE_NAME)}, factory: (require) => {`,
+      chunkFileNames: 'client.[name].js',
+      banner: (chunk: { readonly fileName: string; readonly isEntry: boolean }) =>
+        `window.__ModuleLoader__.load({ id: ${JSON.stringify(PACKAGE_NAME)}, ${chunk.isEntry ? '' : `chunk: ${JSON.stringify(chunk.fileName)}, `}factory: (require) => {`,
       footer: 'return module.exports; } });',
       intro: 'var module = { exports: {} }; var exports = module.exports;',
     },

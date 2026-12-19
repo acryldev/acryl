@@ -449,9 +449,6 @@ importers:
 
   plugins/agent-control:
     dependencies:
-      '@acryldev/blends':
-        specifier: workspace:^
-        version: link:../../framework/packages/cli
       '@acryldev/control':
         specifier: workspace:*
         version: link:../../runtime/control
@@ -462,6 +459,9 @@ importers:
         specifier: workspace:*
         version: link:../ui
     devDependencies:
+      '@acryldev/blends':
+        specifier: workspace:^
+        version: link:../../framework/packages/cli
       '@acryldev/workspace':
         specifier: workspace:*
         version: link:../workspace

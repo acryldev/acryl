@@ -152,6 +152,11 @@ export function own(
     ) !== 0
   )
     return undo('installing its build tools')
+  // The app already has the one DSH release it runs; the copy's install brought its own partial set of DSH dev packages. Two copies split
+  // TypeScript's module augmentations (slot declarations and context services live in the app's copy), so the copy builds against the app's DSH.
+  const copyDsh = join(target, 'node_modules', '@deepseek-ai')
+  if (existsSync(copyDsh) && existsSync(join(app, 'node_modules', '@deepseek-ai')))
+    rmSync(copyDsh, { recursive: true, force: true })
   if (run('npm', ['run', 'build'], target) !== 0) return undo('building it')
   const refused = regenerate(app)
   if (refused !== undefined) return undo(`mounting it (${refused})`)

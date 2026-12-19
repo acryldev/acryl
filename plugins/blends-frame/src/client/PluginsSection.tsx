@@ -1,8 +1,7 @@
 /** The Plugins page of Settings: search, the groups as chips, and one row per plugin with who made it, its state and its switch. */
 
-import { useEffect, useMemo, useState } from 'react'
-import { GraphView, type GraphViewInjected } from './GraphView.tsx'
-import { installGraphStyles } from './graph-styles.ts'
+import { Component, Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react'
+import type { GraphViewInjected } from './GraphView.tsx'
 import { filterPlugins, pullCommand, sharedOn, type NavigatorPlugin, type PluginGroup } from './plugins-navigator.ts'
 import type { RegistryApi } from './registry-api.ts'
 import { RegistryView } from './RegistryView.tsx'
@@ -47,8 +46,26 @@ type Load =
 /** The tabs of the page: this app's plugins, how they connect, and the public registry to add more from. */
 type Tab = 'list' | 'graph' | 'registry'
 
+/** The graph and cytoscape stay out of the entry bundle until someone opens the Graph tab. */
+const LazyGraphView = lazy(async () => ({ default: (await import('./GraphView.tsx')).GraphView }))
+
+/** React.lazy keeps a rejected chunk load for the life of the page: say what happened instead of a blank tab. */
+class GraphChunkBoundary extends Component<{ readonly children: ReactNode }, { readonly failed: boolean }> {
+  override state = { failed: false }
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true }
+  }
+
+  override render(): ReactNode {
+    if (this.state.failed) {
+      return <p className="acrylBlendsNote" role="alert">The plugin graph could not be loaded. Reload the page to try again.</p>
+    }
+    return this.props.children
+  }
+}
+
 export function PluginsSection({ loadPlugins, graph, registry, close }: PluginsSectionInjected & PluginsSectionOwner) {
-  useEffect(() => (graph === undefined ? undefined : installGraphStyles()), [graph !== undefined])
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [query, setQuery] = useState('')
   const [group, setGroup] = useState<PluginGroup | 'all'>('all')
@@ -121,7 +138,13 @@ export function PluginsSection({ loadPlugins, graph, registry, close }: PluginsS
         <button type="button" role="tab" aria-selected={tab === 'registry'} onClick={() => { setTab('registry') }}>Registry</button>
       </div>
       {tab === 'registry' && <RegistryView api={registry} onAdded={() => { setReads(count => count + 1) }} />}
-      {tab === 'graph' && graph !== undefined && <GraphView {...graph} />}
+      {tab === 'graph' && graph !== undefined && (
+        <GraphChunkBoundary>
+          <Suspense fallback={<p className="acrylBlendsNote">Loading the plugin graph…</p>}>
+            <LazyGraphView {...graph} />
+          </Suspense>
+        </GraphChunkBoundary>
+      )}
       {tab === 'list' && <>
       <div className="acrylBlendsPluginsTools">
         <input className="acrylBlendsSearch" aria-label="Search plugins" placeholder="Search plugins" value={query} onChange={(event) => { setQuery(event.target.value) }} />

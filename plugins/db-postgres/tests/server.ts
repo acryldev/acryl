@@ -27,8 +27,9 @@ export async function startTestServer(): Promise<TestServer> {
   if (REAL !== undefined && REAL !== '') return realServer(REAL)
   // The cluster `global-setup.ts` created once for the run: loading it skips initdb, most of a fresh PGlite's start.
   const db = await PGlite.create({ loadDataDir: new Blob([readFileSync(inject('pgliteDataDir'))]) })
-  // Two: the case's own pool, and the reset between cases.
-  const server = new PGLiteSocketServer({ db, port: 0, host: '127.0.0.1', maxConnections: 4 })
+  // The case's own pool and the reset between cases, with room for sockets a finished case has not released yet under a busy runner (4 once made
+  // the conformance suite fail from its fifth case on with "Connection terminated unexpectedly").
+  const server = new PGLiteSocketServer({ db, port: 0, host: '127.0.0.1', maxConnections: 16 })
   await server.start()
   const url = `postgres://postgres@${server.getServerConn()}/postgres`
   return {

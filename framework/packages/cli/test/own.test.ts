@@ -125,6 +125,27 @@ it('a failed build or a refused regeneration removes the copy; a package without
   expect(existsSync(join(old, 'plugins'))).toBe(false)
 })
 
+it('builds against the app’s DSH release: removes the DSH packages the copy’s install added beside its build tools', () => {
+  const root = app()
+  const appDsh = join(root, 'node_modules', '@deepseek-ai', 'cordis')
+  mkdirSync(appDsh, { recursive: true })
+  writeFileSync(join(appDsh, 'package.json'), '{"name":"@deepseek-ai/cordis","version":"4.0.5"}\n')
+  const run: Run = (program, args, cwd) => {
+    if (program === 'npm' && args[0] === 'install') {
+      const copyDsh = join(cwd, 'node_modules', '@deepseek-ai', 'cordis')
+      mkdirSync(copyDsh, { recursive: true })
+      writeFileSync(
+        join(copyDsh, 'package.json'),
+        '{"name":"@deepseek-ai/cordis","version":"4.0.4"}\n',
+      )
+    }
+    return 0
+  }
+  expect(own(parseOwnOptions(['settings']), io(root).session, run, () => undefined)).toBe(0)
+  expect(existsSync(join(root, 'plugins', 'settings', 'node_modules', '@deepseek-ai'))).toBe(false)
+  expect(existsSync(join(appDsh, 'package.json'))).toBe(true)
+})
+
 it('names only frame packages, and one at a time', () => {
   expect(() => parseOwnOptions([])).toThrow(/own takes one package/u)
   const root = app()

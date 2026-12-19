@@ -1,0 +1,55 @@
+/** `acrylblends own` builds a copy of the package from its published files: that build must emit the graph chunk too. */
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, expect, it } from 'vitest'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const roots: string[] = []
+
+afterEach(() => {
+  for (const created of roots.splice(0)) rmSync(created, { recursive: true, force: true })
+})
+
+const npmBin: readonly [string, ...string[]] =
+  process.platform === 'win32'
+    ? [process.execPath, join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js')]
+    : ['npm']
+const npm = (cwd: string, args: readonly string[]) => {
+  const [command, ...prefix] = npmBin
+  return spawnSync(command, [...prefix, ...args], { cwd, encoding: 'utf8' })
+}
+
+it('builds the published files and emits the graph chunk beside the entry', () => {
+  const packed = npm(root, ['pack', '--dry-run', '--json', '--ignore-scripts'])
+  expect(packed.status, String(packed.stdout) + String(packed.stderr)).toBe(0)
+  const report = JSON.parse(String(packed.stdout)) as { files: { path: string }[] }[]
+  const files = (report[0]?.files ?? []).map((file) => file.path)
+  expect(files).toContain('tsdown.config.ts')
+  expect(files).toContain('src/client/GraphView.tsx')
+
+  const copy = mkdtempSync(join(tmpdir(), 'acryl-own-build-'))
+  roots.push(copy)
+  for (const file of files.filter((path) => !path.startsWith('lib/'))) {
+    mkdirSync(dirname(join(copy, file)), { recursive: true })
+    copyFileSync(join(root, file), join(copy, file))
+  }
+  symlinkSync(
+    join(root, 'node_modules'),
+    join(copy, 'node_modules'),
+    process.platform === 'win32' ? 'junction' : 'dir',
+  )
+
+  const built = npm(copy, ['run', 'build'])
+  expect(built.status, built.stdout + built.stderr).toBe(0)
+  const entry = join(copy, 'lib', 'client.js')
+  const chunk = join(copy, 'lib', 'client.GraphView.js')
+  expect(existsSync(entry)).toBe(true)
+  expect(existsSync(chunk)).toBe(true)
+  const entrySource = readFileSync(entry, 'utf8')
+  expect(entrySource).toMatch(/require\.async\([`"']\.\/client\.GraphView\.js[`"']\)/u)
+  expect(entrySource).not.toContain('cytoscape')
+  expect(readFileSync(chunk, 'utf8')).toMatch(/chunk:\s*[`"']client\.GraphView\.js[`"']/u)
+}, 60_000)
