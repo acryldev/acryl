@@ -304,7 +304,7 @@ function publishedManifest(folder, key) {
   // A service is the framework, Cordis, or one of DSH's client/host/api/boot plugins: those must be one copy with the host. DSH's util libraries
   // (@deepseek-ai/dsh-home-paths and friends) are pure helpers and stay ordinary dependencies, as they are in the source plugins.
   const isService = (name) =>
-    name === 'acrylblends' ||
+    name === '@acryldev/blends' ||
     name === '@deepseek-ai/cordis' ||
     /^@deepseek-ai\/dsh-(client|host|api|boot)-/u.test(name)
   for (const name of Object.keys(out.dependencies ?? {}))
@@ -511,7 +511,7 @@ try {
       fail(`${published.get(entry.folder)} did not install into the app's node_modules`)
   }
   // One Cordis and one framework for the whole tree: two copies of either split a service registry or a router's private match result in two.
-  for (const shared of ['@deepseek-ai/cordis', 'acrylblends']) {
+  for (const shared of ['@deepseek-ai/cordis', '@acryldev/blends']) {
     const copies = copiesOf(join(app, 'node_modules'), shared)
     if (copies.length !== 1)
       fail(`${shared} is installed ${String(copies.length)} times:\n${copies.join('\n')}`)
