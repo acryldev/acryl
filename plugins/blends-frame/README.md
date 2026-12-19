@@ -7,7 +7,7 @@ The workbench around an app made with ACRYL Blends, as the owner's mockup draws 
 - in the centre: the app alone, in one frame that only a person or the door navigates or reloads; its Select control picks an element of the
   app, and the next message the chat sends then carries that element's page and selector, shown at the left of the composer's input row as
   `Selected: ...` until its x clears it;
-- on the right: the agents as tabs, with the chat's History.
+- on the right: the agents as tabs, with the chat's History. The `+` menu reads the workspace's Settings > Agents state and lists every installed, enabled catalog agent beside Chat and the tools; choosing one opens its PTY tab. The frame also mounts `@acryldev/agent-control` with `online: true`, so terminal agents reach ACRYL's extension tools through the loopback MCP gateway.
 
 On a new app the frame is the first screen: both panels open, a blank chat with its composer at the bottom, and the model connected in
 Settings > Models. DSH's preview notice and credential prompt stay out of the frame instead of covering the app.

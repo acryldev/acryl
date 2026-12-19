@@ -30,6 +30,7 @@ src/                     Host half (Node)
   private-route.ts       what every route shares: the own-page guard, private headers, body limit, the composed app (privateApi)
   git/                   read-only git and one worktree-creating route: service, route, contract, checks
   files/                 confined browse, read and atomic save of files inside a worktree: service, route, contract
+  agents/                known agent catalog, install recipes, activation (instruction pointers, MCP config, box model settings) before a PTY launch
   pty/                   terminal processes: service, route, contract
   client/                Client half (browser)
     index.ts             composition root: wires the panes and tab plugins into the advanced shell
