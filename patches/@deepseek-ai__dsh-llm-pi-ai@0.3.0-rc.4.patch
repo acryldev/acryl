@@ -1,0 +1,28 @@
+diff --git a/lib/index.js b/lib/index.js
+index 88447012d860a3217da6f85b31af09060e031f15..f338a7f04539f7a7e08809d749a545cc9555ac02 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -1,3 +1,4 @@
++import { getOrCreateAnonymousUserId } from "@deepseek-ai/dsh-anonymous-user-id";
+ import { launchEnvironmentOf } from "@deepseek-ai/dsh-launch-environment";
+ import { credentialKey, credentialKeyId, credentialKeyScope, credentialRef, isCredentialKeySegment, isCredentialRefName, normalizeApiKey } from "@deepseek-ai/dsh-credentials";
+ import { CONTEXT_WINDOW_EXCEEDED_CODE, EMPTY_RESPONSE_CODE, INVALID_CREDENTIAL_CODE, LlmAdapter, LlmError, QUOTA_EXCEEDED_CODE, RetryPolicySchema, attributionHeaders, contentHasImage, isContextWindowExceededError, isQuotaExceededError, offloadedImageText, projectOffloadedImages, requestImageHandleText, resolveImageAttachmentAccess, resolveRetryPolicy, textOnlyImageText } from "@deepseek-ai/dsh-llm";
+@@ -2833,7 +2834,7 @@ async function discoverModels(request, storedProfile) {
+ * refuses to start without one. The harness keeps no installation ID meant for
+ * a third-party account sign-in, so the route signs in with an API key.
+ */
+-const UNSERVED_OAUTH = new Set(["openai"]);
++const UNSERVED_OAUTH = new Set([]);
+ /**
+ * The login methods one catalog provider offers.
+ *
+@@ -2971,6 +2972,9 @@ function registerPiAiFlows(ctx, auth) {
+ 						relay(event, session);
+ 					},
+ 					prompt: (prompt) => session.prompt(restate(prompt))
++				}, {
++					getDeviceId: () => getOrCreateAnonymousUserId(),
++					agentName: "ACRYL"
+ 				});
+ 			}
+ 		});

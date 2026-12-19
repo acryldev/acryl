@@ -93,6 +93,7 @@ patchedDependencies:
   '@deepseek-ai/dsh-client-ui-settings-models@0.3.0-rc.4': patches/@deepseek-ai__dsh-client-ui-settings-models@0.3.0-rc.4.patch
   '@deepseek-ai/dsh-client-ui-workspace@0.3.0-rc.4': patches/@deepseek-ai__dsh-client-ui-workspace@0.3.0-rc.4.patch
   '@deepseek-ai/dsh-cordis-host-runner@0.3.0-rc.4': patches/@deepseek-ai__dsh-cordis-host-runner@0.3.0-rc.4.patch
+  '@deepseek-ai/dsh-llm-pi-ai@0.3.0-rc.4': patches/@deepseek-ai__dsh-llm-pi-ai@0.3.0-rc.4.patch
   '@deepseek-ai/dsh-subprocess-local@0.3.0-rc.4': patches/@deepseek-ai__dsh-subprocess-local@0.3.0-rc.4.patch
   '@deepseek-ai/dsh-web-app@0.3.0-rc.4': patches/@deepseek-ai__dsh-web-app@0.3.0-rc.4.patch
   '@earendil-works/pi-ai@1.9.0': patches/@earendil-works__pi-ai@1.9.0.patch
