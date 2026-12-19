@@ -80,6 +80,8 @@ describe('the box model proxy note', () => {
     expect(activationNote('kiro', BOX_ENV)).toBe('Sign in inside the box.')
     expect(activationNote('ante', BOX_ENV)).toBe('Uses the box model proxy.')
     expect(activationNote('devin', BOX_ENV)).toBe('Sign in inside the box.')
+    expect(activationNote('antigravity', BOX_ENV)).toBe('Sign in inside the box.')
+    expect(activationNote('autohand', BOX_ENV)).toBe('Sign in inside the box. Uses the box model proxy.')
     expect(activationNote('command-code', {})).toBe('Uses your own model settings.')
     expect(activationNote('cline', {})).toBe('Uses your own model settings.')
     expect(activationNote('continue', {})).toBe('Uses your own model settings.')
@@ -90,6 +92,8 @@ describe('the box model proxy note', () => {
     expect(activationNote('kiro', {})).toBe('Sign in with your own account.')
     expect(activationNote('ante', {})).toBe('Uses your own model settings.')
     expect(activationNote('devin', {})).toBe('Sign in with your own account.')
+    expect(activationNote('antigravity', {})).toBe('Sign in with your own account.')
+    expect(activationNote('autohand', {})).toBe('Sign in with your own account. Uses your own model settings.')
     expect(activationNote('gemini', {})).toBe('Sign in with your own account.')
     expect(activationNote('qwen', {})).toBe('Uses your own model settings.')
     expect(activationNote('goose', {})).toBe('Uses your own model settings.')
@@ -117,6 +121,8 @@ describe('the box model proxy note', () => {
     expect(view.agents.find(entry => entry.id === 'kiro')?.activationNote).toBe('Sign in inside the box.')
     expect(view.agents.find(entry => entry.id === 'ante')?.activationNote).toBe('Uses the box model proxy.')
     expect(view.agents.find(entry => entry.id === 'devin')?.activationNote).toBe('Sign in inside the box.')
+    expect(view.agents.find(entry => entry.id === 'antigravity')?.activationNote).toBe('Sign in inside the box.')
+    expect(view.agents.find(entry => entry.id === 'autohand')?.activationNote).toBe('Sign in inside the box. Uses the box model proxy.')
     expect(view.agents.find(entry => entry.id === 'hermes')?.activationNote).toBeNull()
   })
 })
@@ -1583,6 +1589,117 @@ describe('Devin activation', () => {
     const bad = await activation(root, { report: cause => { reported.push(cause) } }).activate('devin', appFolder())
     expect(bad).toBeUndefined()
     expect(readFileSync(join(dir, 'mcp_config.json'), 'utf8')).toBe('{ "mcpServers": ')
+    expect(reported).toHaveLength(1)
+  })
+})
+
+describe('Antigravity activation', () => {
+  it('keeps the literal MCP token in a private HOME under appHome', async () => {
+    const root = temp()
+    const result = await activation(root).activate('antigravity', appFolder())
+    const homeDir = join(root, 'app-home', 'agent-activation', 'antigravity', 'home')
+    expect(result).toEqual({ args: [], env: { HOME: homeDir } })
+    const dir = join(homeDir, '.gemini', 'config')
+    const path = join(dir, 'mcp_config.json')
+    const text = readFileSync(path, 'utf8')
+    expect(JSON.parse(text)).toEqual({
+      mcpServers: {
+        acryl: { serverUrl: MCP.url, headers: { Authorization: `Bearer ${MCP.secret}` } },
+      },
+    })
+    expect(existsSync(join(root, 'home', '.gemini'))).toBe(false)
+    if (process.platform !== 'win32') {
+      expect(statSync(path).mode & 0o777).toBe(0o600)
+      expect(statSync(dir).mode & 0o777).toBe(0o700)
+      expect(statSync(homeDir).mode & 0o777).toBe(0o700)
+      expect(statSync(join(homeDir, '.gemini')).mode & 0o777).toBe(0o700)
+    }
+  })
+
+  it('preserves other private servers and reports malformed private config', async () => {
+    const root = temp()
+    const dir = join(root, 'app-home', 'agent-activation', 'antigravity', 'home', '.gemini', 'config')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'mcp_config.json'), JSON.stringify({ mcpServers: { other: { serverUrl: 'https://example.test/mcp' } } }))
+    await activation(root).activate('antigravity', appFolder())
+    const data = JSON.parse(readFileSync(join(dir, 'mcp_config.json'), 'utf8'))
+    expect(data.mcpServers.other).toEqual({ serverUrl: 'https://example.test/mcp' })
+    expect(data.mcpServers.acryl.serverUrl).toBe(MCP.url)
+
+    writeFileSync(join(dir, 'mcp_config.json'), '{bad')
+    const reported: unknown[] = []
+    const bad = await activation(root, { report: cause => { reported.push(cause) } }).activate('antigravity', appFolder())
+    expect(bad).toBeUndefined()
+    expect(readFileSync(join(dir, 'mcp_config.json'), 'utf8')).toBe('{bad')
+    expect(reported).toHaveLength(1)
+  })
+})
+
+describe('Autohand activation', () => {
+  it('writes the box provider and literal MCP token only into its private config under appHome', async () => {
+    const root = temp()
+    const app = appFolder()
+    const result = await activation(root).activate('autohand', app)
+    const path = join(root, 'app-home', 'agent-activation', 'autohand', 'config.json')
+    expect(result).toEqual({ args: [], env: { AUTOHAND_CONFIG: path } })
+    const text = readFileSync(path, 'utf8')
+    const data = JSON.parse(text)
+    expect(data.provider).toBe('custom:webbox')
+    expect(data.model).toBe('deepseek-flash')
+    expect(data.customProviders.webbox).toEqual({
+      id: 'webbox',
+      displayName: 'ACRYL box',
+      apiFormat: 'openai-compatible',
+      baseUrl: 'https://webboxes.ai/api/boxes/model/v1',
+      apiKey: 'wbm_box_token',
+      apiKeyRequired: true,
+      model: 'deepseek-flash',
+      contextWindow: 128000,
+      models: [{ id: 'deepseek-flash', label: 'DeepSeek Flash', contextWindow: 128000 }],
+    })
+    expect(data.mcp).toEqual({
+      enabled: true,
+      servers: [{
+        name: 'acryl',
+        transport: 'http',
+        url: MCP.url,
+        headers: { Authorization: `Bearer ${MCP.secret}` },
+        autoConnect: true,
+      }],
+    })
+    expect(existsSync(join(root, 'home', '.autohand'))).toBe(false)
+    if (process.platform !== 'win32') {
+      expect(statSync(path).mode & 0o777).toBe(0o600)
+      expect(statSync(join(root, 'app-home', 'agent-activation', 'autohand')).mode & 0o777).toBe(0o700)
+      expect(readlinkSync(join(app, '.autohand', 'skills'))).toBe(join('..', '.agents', 'skills'))
+    }
+  })
+
+  it('preserves private servers/providers, supports MCP-only outside a box, and reports malformed config', async () => {
+    const root = temp()
+    const dir = join(root, 'app-home', 'agent-activation', 'autohand')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ customProviders: { mine: { id: 'mine' } }, mcp: { enabled: true, servers: [{ name: 'other', transport: 'http', url: 'https://example.test/mcp' }] } }))
+    await activation(root).activate('autohand', appFolder())
+    const data = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8'))
+    expect(data.customProviders.mine).toEqual({ id: 'mine' })
+    expect(data.mcp.servers.find((server: any) => server.name === 'other').url).toBe('https://example.test/mcp')
+    expect(data.mcp.servers.find((server: any) => server.name === 'acryl').headers.Authorization).toBe(`Bearer ${MCP.secret}`)
+
+    const outside = temp()
+    const result = await activation(outside, { env: { HOME: join(outside, 'home') } }).activate('autohand', appFolder())
+    const outsidePath = join(outside, 'app-home', 'agent-activation', 'autohand', 'config.json')
+    expect(result).toEqual({ args: [], env: { AUTOHAND_CONFIG: outsidePath } })
+    const outsideData = JSON.parse(readFileSync(outsidePath, 'utf8'))
+    expect(outsideData.provider).toBeUndefined()
+    expect(outsideData.customProviders).toBeUndefined()
+    expect(outsideData.mcp.servers[0].headers.Authorization).toBe(`Bearer ${MCP.secret}`)
+
+    writeFileSync(join(dir, 'config.json'), '{bad')
+    const reported: unknown[] = []
+    const bad = await activation(root, { report: cause => { reported.push(cause) } }).activate('autohand', appFolder())
+    expect(bad).toBeUndefined()
+    expect(readFileSync(join(dir, 'config.json'), 'utf8')).toBe('{bad')
     expect(reported).toHaveLength(1)
   })
 })

@@ -8,7 +8,9 @@
  * (BYOK box provider + ~/.commandcode/mcp.json), Auggie (~/.augment/settings.json), Cline (~/.cline MCP settings + OpenAI-compatible provider),
  * Continue (~/.continue/config.yaml) and OpenClaw (~/.openclaw/openclaw.json JSON5). Slice 6a adds Kimi Code (~/.kimi-code/config.toml + mcp.json),
  * OMP (~/.omp/agent/models.yml + mcp.json) and MiMo Code (~/.config/mimocode/mimocode.jsonc), all with env-referenced secrets. Slice 6b adds Kiro
- * (~/.kiro/settings/mcp.json, sign-in), Ante (~/.ante/catalog.json + mcp.json, box proxy) and Devin (~/.config/devin/mcp_config.json, sign-in).
+ * (~/.kiro/settings/mcp.json, sign-in), Ante (~/.ante/catalog.json + mcp.json, box proxy) and Devin (~/.config/devin/mcp_config.json, sign-in). Slice 6c adds
+ * Antigravity (private HOME with .gemini/config/mcp_config.json, sign-in) and Autohand (private config under appHome, box proxy); both keep the literal
+ * MCP token only in a 0600 file in a 0700 folder under appHome.
  *
  * Every file written here either points at existing app content or is private to this run (0600 under the app home or the agent's own home).
  * User edits are never overwritten.
@@ -35,6 +37,7 @@ const ACTIVATED_AGENTS: ReadonlySet<string> = new Set([
   'command-code', 'aug', 'cline', 'continue', 'openclaw',
   'kimi', 'omp', 'mimo-code',
   'kiro', 'ante', 'devin',
+  'antigravity', 'autohand',
 ])
 const MCP_SERVER_NAME = 'acryl'
 const MARKER_START = '# >>> acryl-agent-activation >>>'
@@ -98,7 +101,10 @@ export function activationNote(agentId: string, env: NodeJS.ProcessEnv = {}): st
     case 'aug':
     case 'kiro':
     case 'devin':
+    case 'antigravity':
       return box ? 'Sign in inside the box.' : 'Sign in with your own account.'
+    case 'autohand':
+      return box ? 'Sign in inside the box. Uses the box model proxy.' : 'Sign in with your own account. Uses your own model settings.'
     case 'cursor': {
       const note = box ? 'Sign in inside the box.' : 'Sign in with your own account.'
       return cursorNeedsApproval(env) ? `${note} Approve the acryl MCP server in Cursor.` : note
@@ -267,6 +273,16 @@ export class AgentActivation implements AgentActivationPort {
         break
       case 'devin':
         await step(() => prepareDevin(this.options))
+        break
+      case 'antigravity':
+        await step(() => prepareAntigravity(this.options))
+        break
+      case 'autohand':
+        await step(async () => {
+          await ensureSkillLink(cwd, '.autohand/skills')
+          return undefined
+        })
+        await step(() => prepareAutohand(this.options))
         break
     }
     return args.length === 0 && Object.keys(env).length === 0 ? undefined : { args, env }
@@ -1317,6 +1333,80 @@ async function prepareDevin(options: AgentActivationOptions): Promise<AgentActiv
   })
   await writePrivateFile(path, text.endsWith('\n') ? text : `${text}\n`)
   return { args: [], env: { [AGENT_MCP_TOKEN_ENV]: mcp.secret } }
+}
+
+async function prepareAntigravity(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  if (mcp === undefined) return undefined
+  // The CLI has no config-dir override; its own HOME keeps the literal MCP token in a private 0600 file in 0700 folders under appHome.
+  const homeDir = join(options.appHome, 'agent-activation', 'antigravity', 'home')
+  const path = join(homeDir, '.gemini', 'config', 'mcp_config.json')
+  const merged = await mergeJsonFile(path, 'Antigravity', options.report, data => {
+    if (data.mcpServers !== undefined && !isRecord(data.mcpServers)) throw new Error(`Antigravity's MCP configuration at ${path} has a non-object "mcpServers" entry.`)
+    return {
+      ...data,
+      mcpServers: {
+        ...recordOf(data.mcpServers),
+        [MCP_SERVER_NAME]: {
+          serverUrl: mcp.url,
+          headers: { Authorization: bearer(mcp.secret) },
+        },
+      },
+    }
+  })
+  if (!merged) return undefined
+  return { args: [], env: { HOME: homeDir } }
+}
+
+async function prepareAutohand(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  const root = modelProxyRoot(options.env)
+  if (mcp === undefined && root === undefined) return undefined
+  const path = join(options.appHome, 'agent-activation', 'autohand', 'config.json')
+  const key = options.env.DEEPSEEK_API_KEY?.trim()
+  const merged = await mergeJsonFile(path, 'Autohand', options.report, data => {
+    if (data.customProviders !== undefined && !isRecord(data.customProviders)) throw new Error(`Autohand's configuration at ${path} has a non-object "customProviders" entry.`)
+    if (data.mcp !== undefined && !isRecord(data.mcp)) throw new Error(`Autohand's configuration at ${path} has a non-object "mcp" entry.`)
+    let next: Record<string, unknown> = { ...data }
+    if (root !== undefined) {
+      next = {
+        ...next,
+        provider: 'custom:webbox',
+        model: MODEL_PROXY_ALIAS,
+        customProviders: {
+          ...recordOf(data.customProviders),
+          webbox: {
+            id: 'webbox',
+            displayName: 'ACRYL box',
+            apiFormat: 'openai-compatible',
+            baseUrl: `${root}/v1`,
+            model: MODEL_PROXY_ALIAS,
+            contextWindow: 128000,
+            models: [{ id: MODEL_PROXY_ALIAS, label: 'DeepSeek Flash', contextWindow: 128000 }],
+            ...(key ? { apiKey: key, apiKeyRequired: true } : { apiKeyRequired: false }),
+          },
+        },
+      }
+    }
+    if (mcp !== undefined) {
+      const existing = recordOf(data.mcp)
+      const servers = Array.isArray(existing.servers) ? existing.servers.filter(server => !(isRecord(server) && server.name === MCP_SERVER_NAME)) : []
+      next = {
+        ...next,
+        mcp: {
+          ...existing,
+          enabled: true,
+          servers: [
+            ...servers,
+            { name: MCP_SERVER_NAME, transport: 'http', url: mcp.url, headers: { Authorization: bearer(mcp.secret) }, autoConnect: true },
+          ],
+        },
+      }
+    }
+    return next
+  })
+  if (!merged) return undefined
+  return { args: [], env: { AUTOHAND_CONFIG: path } }
 }
 
 async function prepareGoose(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
