@@ -126,6 +126,13 @@
           "items": {
             "$ref": "#/$defs/offered-event"
           }
+        },
+        "permissions": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/offered-permission"
+          }
         }
       }
     },
@@ -179,6 +186,33 @@
         "description": {
           "type": "string",
           "maxLength": 500
+        }
+      }
+    },
+    "offered-permission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "level"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^(?!box\\.)[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$",
+          "maxLength": 64
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "level": {
+          "enum": [
+            "watch",
+            "prompt",
+            "deploy",
+            "admin"
+          ]
         }
       }
     },

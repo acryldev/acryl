@@ -49,6 +49,22 @@ describe('registry index', () => {
     expect(problems.some(problem => problem.path === 'blends/broken')).toBe(true)
   })
 
+  it('accepts a starter declaring spec.offers.permissions, and refuses an invalid permission', () => {
+    const offers = (permission: string) => `  offers:
+    permissions:
+      - name: ${permission}
+        level: prompt
+`
+    const { index, problems } = buildRegistryIndex([
+      { path: 'blends/acme.sales', manifestText: starter('acme.sales').replace('  rows:', `${offers('crm.deal.edit')}  rows:`) },
+      { path: 'blends/acme.bad', manifestText: starter('acme.bad').replace('  rows:', `${offers('box.edit')}  rows:`) },
+    ])
+    expect(index.entries.map(entry => entry.id)).toEqual(['acme.sales'])
+    expect(problems).toHaveLength(1)
+    expect(problems[0]).toMatchObject({ path: 'blends/acme.bad' })
+    expect(problems[0]?.message).toContain('spec.offers.permissions[0].name')
+  })
+
   it('an index round-trips and a malformed one is refused', () => {
     const { index } = buildRegistryIndex([{ path: 'blends/acme.accounting', manifestText: starter('acme.accounting') }])
     expect(parseRegistryIndex(JSON.stringify(index))).toEqual(index)

@@ -74,6 +74,70 @@ describe('validateDefinition (US1)', () => {
   })
 })
 
+describe('spec.offers.permissions', () => {
+  const source = (permissions: string) => `apiVersion: blends.acryl.dev/v1alpha1
+kind: Blueprint
+metadata: { id: acrylblends.sales, name: sales, version: 1.0.0 }
+spec:
+  runtime: cordis
+  offers:
+    permissions:
+${permissions}`
+
+  it('accepts the declared permissions and their four levels', () => {
+    const { document, diagnostics } = parseDefinition(source(`      - name: crm.deal.view
+        level: watch
+      - name: crm.deal.edit
+        description: Change a deal.
+        level: prompt
+      - name: crm.deal.deploy
+        level: deploy
+      - name: crm.deal.admin
+        level: admin
+`))
+    expect(diagnostics).toEqual([])
+    expect(validateDefinition(document, 'distribution')).toEqual([])
+  })
+
+  it('refuses a bad name, a box. name, a missing or wrong level and an extra field, naming each problem', () => {
+    const { document } = parseDefinition(source(`      - name: Deals.Edit
+        level: prompt
+      - name: box.anything
+        level: prompt
+      - name: crm.deal.missing
+      - name: crm.deal.wrong
+        level: owner
+      - name: crm.deal.extra
+        level: watch
+        extra: true
+`))
+    const diags = validateDefinition(document, 'distribution')
+    expect(diags.map((d) => `${d.code} ${d.path}`).sort()).toEqual([
+      'schema-error spec.offers.permissions[0].name',
+      'schema-error spec.offers.permissions[1].name',
+      'schema-error spec.offers.permissions[2].level',
+      'schema-error spec.offers.permissions[3].level',
+      'schema-error spec.offers.permissions[4].extra',
+    ])
+    expect(diags.every((d) => d.message.length > 0)).toBe(true)
+  })
+
+  it('accepts a manifest with no permissions unchanged', () => {
+    const { document, diagnostics } = parseDefinition(`apiVersion: blends.acryl.dev/v1alpha1
+kind: Blueprint
+metadata: { id: acrylblends.sales, name: sales, version: 1.0.0 }
+spec:
+  runtime: cordis
+  offers:
+    operations:
+      - name: crm.deals.list
+        access: read
+`)
+    expect(diagnostics).toEqual([])
+    expect(validateDefinition(document, 'distribution')).toEqual([])
+  })
+})
+
 describe('parameter wiring (US2 validation half, FR-006)', () => {
   it('rejects references to undeclared parameters, naming the reference', () => {
     const { document } = parseDefinition(loadFixture('rejection/undeclared-parameter.yaml'))

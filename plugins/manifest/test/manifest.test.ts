@@ -379,6 +379,70 @@ test('offers.events, wants.events and serves.areas are checked the way every oth
   ])
 })
 
+test("a Blend declares the permissions its app asks for (spec.offers.permissions), and ACRYL's schema accepts it", () => {
+  const document = {
+    apiVersion: 'blends.acryl.dev/v1alpha1',
+    kind: 'Blueprint',
+    metadata: { id: 'acrylblends.sales', name: 'sales', version: '1.0.0' },
+    spec: {
+      runtime: 'cordis',
+      offers: {
+        permissions: [
+          { name: 'crm.deal.view', level: 'watch' },
+          { name: 'crm.deal.edit', description: 'Change a deal.', level: 'prompt' },
+          { name: 'crm.deal.deploy', level: 'deploy' },
+          { name: 'crm.deal.admin', level: 'admin' },
+        ],
+      },
+    },
+  }
+  assert.deepEqual(validate(document), [])
+  assert.equal(accepts(document), true, JSON.stringify(accepts.errors))
+})
+
+test('spec.offers.permissions is checked by the platform rules: name, box. prefix, level, description and duplicates are named', () => {
+  const document = {
+    apiVersion: 'blends.acryl.dev/v1alpha1',
+    kind: 'Blueprint',
+    metadata: { id: 'acrylblends.sales', name: 'sales', version: '1.0.0' },
+    spec: {
+      runtime: 'cordis',
+      offers: {
+        permissions: [
+          { name: 'Deals.Edit', level: 'prompt' },
+          { name: 'box.anything', level: 'prompt' },
+          { name: 'crm.deal.missing' },
+          { name: 'crm.deal.wrong', level: 'owner' },
+          { name: 'crm.deal.ok', level: 'prompt', extra: true },
+          { name: 'crm.deal.ok', level: 'watch' },
+          { name: 'crm.deal.description', level: 'deploy', description: 7 },
+        ],
+      },
+    },
+  }
+  const problems = validate(document).map((d) => `${d.code} ${d.path}`)
+  assert.deepEqual(problems.sort(), [
+    'duplicate-row-id spec.offers.permissions[5].name',
+    'schema-error spec.offers.permissions[0].name',
+    'schema-error spec.offers.permissions[1].name',
+    'schema-error spec.offers.permissions[2].level',
+    'schema-error spec.offers.permissions[3].level',
+    'schema-error spec.offers.permissions[4].extra',
+    'schema-error spec.offers.permissions[6].description',
+  ])
+  const messages = validate(document).map((d) => `${d.path}: ${d.message}`)
+  assert.ok(messages.some((message) => message.includes("must not start with 'box.'")))
+  assert.ok(messages.some((message) => message.includes("missing required field level")))
+  assert.ok(messages.some((message) => message.includes("must be 'watch', 'prompt', 'deploy' or 'admin'")))
+  assert.equal(accepts(document), false, 'the JSON schema refuses the same document')
+})
+
+test('a manifest without spec.offers.permissions is unchanged', () => {
+  const document = parse(GOOD)
+  assert.deepEqual(validate(document), [])
+  assert.equal(accepts(document), true, JSON.stringify(accepts.errors))
+})
+
 test('compose mounts enabled rows in order with their config, and runtime overrides win', async () => {
   const seen: Array<[string, unknown]> = []
   const greeter = {

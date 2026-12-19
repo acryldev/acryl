@@ -95,6 +95,7 @@ export interface Manifest {
     readonly offers?: {
       readonly operations?: readonly OfferedOperation[]
       readonly events?: readonly OfferedEvent[]
+      readonly permissions?: readonly OfferedPermission[]
     }
     readonly wants?: { readonly events?: readonly WantedEvent[] }
     readonly serves?: { readonly areas?: readonly string[] }
@@ -123,6 +124,17 @@ export interface OfferedOperation {
 export interface OfferedEvent {
   readonly type: string
   readonly description?: string
+}
+
+/**
+ * One permission a Blend declares for people using its app (spec 028 FR-009, FR-024): `permissions.may` asks the platform whether
+ * the signed-in person holds it. `level` is the lowest access to the box that holds it: `watch`, `prompt`, `deploy` or `admin`.
+ * Names are lowercase words joined by dots and may not start with `box.`, which belongs to the platform.
+ */
+export interface OfferedPermission {
+  readonly name: string
+  readonly description?: string
+  readonly level: 'watch' | 'prompt' | 'deploy' | 'admin'
 }
 
 /**
@@ -204,11 +216,14 @@ const OVERRIDE_FIELDS = new Set(['id', 'name', 'config', 'disabled'])
 const LINEAGE_FIELDS = new Set(['blueprint', 'blueprintVersion'])
 const PARAMETER_FIELDS = new Set(['type', 'default'])
 const TYPES = new Set<ParameterType>(['string', 'number', 'boolean'])
-const OFFERS_FIELDS = new Set(['operations', 'events'])
+const OFFERS_FIELDS = new Set(['operations', 'events', 'permissions'])
 const OPERATION_FIELDS = new Set(['name', 'access', 'description', 'path', 'input', 'output'])
 const OPERATION_NAME = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/
 const OPERATION_PATH = /^\/[A-Za-z0-9._~/-]*$/
 const OFFERED_EVENT_FIELDS = new Set(['type', 'description'])
+const OFFERED_PERMISSION_FIELDS = new Set(['name', 'description', 'level'])
+const PERMISSION_LEVELS = new Set(['watch', 'prompt', 'deploy', 'admin'])
+const MAX_PERMISSIONS = 50
 // CloudEvents `type`: the same dotted-lowercase shape as an operation name, so the two read the same way in a manifest.
 const EVENT_TYPE = OPERATION_NAME
 const WANTS_FIELDS = new Set(['events'])
@@ -449,7 +464,8 @@ export function validate(document: unknown, known?: Iterable<string>): Diagnosti
   }
   const offers = spec.offers
   if (offers !== undefined) {
-    if (!isObject(offers)) add('schema-error', 'spec.offers', 'must be { operations }')
+    if (!isObject(offers))
+      add('schema-error', 'spec.offers', 'must be { operations, events, permissions }')
     else {
       for (const key of Object.keys(offers))
         if (!OFFERS_FIELDS.has(key))
@@ -530,6 +546,64 @@ export function validate(document: unknown, known?: Iterable<string>): Diagnosti
           else seen.add(entry.type)
           if (entry.description !== undefined && typeof entry.description !== 'string')
             add('schema-error', `${path}.description`, 'must be a string')
+        }
+      }
+      const permissions = offers.permissions ?? []
+      if (!Array.isArray(permissions))
+        add('schema-error', 'spec.offers.permissions', 'must be a list of permissions')
+      else {
+        if (permissions.length > MAX_PERMISSIONS)
+          add('schema-error', 'spec.offers.permissions', `must have at most ${MAX_PERMISSIONS} permissions`)
+        const seen = new Set<string>()
+        for (const [index, entry] of (permissions as unknown[]).entries()) {
+          const path = `spec.offers.permissions[${index}]`
+          if (!isObject(entry)) {
+            add('schema-error', path, 'a permission must be a map with a name and level')
+            continue
+          }
+          for (const key of Object.keys(entry))
+            if (!OFFERED_PERMISSION_FIELDS.has(key))
+              add('schema-error', `${path}.${key}`, `unknown field '${key}'`)
+          if (
+            typeof entry.name !== 'string' ||
+            !OPERATION_NAME.test(entry.name) ||
+            entry.name.length > 64
+          )
+            add(
+              'schema-error',
+              `${path}.name`,
+              'must be lowercase words joined by dots, at most 64 characters',
+            )
+          else if (entry.name.startsWith('box.'))
+            add(
+              'schema-error',
+              `${path}.name`,
+              "must not start with 'box.' (the platform's own permissions)",
+            )
+          else if (seen.has(entry.name))
+            add(
+              'duplicate-row-id',
+              `${path}.name`,
+              `the permission '${entry.name}' is declared twice`,
+            )
+          else seen.add(entry.name)
+          if (entry.level === undefined)
+            add(
+              'schema-error',
+              `${path}.level`,
+              "missing required field level ('watch', 'prompt', 'deploy' or 'admin')",
+            )
+          else if (typeof entry.level !== 'string' || !PERMISSION_LEVELS.has(entry.level))
+            add(
+              'schema-error',
+              `${path}.level`,
+              "must be 'watch', 'prompt', 'deploy' or 'admin' (the lowest access that holds it)",
+            )
+          if (
+            entry.description !== undefined &&
+            (typeof entry.description !== 'string' || entry.description.length > 500)
+          )
+            add('schema-error', `${path}.description`, 'must be text of at most 500 characters')
         }
       }
     }
