@@ -19,7 +19,7 @@ import { readBase, readWebBoxesToken, redactToken, WebBoxesConfigError, webBoxes
 import { DEFAULT_BACK_MODEL, DEFAULT_BASE, DEFAULT_BOX_MODEL, TOKEN_URL } from './config.ts'
 import type { PersistenceLike } from './dsh-session.ts'
 import { CONTINUE_TEXT, planMove } from './plan.ts'
-import { preflightBoxSend } from './preflight.ts'
+import { ENGINE_OLDER_MESSAGE, preflightBoxEngine, preflightBoxSend } from './preflight.ts'
 import { type OwnerLike, prepareMoveToBox } from './prepare.ts'
 import { sendWorkspaceForMove } from './project.ts'
 import { checkNewerCopy, newerCopyMessage, rememberMerged, sessionMoveFolder } from './released.ts'
@@ -321,6 +321,14 @@ async function send(
         prepared.findings.length === 0 ||
         (await confirm(io, prepared.findings, values['yes-remove-keys'] === true))
       if (!confirmed) return 1
+      const engineCheck = await preflightBoxEngine(
+        { base, boxId, token, tokenFile, fetch: io.fetch },
+        prepared.file,
+      )
+      if (!engineCheck.ok) {
+        io.err(engineCheck.message)
+        return 1
+      }
       const sendTarget = target(thread)
       // The box released a newer copy than the local one: sending now would silently replace it, so refuse until it is taken here.
       if (values.force !== true) {
@@ -343,9 +351,7 @@ async function send(
       if (!sent.ok) {
         if (sent.reason === 'box-refused') {
           if (sent.code === 'newer_session' || /newer ACRYL than this box runs/u.test(sent.message)) {
-            io.err(
-              "This box's engine is older than your session; update the box (Update from GitHub, or restart after the next platform deploy) and send again.",
-            )
+            io.err(ENGINE_OLDER_MESSAGE)
           } else {
             io.err(`The box refused it (${sent.status}): ${sent.message}`)
           }

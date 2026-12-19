@@ -169,6 +169,11 @@ async function fakeBox(
     newerSession?: boolean
     /** The newer_session refusal carries the code (default true); false is an older platform answer that drops it. */
     newerSessionCode?: boolean
+    /** GET /sessions/engine answer: null or 'missing' (404) skips the engine check; a body is compared with the local session. */
+    engineVersion?:
+      | { readonly documents: Record<string, number>; readonly schema: number; readonly image?: string }
+      | null
+      | 'missing'
   } = {},
 ) {
   const folder = temp('box')
@@ -298,6 +303,12 @@ async function fakeBox(
         message: options.refuse.message,
       })
     const prefix = `/api/webboxes/${BOX}/sessions/`
+    // GET /sessions/engine: the box engine's readable schema and document versions (404 or null skips the check).
+    if (request.method === 'GET' && url.pathname === `${prefix}engine`) {
+      if (options.engineVersion === undefined || options.engineVersion === 'missing')
+        return json(404, { error: 404, message: 'No such route.' })
+      return json(200, options.engineVersion)
+    }
     // GET /sessions/<thread>: the lease and the released copy the platform recorded.
     if (request.method === 'GET' && url.pathname.startsWith(prefix) && /^[^/]+$/u.test(url.pathname.slice(prefix.length)))
       return json(200, lease)
@@ -389,9 +400,13 @@ async function fakeBox(
 const mcpTools = (box: { seen: Seen[] }): string[] =>
   box.seen.flatMap((call) => (call.tool === undefined ? [] : [call.tool]))
 
-/** The session/box route calls (the uploads and lease), without the MCP preflight calls. */
+/** The session/box route calls (checks, lease and uploads), without the MCP preflight calls. */
 const sessionCalls = (box: { seen: Seen[] }): Seen[] =>
   box.seen.filter((call) => call.url.startsWith('/api/webboxes/'))
+
+/** The session/box route URLs, in order, for the engine preflight assertions. */
+const boxUploadCalls = (box: { seen: Seen[] }): string[] =>
+  sessionCalls(box).map((call) => call.url)
 
 /** Everything every run printed: the token must be in none of it. */
 const printed: string[] = []
@@ -475,13 +490,18 @@ describe('acryl cloud (the session-move CLI)', () => {
     expect(sent.err).toBe('')
     expect(mcpTools(box)).toEqual(['whoami', 'box_get', 'box_model_key_get'])
     const position = (tool: string) => box.seen.findIndex((call) => call.tool === tool)
+    const engine = box.seen.findIndex(
+      (call) => call.method === 'GET' && call.url === `/api/webboxes/${BOX}/sessions/engine`,
+    )
     const lease = box.seen.findIndex(
       (call) => call.method === 'GET' && call.url === `/api/webboxes/${BOX}/sessions/local-1`,
     )
     expect(position('whoami')).toBeLessThan(position('box_get'))
     expect(position('box_get')).toBeLessThan(position('box_model_key_get'))
-    expect(position('box_model_key_get')).toBeLessThan(lease)
+    expect(position('box_model_key_get')).toBeLessThan(engine)
+    expect(engine).toBeLessThan(lease)
     expect(sessionCalls(box).map((call) => `${call.method} ${call.url}`)).toEqual([
+      `GET /api/webboxes/${BOX}/sessions/engine`,
       `GET /api/webboxes/${BOX}/sessions/local-1`,
       `POST /api/webboxes/${BOX}/sessions/import?thread=local-1`,
     ])
@@ -562,6 +582,97 @@ describe('acryl cloud (the session-move CLI)', () => {
     expect(sessionCalls(box)).toEqual([])
   })
 
+  test('send checks the box engine: an older document version or different schema refuses before upload', async () => {
+    const root = temp('sessions')
+    const home = temp('home')
+    await seed(root, 'local-1', finished())
+    const localDocuments = {
+      'pi.agent': 1,
+      'pi.inbox': 1,
+      'pi.live': 4,
+      'pi.provider': 1,
+      'pi.usage': 1,
+    }
+    const older = await fakeBox({
+      engineVersion: {
+        documents: { ...localDocuments, 'pi.live': 3 },
+        schema: 3,
+        image: '0123456789ab',
+      },
+    })
+    const refusedOlder = await run(older.base, home, [
+      'send',
+      'local-1',
+      '--box',
+      BOX,
+      '--sessions',
+      root,
+    ])
+    expect(refusedOlder.code).toBe(1)
+    expect(refusedOlder.err).toBe(
+      "This box's engine is older than your session; update the box (Update from GitHub, or restart after the next platform deploy) and send again.",
+    )
+    expect(refusedOlder.out).not.toContain('Moved session')
+    expect(boxUploadCalls(older).filter((url) => !url.endsWith('/sessions/engine'))).toEqual([])
+    const differentSchema = await fakeBox({
+      engineVersion: { documents: localDocuments, schema: 4, image: '0123456789ab' },
+    })
+    const refusedSchema = await run(differentSchema.base, home, [
+      'send',
+      'local-1',
+      '--box',
+      BOX,
+      '--sessions',
+      root,
+    ])
+    expect(refusedSchema.code).toBe(1)
+    expect(refusedSchema.err).toBe(
+      "This box's engine is older than your session; update the box (Update from GitHub, or restart after the next platform deploy) and send again.",
+    )
+    expect(boxUploadCalls(differentSchema).filter((url) => !url.endsWith('/sessions/engine'))).toEqual([])
+    const compatible = await fakeBox({
+      engineVersion: {
+        documents: { ...localDocuments, 'pi.live': 5 },
+        schema: 3,
+        image: '0123456789ab',
+      },
+    })
+    const sent = await run(compatible.base, home, [
+      'send',
+      'local-1',
+      '--box',
+      BOX,
+      '--sessions',
+      root,
+    ])
+    expect(sent.err).toBe('')
+    expect(sent.code).toBe(0)
+    expect(compatible.received.session).toBeDefined()
+  })
+
+  test('send skips the engine check silently when the engine route answers 404 or null', async () => {
+    const root = temp('sessions')
+    const home = temp('home')
+    await seed(root, 'local-1', finished())
+    for (const [label, engineVersion] of [
+      ['404', 'missing'],
+      ['null', null],
+    ] as const) {
+      const box = await fakeBox({ engineVersion })
+      const sent = await run(box.base, home, [
+        'send',
+        'local-1',
+        '--box',
+        BOX,
+        '--sessions',
+        root,
+      ])
+      expect(sent.err, label).toBe('')
+      expect(sent.code, label).toBe(0)
+      expect(box.received.session, label).toBeDefined()
+    }
+  })
+
   test("send turns the import's newer_session refusal into one plain sentence about updating the box", async () => {
     const root = temp('sessions')
     const home = temp('home')
@@ -574,6 +685,7 @@ describe('acryl cloud (the session-move CLI)', () => {
     )
     expect(refused.out).not.toContain('Moved session')
     expect(sessionCalls(box).map((call) => `${call.method} ${call.url}`)).toEqual([
+      `GET /api/webboxes/${BOX}/sessions/engine`,
       `GET /api/webboxes/${BOX}/sessions/local-1`,
       `POST /api/webboxes/${BOX}/sessions/import?thread=local-1`,
     ])
@@ -623,6 +735,11 @@ describe('acryl cloud (the session-move CLI)', () => {
     expect(sent.err).toBe('')
     expect(sent.code).toBe(0)
     expect(sessionCalls(box)).toEqual([
+      {
+        method: 'GET',
+        url: `/api/webboxes/${BOX}/sessions/engine`,
+        authorization: `Bearer ${TOKEN}`,
+      },
       {
         method: 'GET',
         url: `/api/webboxes/${BOX}/sessions/local-1`,
@@ -690,6 +807,7 @@ describe('acryl cloud (the session-move CLI)', () => {
     ])
     expect(sent.code).toBe(0)
     expect(sessionCalls(box).map((call) => call.url)).toEqual([
+      `/api/webboxes/${BOX}/sessions/engine`,
       `/api/webboxes/${BOX}/sessions/local-1`,
       `/api/webboxes/${BOX}/sessions/import?thread=local-1`,
       `/api/webboxes/${BOX}/sessions/local-1/workspace`,
@@ -923,6 +1041,7 @@ describe('acryl cloud (the session-move CLI)', () => {
     expect(refused.err).toContain(`acryl cloud back local-1 --box ${BOX} --file`)
     expect(box.received.session).toBeUndefined()
     expect(sessionCalls(box).map((call) => `${call.method} ${call.url}`)).toEqual([
+      `GET /api/webboxes/${BOX}/sessions/engine`,
       `GET /api/webboxes/${BOX}/sessions/local-1`,
     ])
     const back = await run(box.base, home, ['back', 'local-1', '--box', BOX, '--file', download, '--sessions', root])

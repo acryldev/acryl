@@ -3,10 +3,12 @@
  * reaches it, the box's agent is on the durable engine, and a model key is set. Uses the existing WebBoxes MCP route (/mcp)
  * tools `whoami`, `box_get` and `box_model_key_get`; no new platform route is needed. The token is only the Authorization
  * header and every server sentence is redacted of it; the failure messages are single actionable sentences.
- * The box engine's document versions are not exposed by any existing route yet; a later `box_get` field would let this
- * preflight cover the engine version too. Until then cli.ts turns the import's newer_session refusal into one sentence.
+ * The box engine compatibility check uses the platform's session engine route (GET /api/webboxes/<id>/sessions/engine)
+ * when it exists, and skips silently when that route answers 404 or null. A later `box_get` field would let the same check
+ * run with the other setup reads; until then cli.ts also turns the import's newer_session refusal into one sentence.
  */
 
+import { DatabaseSync } from 'node:sqlite'
 import { redactToken } from './auth.ts'
 import { TOKEN_URL } from './config.ts'
 
@@ -224,6 +226,85 @@ const boxModelKeyMissing = (boxId: string): string =>
 
 const boxModelKeyUnchecked = (boxId: string): string =>
   `Could not check box ${boxId}'s model key: check the box page at webboxes.ai and the network and send again.`
+
+/** The one sentence for an engine older than the session (also used when the import refuses with newer_session). */
+export const ENGINE_OLDER_MESSAGE =
+  "This box's engine is older than your session; update the box (Update from GitHub, or restart after the next platform deploy) and send again."
+
+interface EngineVersions {
+  readonly schema: number
+  readonly documents: Readonly<Record<string, number>>
+}
+
+/** The local durable session file's schema version and newest stored version per document kind. */
+function sessionEngineVersions(file: string): EngineVersions {
+  const db = new DatabaseSync(file, { readOnly: true })
+  try {
+    const schemaRow = db.prepare('SELECT version FROM durable_schema').get() as { readonly version?: unknown } | undefined
+    const schema = Number(schemaRow?.version)
+    const documents: Record<string, number> = {}
+    const rows = db
+      .prepare(
+        'SELECT d.kind AS kind, MAX(r.version) AS version FROM documents d JOIN document_revisions r ON r.document_id = d.id GROUP BY d.kind',
+      )
+      .all() as Array<{ readonly kind?: unknown; readonly version?: unknown }>
+    for (const row of rows) {
+      if (typeof row.kind !== 'string') continue
+      const version = Number(row.version)
+      if (Number.isFinite(version)) documents[row.kind] = version
+    }
+    return { schema, documents }
+  } finally {
+    db.close()
+  }
+}
+
+/**
+ * Check the box engine against a prepared durable session through the session engine route. Refuses when the box's schema
+ * differs or any local document kind is newer than the box reads; skips silently when the route is not there yet (404), answers
+ * null, or cannot be read, leaving the import's own newer_session refusal as the backstop.
+ */
+export async function preflightBoxEngine(target: BoxPreflightTarget, sessionFile: string): Promise<BoxPreflight> {
+  let response: Response
+  try {
+    response = await target.fetch(
+      `${target.base.replace(/\/+$/, '')}/api/webboxes/${encodeURIComponent(target.boxId)}/sessions/engine`,
+      { method: 'GET', headers: { authorization: `Bearer ${target.token}` } },
+    )
+  } catch {
+    return { ok: true }
+  }
+  if (response.status === 404 || !response.ok) return { ok: true }
+  let body: unknown
+  try {
+    body = await response.json()
+  } catch {
+    return { ok: true }
+  }
+  if (body === null || body === undefined || typeof body !== 'object' || Array.isArray(body))
+    return { ok: true }
+  const record = body as { readonly documents?: unknown; readonly schema?: unknown }
+  if (
+    typeof record.schema !== 'number' ||
+    typeof record.documents !== 'object' ||
+    record.documents === null ||
+    Array.isArray(record.documents)
+  )
+    return { ok: true }
+  let local: EngineVersions
+  try {
+    local = sessionEngineVersions(sessionFile)
+  } catch {
+    return { ok: true }
+  }
+  if (local.schema !== record.schema) return { ok: false, message: ENGINE_OLDER_MESSAGE }
+  const boxDocuments = record.documents as Readonly<Record<string, unknown>>
+  for (const [kind, version] of Object.entries(local.documents)) {
+    const boxReads = boxDocuments[kind]
+    if (typeof boxReads === 'number' && version > boxReads) return { ok: false, message: ENGINE_OLDER_MESSAGE }
+  }
+  return { ok: true }
+}
 
 /** Check the send setup in order, before any session bytes or workspace bundle leave this computer. */
 export async function preflightBoxSend(target: BoxPreflightTarget): Promise<BoxPreflight> {
