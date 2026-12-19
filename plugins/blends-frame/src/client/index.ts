@@ -45,7 +45,13 @@ import { SelectionChip, type SelectionChipInjected } from './SelectionChip.tsx'
 import { SelectionStore, armSelection, carriesSelection, disarmSelection, handOffSelection } from './selection.ts'
 import { SettingsExpand } from './SettingsExpand.tsx'
 import { createSettingsLauncher, OPEN_SETTINGS_EVENT, SettingsLauncherBridge } from './SettingsLauncher.tsx'
-import { ensureViewerRows } from './lazy-rows.ts'
+import {
+  ensureAttachmentRow,
+  ensureChatExtrasRows,
+  ensureGoalRow,
+  ensureToolRow,
+  ensureViewerRows,
+} from './lazy-rows.ts'
 import { installFrameStyles } from './styles.ts'
 import { inspectCordisContext } from '../graph-inspect.ts'
 import { createGraphApi } from './graph-api.ts'
@@ -145,6 +151,26 @@ export function apply(ctx: ClientContext): void {
       console.error('@acryldev/blends-frame: viewer rows could not be loaded', error)
     })
   }
+  const requestChatExtras = (): void => {
+    void ensureChatExtrasRows().catch((error: unknown) => {
+      console.error('@acryldev/blends-frame: chat display rows could not be loaded', error)
+    })
+  }
+  const requestToolRow = (): void => {
+    void ensureToolRow().catch((error: unknown) => {
+      console.error('@acryldev/blends-frame: tool row could not be loaded', error)
+    })
+  }
+  const requestGoalRow = (): void => {
+    void ensureGoalRow().catch((error: unknown) => {
+      console.error('@acryldev/blends-frame: goal row could not be loaded', error)
+    })
+  }
+  const requestAttachmentRow = (): void => {
+    void ensureAttachmentRow().catch((error: unknown) => {
+      console.error('@acryldev/blends-frame: attachment row could not be loaded', error)
+    })
+  }
   // User-facing chat actions are the first use of the viewer surfaces; the frame's own reconcile calls `chats` directly and must not load them.
   const uiChats: ChatsPort = {
     getSnapshot: () => chats.getSnapshot(),
@@ -226,6 +252,28 @@ export function apply(ctx: ClientContext): void {
     window.addEventListener(OPEN_SETTINGS_EVENT, listener)
     return () => { window.removeEventListener(OPEN_SETTINGS_EVENT, listener) }
   }, '@acryldev/blends-frame: open Settings on the desktop event')
+  ctx.effect(() => {
+    type Files = { readonly length?: number } | null | undefined
+    const count = (files: Files): number => files?.length ?? 0
+    const onAttachmentInput = (event: Event): void => {
+      const detail = event as Event & {
+        readonly dataTransfer?: { readonly files?: Files }
+        readonly clipboardData?: { readonly files?: Files }
+        readonly target?: { readonly type?: unknown; readonly files?: Files } | null
+      }
+      if (count(detail.dataTransfer?.files) > 0
+        || count(detail.clipboardData?.files) > 0
+        || (detail.target?.type === 'file' && count(detail.target.files) > 0)) requestAttachmentRow()
+    }
+    window.addEventListener('drop', onAttachmentInput, true)
+    window.addEventListener('paste', onAttachmentInput, true)
+    window.addEventListener('change', onAttachmentInput, true)
+    return () => {
+      window.removeEventListener('drop', onAttachmentInput, true)
+      window.removeEventListener('paste', onAttachmentInput, true)
+      window.removeEventListener('change', onAttachmentInput, true)
+    }
+  }, '@acryldev/blends-frame: load attachment row on first attachment input')
   // DSH's right sidebar (`dsh-client-ui-sidebar-right`) is drawn inside the right panel's Panel tab: each page opened in it brings the tab forward, and
   // closing the tab collapses the sidebar, which DSH's controller owns. Until the sidebar is mounted there is nothing to collapse.
   let sidebarRight: Pick<ClientContext['sidebarRight'], 'isExpanded' | 'toggleExpanded'> | undefined
@@ -568,22 +616,49 @@ export function apply(ctx: ClientContext): void {
     child.effect(() => chats.watch(child.sessions), '@acryldev/blends-frame: chats follow the sessions')
     child.effect(() => {
       const list = child.sessions.list
-      type Summary = { readonly running?: boolean; readonly blank?: boolean; readonly retainedBy?: { readonly mainView?: number } }
+      type ProjectionValues = {
+        readonly userQuestions?: { readonly active?: readonly unknown[] } | null
+        readonly goal?: unknown
+      }
+      type Summary = {
+        readonly running?: boolean
+        readonly blank?: boolean
+        readonly retainedBy?: { readonly mainView?: number }
+        readonly projectionValues?: ProjectionValues
+      }
       const read = () => {
         const state = list.getSnapshot()
         const summaries = state.byId as Readonly<Record<string, Summary | undefined>>
         const running = new Set(state.ids.filter(id => summaries[id]?.running === true))
         const current = state.ids.find(id => (summaries[id]?.retainedBy?.mainView ?? 0) > 0)
-        return { populated: state.ids.length > 0, running, current, blank: current === undefined ? undefined : summaries[current]?.blank }
+        const questionSessions = new Set(state.ids.filter(id =>
+          (summaries[id]?.projectionValues?.userQuestions?.active?.length ?? 0) > 0))
+        const goalSessions = new Set(state.ids.filter(id => summaries[id]?.projectionValues?.goal != null))
+        return {
+          populated: state.ids.length > 0,
+          running,
+          current,
+          blank: current === undefined ? undefined : summaries[current]?.blank,
+          questionSessions,
+          goalSessions,
+        }
       }
       const nonblankCurrent = (snapshot: ReturnType<typeof read>): boolean =>
         snapshot.current !== undefined && (snapshot.blank === false || snapshot.running.has(snapshot.current))
+      const requestForState = (snapshot: ReturnType<typeof read>): void => {
+        if (nonblankCurrent(snapshot)) requestViewers()
+        if (nonblankCurrent(snapshot) || snapshot.running.size > 0) requestChatExtras()
+        if (snapshot.questionSessions.size > 0) requestToolRow()
+        if (snapshot.goalSessions.size > 0) requestGoalRow()
+      }
       const start = read()
-      if (nonblankCurrent(start)) requestViewers()
+      requestForState(start)
       let initialized = start.populated
       let previousRunning = start.running
       let previousCurrent = start.current
       let previousBlank = start.blank
+      let previousQuestionSessions = start.questionSessions
+      let previousGoalSessions = start.goalSessions
       const stop = list.subscribe(() => {
         const next = read()
         if (!initialized) {
@@ -591,19 +666,30 @@ export function apply(ctx: ClientContext): void {
           previousRunning = next.running
           previousCurrent = next.current
           previousBlank = next.blank
-          if (nonblankCurrent(next)) requestViewers()
+          previousQuestionSessions = next.questionSessions
+          previousGoalSessions = next.goalSessions
+          requestForState(next)
           return
         }
         const startedTurn = [...next.running].some(id => !previousRunning.has(id))
         const openedNonblank = next.current !== previousCurrent && next.current !== undefined && next.blank === false
         const becameNonblank = next.current === previousCurrent && previousBlank === true && next.blank === false
+        const questionsAppeared = [...next.questionSessions].some(id => !previousQuestionSessions.has(id))
+        const goalsAppeared = [...next.goalSessions].some(id => !previousGoalSessions.has(id))
         previousRunning = next.running
         previousCurrent = next.current
         previousBlank = next.blank
-        if (startedTurn || openedNonblank || becameNonblank) requestViewers()
+        previousQuestionSessions = next.questionSessions
+        previousGoalSessions = next.goalSessions
+        if (startedTurn || openedNonblank || becameNonblank) {
+          requestViewers()
+          requestChatExtras()
+        }
+        if (questionsAppeared) requestToolRow()
+        if (goalsAppeared) requestGoalRow()
       })
       return () => { stop() }
-    }, '@acryldev/blends-frame: load viewers on first chat use')
+    }, '@acryldev/blends-frame: load viewers and chat display rows from session state')
   })
 
   // Who asked each turn in a shared box: the send gesture tells the Host (./SpeakerNote.tsx), the line under the answer says it (./AskedBy.tsx).

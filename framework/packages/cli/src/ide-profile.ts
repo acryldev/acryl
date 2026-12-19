@@ -434,7 +434,10 @@ export const CLIENT_ROWS: readonly ClientRow[] = [
 
 /**
  * Client rows kept disabled in the boot composition and enabled through the Cordis Loader when the frame first uses their surface: group A
- * (Settings panes) and group B (viewers). The ids are the stable Loader row ids above; the ensure route accepts these ids only.
+ * (Settings panes), group B (viewers), and group C1 display rows (tool cards, deliverables, attachments, message feedback, goal bar). The ids
+ * are the stable Loader row ids above; the ensure route accepts these ids only. The two C1 live-event rows (`ui-approval` and
+ * `ui-user-questions`) stay enabled in boot: they answer the host `approval/request` and `user-questions/request` waterfalls, whose listeners
+ * must exist before the client gateway opens its remote-event stream after `loader.await()`.
  */
 export const LAZY_CLIENT_ROW_IDS: readonly string[] = [
   'ui-settings-general',
@@ -445,6 +448,11 @@ export const LAZY_CLIENT_ROW_IDS: readonly string[] = [
   'ui-sidebar-documentpreview',
   'ui-open-in-app',
   'ui-plan',
+  'ui-tool',
+  'ui-attachment',
+  'ui-goal',
+  'ui-message-feedback',
+  'ui-deliverables',
 ]
 
 /** The lazy rows themselves, resolved from {@link CLIENT_ROWS} in the same order as {@link LAZY_CLIENT_ROW_IDS}. */

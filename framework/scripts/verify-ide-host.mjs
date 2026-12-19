@@ -7,12 +7,183 @@
 //   node --import ./scripts/workspace-source.mjs scripts/verify-ide-host.mjs [--keep]
 import './lib/scratch-home.mjs'
 import { spawn, spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { devtools, startChrome, stopChrome } from './lib/door-probe.mjs'
 import { frameSpecsEnv } from './lib/ide-specs.mjs'
 import { pinUnpublishedPackages } from './lib/local-packages.mjs'
+
+/**
+ * Loopback-only Anthropic-Messages stub for the first-turn approval and question checks: a dummy key is sent only to this
+ * 127.0.0.1 server (the host's env), every request is recorded with its socket address, and the reply follows the user's
+ * prompt marker so the ordinary nonblank-session step still gets a plain text turn.
+ */
+function startStubLlm() {
+  const requests = []
+  const key = `sk-verify-ide-host-${randomBytes(12).toString('hex')}`
+  const server = createServer((request, response) => {
+    let body = ''
+    request.on('data', (chunk) => {
+      body += chunk
+    })
+    request.on('end', () => {
+      const remoteAddress = request.socket.remoteAddress ?? ''
+      const loopback =
+        remoteAddress === '127.0.0.1' ||
+        remoteAddress === '::ffff:127.0.0.1' ||
+        remoteAddress === '::1'
+      requests.push({
+        method: request.method,
+        url: request.url,
+        headers: request.headers,
+        body,
+        remoteAddress,
+        loopback,
+      })
+      if (!loopback) {
+        response.writeHead(403)
+        response.end('loopback only')
+        return
+      }
+      if (request.method !== 'POST' || !String(request.url).endsWith('/messages')) {
+        response.writeHead(404)
+        response.end()
+        return
+      }
+      let payload = {}
+      try {
+        payload = JSON.parse(body)
+      } catch {
+        // The reply below still streams so a malformed body fails in the provider's own parser.
+      }
+      const messages = Array.isArray(payload.messages) ? payload.messages : []
+      const hasToolResult = messages.some(
+        (message) =>
+          Array.isArray(message.content) &&
+          message.content.some((block) => block !== null && block.type === 'tool_result'),
+      )
+      const userText = messages
+        .filter((message) => message.role === 'user')
+        .flatMap((message) => (Array.isArray(message.content) ? message.content : []))
+        .filter((block) => block !== null && block.type === 'text')
+        .map((block) => String(block.text))
+        .join(' ')
+      response.writeHead(200, {
+        'content-type': 'text/event-stream',
+        'cache-control': 'no-cache',
+        connection: 'keep-alive',
+      })
+      const send = (event, data) => {
+        response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+      }
+      send('message_start', {
+        type: 'message_start',
+        message: {
+          id: `msg_stub_${String(requests.length)}`,
+          type: 'message',
+          role: 'assistant',
+          model: typeof payload.model === 'string' ? payload.model : 'deepseek-flash',
+          content: [],
+          stop_reason: null,
+          stop_sequence: null,
+          usage: { input_tokens: 16, output_tokens: 0 },
+        },
+      })
+      const startBlock = (index, contentBlock) => {
+        send('content_block_start', {
+          type: 'content_block_start',
+          index,
+          content_block: contentBlock,
+        })
+      }
+      const delta = (index, value) => {
+        send('content_block_delta', { type: 'content_block_delta', index, delta: value })
+      }
+      const stopBlock = (index) => {
+        send('content_block_stop', { type: 'content_block_stop', index })
+      }
+      const finish = (stopReason) => {
+        send('message_delta', {
+          type: 'message_delta',
+          delta: { stop_reason: stopReason, stop_sequence: null },
+          usage: { output_tokens: 12 },
+        })
+        send('message_stop', { type: 'message_stop' })
+        response.end()
+      }
+      const textReply = (text) => {
+        startBlock(0, { type: 'text', text: '' })
+        delta(0, { type: 'text_delta', text })
+        stopBlock(0)
+        finish('end_turn')
+      }
+      const toolReply = (name, input) => {
+        startBlock(0, {
+          type: 'tool_use',
+          id: `toolu_stub_${String(requests.length)}`,
+          name,
+          input: {},
+        })
+        delta(0, { type: 'input_json_delta', partial_json: JSON.stringify(input) })
+        stopBlock(0)
+        finish('tool_use')
+      }
+      if (hasToolResult) {
+        textReply(
+          userText.includes('C1 question test')
+            ? 'Question answered complete.'
+            : 'Approval flow complete.',
+        )
+        return
+      }
+      if (userText.includes('C1 approval test')) {
+        toolReply('bash', {
+          command: 'echo approved',
+          sandbox_permissions: 'danger-full-access',
+          justification: 'first-turn approval test',
+        })
+        return
+      }
+      if (userText.includes('C1 question test')) {
+        toolReply('ask_user_question', {
+          questions: [
+            {
+              id: 'q1',
+              question: 'Which color?',
+              header: 'Choice',
+              options: [{ label: 'Blue' }, { label: 'Red' }],
+            },
+          ],
+        })
+        return
+      }
+      textReply('pong from the mock')
+    })
+  })
+  return new Promise((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      let closing
+      resolve({
+        url: `http://127.0.0.1:${String(server.address().port)}`,
+        key,
+        requests,
+        close: () => {
+          closing ??= new Promise((done) => {
+            server.closeAllConnections()
+            server.close(() => {
+              done()
+            })
+          })
+          return closing
+        },
+      })
+    })
+  })
+}
 
 const root = resolve(import.meta.dirname, '..')
 const scratch = mkdtempSync(join(tmpdir(), 'verify-ide-host-'))
@@ -24,6 +195,7 @@ const fail = (message) => {
 const cli = join(root, 'packages', 'cli', 'bin', 'acrylblends.js')
 const app = join(scratch, 'app')
 const home = join(scratch, 'home')
+let stub
 
 const run = (command, args, cwd = app, extraEnv = {}) => {
   const result = spawnSync(command, args, {
@@ -74,7 +246,14 @@ try {
   // for a service no mounted row provides), which --check cannot see. Boot the same host and page in headless Chrome and fail on the
   // pending-entries banner, so a missing client provider row cannot reach a release.
   const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
-  const hostEnv = { ...process.env, ACRYLBLENDS_HOME: home, ACRYLBLENDS_PORT: '0' }
+  stub = await startStubLlm()
+  const hostEnv = {
+    ...process.env,
+    ACRYLBLENDS_HOME: home,
+    ACRYLBLENDS_PORT: '0',
+    DEEPSEEK_BASE_URL: stub.url,
+    DEEPSEEK_API_KEY: stub.key,
+  }
   const host = spawn(
     process.execPath,
     ['--import', './plugins/node-server/src/register.ts', 'scripts/ide-host.mjs'],
@@ -118,9 +297,19 @@ try {
       ['ui-sidebar-documentpreview', '@deepseek-ai/dsh-client-ui-sidebar-documentpreview'],
       ['ui-open-in-app', '@deepseek-ai/dsh-client-ui-open-in-app'],
       ['ui-plan', '@deepseek-ai/dsh-client-ui-plan'],
+      ['ui-tool', '@deepseek-ai/dsh-client-ui-tool'],
+      ['ui-attachment', '@deepseek-ai/dsh-client-ui-attachment'],
+      ['ui-goal', '@deepseek-ai/dsh-client-ui-goal'],
+      ['ui-message-feedback', '@deepseek-ai/dsh-client-ui-message-feedback'],
+      ['ui-deliverables', '@deepseek-ai/dsh-client-ui-deliverables'],
+    ]
+    const liveRows = [
+      ['ui-approval', '@deepseek-ai/dsh-client-ui-approval'],
+      ['ui-user-questions', '@deepseek-ai/dsh-client-ui-user-questions'],
     ]
     const settingsRows = lazyRows.slice(0, 4)
-    const viewerRows = lazyRows.slice(4)
+    const viewerRows = lazyRows.slice(4, 8)
+    const chatExtraRows = lazyRows.slice(8)
     const evaluateOn = async (targetSession, expression) => {
       const answer = await targetSession.send('Runtime.evaluate', {
         expression,
@@ -182,14 +371,15 @@ try {
       while (Date.now() < deadline) {
         await sleep(250)
         const answer = await targetSession.send('Runtime.evaluate', {
-          expression: `({ text: document.body?.innerText ?? '', right: document.querySelector('.acrylBlendsRight') !== null })`,
+          expression: `({ text: document.body?.innerText ?? '', right: document.querySelector('.acrylBlendsRight') !== null, settings: document.querySelector('.acrylBlendsSettings') !== null })`,
           returnByValue: true,
         })
         pageText = answer.result?.result?.value?.text ?? ''
         const right = answer.result?.result?.value?.right === true
+        const settings = answer.result?.result?.value?.settings === true
         if (/Failed to load plugins|web boot:|did not activate|pending \(waiting/iu.test(pageText))
           fail(`the client boot failed in the browser:\n${pageText.slice(0, 2500)}`)
-        if (right && pageText.includes('DeepSeek')) {
+        if (right && settings) {
           booted = true
           break
         }
@@ -270,12 +460,15 @@ try {
     for (const [id, pkg] of lazyRows)
       if (initialBoot.includes(pkg))
         fail(`lazy client row ${id} (${pkg}) was in the first boot graph`)
+    for (const [id, pkg] of liveRows)
+      if (!initialBoot.includes(pkg))
+        fail(`live-event client row ${id} (${pkg}) was not in the first boot graph`)
     if (rowRequestsSince(lazyRows).length > 0)
       fail(
         `a lazy client row was requested on first paint: ${JSON.stringify(rowRequestsSince(lazyRows))}`,
       )
     log(
-      'the client page boots in headless Chrome with no required client entry pending and excludes the 8 lazy rows',
+      'the client page boots in headless Chrome with no required client entry pending, boots the 2 live-event rows, and excludes the 13 lazy rows',
     )
 
     const origin = new URL(url).origin
@@ -288,16 +481,20 @@ try {
       fail(
         `the ensure route answered ${String(unauthenticated.status)} without the frame cookie, expected 401`,
       )
-    const invalidId = await evaluate(`fetch('/api/acryl-frame/client-rows', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ids: ['ui-chat'] }),
-    }).then(async (response) => ({ status: response.status, text: await response.text() }))`)
-    if (invalidId?.status !== 400)
-      fail(`the ensure route accepted an id outside the lazy set: ${JSON.stringify(invalidId)}`)
+    for (const id of ['ui-chat', ...liveRows.map(([rowId]) => rowId)]) {
+      const invalidId = await evaluate(`fetch('/api/acryl-frame/client-rows', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ids: [${JSON.stringify(id)}] }),
+      }).then(async (response) => ({ status: response.status, text: await response.text() }))`)
+      if (invalidId?.status !== 400)
+        fail(`the ensure route accepted the non-lazy id ${id}: ${JSON.stringify(invalidId)}`)
+    }
     if (rowRequestsSince(lazyRows).length > 0)
       fail('an unauthenticated or non-lazy ensure request enabled a lazy client row')
-    log('the ensure route refuses unauthenticated (401) and non-lazy ids (400) and enables nothing')
+    log(
+      'the ensure route refuses unauthenticated (401) and non-lazy or live-row ids (400) and enables nothing',
+    )
 
     if ((await clickGear()) !== true) fail('the top bar has no Settings gear on first paint')
     await waitForSettingsDialog()
@@ -369,7 +566,7 @@ try {
     if (/Open locally|在本地打开/u.test(afterReloadShortcuts))
       fail('group B stayed active after a single-page reload')
     await closeSettings()
-    log('a single-page reload ends with all 8 lazy rows excluded')
+    log('a single-page reload ends with all 13 lazy rows excluded')
 
     // Two pages share one host: a fresh second page must not reset rows the first page is using.
     if ((await clickGear()) !== true)
@@ -483,7 +680,327 @@ try {
     )
     if (/Open locally|在本地打开/u.test(page2Shortcuts))
       fail('group B stayed active after page 1 closed and page 2 reloaded')
-    log('after page 1 closes, reloading page 2 resets the lazy rows: all 8 are excluded')
+    log('after page 1 closes, reloading page 2 resets the lazy rows: all 13 are excluded')
+
+    // Group C1: a fresh page boots the two live-event rows (approval, user questions) and keeps the five display rows lazy
+    // until host session state (running / nonblank) or a projection asks for them. The stub LLM below is loopback-only and
+    // its dummy key exists only in the host process env.
+    const closedPage2 = await fetch(
+      `http://127.0.0.1:${String(chrome.port)}/json/close/${encodeURIComponent(page2Id)}`,
+    )
+    if (!closedPage2.ok)
+      fail(`page 2 could not be closed for the C1 fresh page: HTTP ${String(closedPage2.status)}`)
+    await waitFor2(
+      async () =>
+        (await pageTargets()).some((target) => target.id === page2Id) ? undefined : true,
+      10_000,
+      'page 2 did not close for the C1 fresh page',
+    )
+    session2?.close()
+    session2 = undefined
+    const freshPageCreated = await fetch(
+      `http://127.0.0.1:${String(chrome.port)}/json/new?about:blank`,
+      { method: 'PUT' },
+    )
+    if (!freshPageCreated.ok)
+      fail(`the fresh C1 page target was not created: HTTP ${String(freshPageCreated.status)}`)
+    const freshPageInfo = await freshPageCreated.json()
+    const freshPageId = freshPageInfo.id
+    if (typeof freshPageId !== 'string')
+      fail(`the fresh C1 page target has no id: ${JSON.stringify(freshPageInfo)}`)
+    const freshPageTarget = await waitFor(
+      async () => (await pageTargets()).find((target) => target.id === freshPageId),
+      10_000,
+      'the fresh C1 page target did not appear',
+    )
+    session2 = await devtools(chrome.port, freshPageTarget)
+    await session2.send('Page.enable')
+    await session2.send('Network.enable')
+    const freshStart = session2.events().length
+    await session2.send('Page.navigate', { url: `${origin}/` })
+    await bootOn(session2)
+    const freshBoot = await evaluate2(
+      'window.__DSH_BOOT__?.entries?.map((entry) => entry.id) ?? []',
+    )
+    for (const [id, pkg] of lazyRows)
+      if (freshBoot.includes(pkg)) fail(`the fresh C1 page booted lazy row ${id} (${pkg})`)
+    for (const [id, pkg] of liveRows)
+      if (!freshBoot.includes(pkg))
+        fail(`the fresh C1 page did not boot the live-event row ${id} (${pkg})`)
+    const freshUrls = () =>
+      session2
+        .events()
+        .slice(freshStart)
+        .filter((message) => message.method === 'Network.requestWillBeSent')
+        .map((message) => String(message.params?.request?.url ?? ''))
+    for (const [id, pkg] of lazyRows)
+      if (freshUrls().some((url) => url.includes(`??${pkg}/client.js`)))
+        fail(`the fresh C1 page requested lazy row ${id} (${pkg}) on first paint`)
+    if (freshUrls().some((url) => url.endsWith('/api/acryl-frame/client-rows')))
+      fail('the fresh C1 page sent an ensure request before the first turn ran')
+    log('a fresh page boots the 2 live-event rows and no C1 display row on first paint')
+    const typeAndSend = async (text) => {
+      await waitFor2(
+        async () =>
+          (await evaluate2(
+            `document.querySelector('[contenteditable=true][aria-label^="Describe"]') !== null`,
+          )) === true,
+        20_000,
+        'the fresh C1 page has no chat composer',
+      )
+      let typed = false
+      for (let attempt = 0; attempt < 3 && !typed; attempt += 1) {
+        await evaluate2(
+          `document.querySelector('[contenteditable=true][aria-label^="Describe"]')?.focus()`,
+        )
+        await session2.send('Input.insertText', { text })
+        await sleep(250)
+        typed = await waitFor2(
+          async () =>
+            (await evaluate2(
+              `(document.querySelector('[contenteditable=true][aria-label^="Describe"]')?.textContent ?? '').includes(${JSON.stringify(text)})`,
+            )) === true,
+          5_000,
+          'the composer did not take the prompt text',
+        )
+      }
+      if (typed !== true) fail('the composer did not take the prompt text')
+      await waitFor2(
+        async () =>
+          (await evaluate2(`(() => {
+            const button = document.querySelector('button[aria-label="Send message"]')
+            return button !== null && !button.disabled
+          })()`)) === true,
+        15_000,
+        'the chat composer has no enabled Send message button',
+      )
+      await evaluate2(
+        `(() => { document.querySelector('button[aria-label="Send message"]')?.click(); return true })()`,
+      )
+    }
+    const firstTurnStart = session2.events().length
+    await typeAndSend('C1 approval test')
+    const c1Ensure = await waitFor2(
+      async () => {
+        const rows = session2
+          .events()
+          .slice(firstTurnStart)
+          .filter(
+            (message) =>
+              message.method === 'Network.requestWillBeSent' &&
+              String(message.params?.request?.url ?? '').endsWith('/api/acryl-frame/client-rows'),
+          )
+        return rows.find((message) => {
+          const body = String(message.params?.request?.postData ?? '')
+          return chatExtraRows.every(([id]) => body.includes(id))
+        })
+      },
+      15_000,
+      'the first running turn did not ensure all five C1 display rows from host session state',
+    )
+    if (c1Ensure === undefined) fail('C1 display rows were not ensured on the first turn')
+    await waitFor2(
+      async () => {
+        const urls = session2
+          .events()
+          .slice(firstTurnStart)
+          .filter((message) => message.method === 'Network.requestWillBeSent')
+          .map((message) => String(message.params?.request?.url ?? ''))
+        return chatExtraRows.every(([, pkg]) =>
+          urls.some((url) => url.includes(`??${pkg}/client.js`)),
+        )
+          ? true
+          : undefined
+      },
+      20_000,
+      'the C1 display rows did not load after the first turn started',
+    )
+    const approvalCard = await waitFor2(
+      async () => {
+        const text = await evaluate2('document.body?.innerText ?? ""')
+        return /Waiting for approval|等待审批/u.test(text) && /Allow once|允许一次/u.test(text)
+          ? text
+          : undefined
+      },
+      20_000,
+      'the approval raised on the first turn of the fresh page was not shown',
+    )
+    if (!/Waiting for approval|等待审批/u.test(approvalCard))
+      fail('the approval card text is missing')
+    if ((await evaluate2(`document.querySelector('[data-approval-key]') !== null`)) !== true)
+      fail('the approval card has no data-approval-key')
+    const approvalModelRequest = stub.requests.find(
+      (request) =>
+        request.headers['x-api-key'] === stub.key &&
+        request.body.includes('C1 approval test') &&
+        !request.body.includes('tool_result'),
+    )
+    if (approvalModelRequest === undefined)
+      fail('the stub LLM never received the first approval turn on loopback')
+    if (!approvalModelRequest.loopback)
+      fail('the approval first turn reached the stub from outside loopback')
+    await evaluate2('window.__approvalReloadMarker = true')
+    await session2.send('Page.reload')
+    await waitFor2(
+      async () => (await evaluate2('window.__approvalReloadMarker === undefined')) === true,
+      20_000,
+      'the approval reload did not replace the fresh page',
+    )
+    await bootOn(session2)
+    const reloadedApproval = await waitFor2(
+      async () => {
+        const text = await evaluate2('document.body?.innerText ?? ""')
+        return /Waiting for approval|等待审批/u.test(text) &&
+          /Allow once|允许一次/u.test(text) &&
+          (await evaluate2(`document.querySelector('[data-approval-key]') !== null`)) === true
+          ? text
+          : undefined
+      },
+      20_000,
+      'the pending approval card did not reappear after reloading the page',
+    )
+    if (!/Waiting for approval|等待审批/u.test(reloadedApproval))
+      fail('the reloaded approval card text is missing')
+    const allowed = await evaluate2(`(() => {
+      const card = document.querySelector('[data-approval-key]')
+      const button = card === null
+        ? undefined
+        : [...card.querySelectorAll('button')].find((candidate) =>
+            ['Allow once', '允许一次'].includes((candidate.textContent ?? '').trim()),
+          )
+      button?.click()
+      return button !== undefined
+    })()`)
+    if (allowed !== true) fail('the reloaded approval card has no Allow once button')
+    await waitFor2(
+      async () => {
+        const text = await evaluate2('document.body?.innerText ?? ""')
+        return !/Waiting for approval|等待审批/u.test(text) &&
+          (await evaluate2(`document.querySelector('[data-approval-key]') === null`)) === true &&
+          /Approval flow complete\./u.test(text)
+          ? true
+          : undefined
+      },
+      30_000,
+      'Allow once on the reloaded approval did not complete the first turn',
+    )
+    log(
+      'an approval raised on the first turn of a fresh page is shown, survives a reload while pending, and Allow once completes the turn',
+    )
+
+    // The other live row: ask_user_question on the first turn of a fresh blank chat.
+    const beforeNewChat = await evaluate2(
+      `fetch('/api/acryl-blends-frame/branches/chats', { credentials: 'same-origin' }).then((response) => response.json())`,
+    )
+    await evaluate2(`document.querySelector('.acrylBlendsPlus')?.click()`)
+    await sleep(350)
+    await waitFor2(
+      async () =>
+        (await evaluate2(`(() => {
+          const item = [...document.querySelectorAll('[role=menuitem],button,[role=button]')]
+            .find((candidate) => {
+              const text = (candidate.innerText ?? '').trim()
+              return text.startsWith('Chat') && text.includes('a new chat')
+            })
+          item?.click()
+          return item !== undefined
+        })()`)) === true,
+      10_000,
+      'the + menu has no Chat item to start a blank question chat',
+    )
+    const newChatId = await waitFor2(
+      async () => {
+        const chats = await evaluate2(
+          `fetch('/api/acryl-blends-frame/branches/chats', { credentials: 'same-origin' }).then((response) => response.json())`,
+        )
+        const open = Array.isArray(chats?.open) ? chats.open : []
+        const before = Array.isArray(beforeNewChat?.open) ? beforeNewChat.open : []
+        return open.find((id) => !before.includes(id))
+      },
+      15_000,
+      'the + Chat did not open a new blank session for the question first turn',
+    )
+    if (typeof newChatId !== 'string') fail('the question chat has no session id')
+    await waitFor2(
+      async () =>
+        (await evaluate2(
+          `document.querySelector('[contenteditable=true][aria-label^="Describe"]') !== null`,
+        )) === true,
+      15_000,
+      'the new blank question chat has no composer',
+    )
+    await typeAndSend('C1 question test')
+    const questionCard = await waitFor2(
+      async () => {
+        const text = await evaluate2('document.body?.innerText ?? ""')
+        return /Which color\?/u.test(text) &&
+          (await evaluate2(`document.querySelector('[data-question-key]') !== null`)) === true
+          ? text
+          : undefined
+      },
+      20_000,
+      'the question raised on the first turn of the fresh chat was not shown',
+    )
+    if (!questionCard.includes('Which color?')) fail('the question card text is missing')
+    const blueChosen = await evaluate2(`(() => {
+      const card = document.querySelector('[data-question-key]')
+      const option = card === null
+        ? undefined
+        : [...card.querySelectorAll('[role=radio]')].find((candidate) =>
+            ['Blue', '蓝色'].includes(
+              (candidate.getAttribute('aria-label') ?? candidate.textContent ?? '').trim(),
+            ),
+          )
+      option?.click()
+      return option !== undefined
+    })()`)
+    if (blueChosen !== true) fail('the question card has no Blue option')
+    await waitFor2(
+      async () =>
+        (await evaluate2(`(() => {
+          const card = document.querySelector('[data-question-key]')
+          const button = card === null
+            ? undefined
+            : [...card.querySelectorAll('button')].find((candidate) =>
+                ['Submit', '提交'].includes((candidate.textContent ?? '').trim()),
+              )
+          return button !== undefined && !button.disabled
+        })()`)) === true,
+      10_000,
+      'the question Submit button did not enable after choosing Blue',
+    )
+    await evaluate2(`(() => {
+      const card = document.querySelector('[data-question-key]')
+      const button = card === null
+        ? undefined
+        : [...card.querySelectorAll('button')].find((candidate) =>
+            ['Submit', '提交'].includes((candidate.textContent ?? '').trim()),
+          )
+      button?.click()
+      return button !== undefined
+    })()`)
+    await waitFor2(
+      async () => {
+        const text = await evaluate2('document.body?.innerText ?? ""')
+        return (await evaluate2(`document.querySelector('[data-question-key]') === null`)) ===
+          true && /Question answered complete\./u.test(text)
+          ? true
+          : undefined
+      },
+      30_000,
+      'answering the first-turn question did not complete the turn',
+    )
+    const questionModelRequest = stub.requests.find(
+      (request) =>
+        request.headers['x-api-key'] === stub.key &&
+        request.body.includes('C1 question test') &&
+        !request.body.includes('tool_result'),
+    )
+    if (questionModelRequest === undefined)
+      fail('the stub LLM never received the first question turn on loopback')
+    if (!questionModelRequest.loopback)
+      fail('the question first turn reached the stub from outside loopback')
+    log('a question raised on the first turn of a fresh chat is shown and answered')
 
     // A restored nonblank session must bring group B back after the last old socket closes resets the lazy rows.
     const prompted = await evaluate2(`(async () => {
@@ -602,6 +1119,24 @@ try {
     log(
       'a page restored with a nonblank session ends with group B active after the old socket closes',
     )
+    if (!stub.requests.every((request) => request.loopback))
+      fail('the stub LLM received a request from outside loopback')
+    if (
+      !stub.requests.every((request) => String(request.headers.host ?? '').startsWith('127.0.0.1:'))
+    )
+      fail('a stub LLM request did not address the loopback stub host')
+    const keyRequests = stub.requests.filter((request) => request.headers['x-api-key'] === stub.key)
+    if (keyRequests.length === 0) fail('the stub LLM never received the dummy key over loopback')
+    if (!keyRequests.every((request) => request.loopback))
+      fail('the dummy key was sent outside loopback')
+    if (hostOutput.includes(stub.key)) fail('the dummy key appeared in host output')
+    if (
+      (await evaluate2(
+        `document.documentElement.outerHTML.includes(${JSON.stringify(stub.key)}) || (document.body?.innerText ?? '').includes(${JSON.stringify(stub.key)})`,
+      )) === true
+    )
+      fail('the dummy key appeared in the page')
+    log('the dummy key reached only the loopback stub and never appeared in page or host output')
   } finally {
     session2?.close()
     session?.close()
@@ -619,6 +1154,7 @@ try {
   }
   log('OK')
 } finally {
+  await stub?.close()
   if (keep) console.error(`verify-ide-host: kept ${scratch}`)
   else rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 }

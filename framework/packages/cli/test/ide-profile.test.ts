@@ -198,6 +198,11 @@ test('the lazy DSH client rows (Settings panes and viewers) stay disabled at boo
     'ui-sidebar-documentpreview',
     'ui-open-in-app',
     'ui-plan',
+    'ui-tool',
+    'ui-attachment',
+    'ui-goal',
+    'ui-message-feedback',
+    'ui-deliverables',
   ])
   assert.deepEqual(
     LAZY_CLIENT_ROWS.map((row) => row.id),
@@ -208,6 +213,8 @@ test('the lazy DSH client rows (Settings panes and viewers) stay disabled at boo
       CLIENT_ROWS.some((row) => row.id === id),
       `${id} stays in CLIENT_ROWS`,
     )
+  for (const id of ['ui-approval', 'ui-user-questions'])
+    assert.ok(!LAZY_CLIENT_ROW_IDS.includes(id), `${id} stays booted for its live host waterfall`)
   const script = ideProfilePlan(input).hostScript
   assert.match(script, /const lazyClientRowIds = \[/u)
   assert.match(

@@ -1,6 +1,7 @@
 /**
- * The DSH client rows the launcher keeps disabled at boot and enables on first use: group A (Settings panes) and group B (viewers).
- * The host route validates every id against its own lazy set; these groups are the frame's first-use triggers.
+ * The DSH client rows the launcher keeps disabled at boot and enables on first use: group A (Settings panes), group B (viewers), and the
+ * group C1 display extras (tool cards, attachments, goal bar, message feedback, deliverables). The two C1 live-event rows (`ui-approval` and
+ * `ui-user-questions`) are booted, not here. The host route validates every id against its own lazy set; these groups are the frame's triggers.
  */
 
 /** Settings panes: the settings shell and the Models, session-log and Shortcuts sections. */
@@ -17,6 +18,18 @@ export const VIEWER_CLIENT_ROWS: readonly string[] = [
   'ui-sidebar-documentpreview',
   'ui-open-in-app',
   'ui-plan',
+]
+
+/**
+ * Chat display extras: tool cards, attachments, goal bar, message feedback, and deliverables. The live-event chat rows (approval,
+ * user-questions) are booted so their remote waterfall listeners exist before the gateway opens its remote-event stream.
+ */
+export const CHAT_EXTRA_CLIENT_ROWS: readonly string[] = [
+  'ui-tool',
+  'ui-attachment',
+  'ui-goal',
+  'ui-message-feedback',
+  'ui-deliverables',
 ]
 
 /** The host's authenticated ensure route on the frame router. */
@@ -61,4 +74,24 @@ export function ensureSettingsRows(): Promise<void> {
 /** Ensure group B (viewers). */
 export function ensureViewerRows(): Promise<void> {
   return ensureClientRows(VIEWER_CLIENT_ROWS)
+}
+
+/** Ensure the five C1 chat display rows. */
+export function ensureChatExtrasRows(): Promise<void> {
+  return ensureClientRows(CHAT_EXTRA_CLIENT_ROWS)
+}
+
+/** Ensure the tool row (a continued user question reopens from its tool call). */
+export function ensureToolRow(): Promise<void> {
+  return ensureClientRows(['ui-tool'])
+}
+
+/** Ensure the attachment row (first attachment input). */
+export function ensureAttachmentRow(): Promise<void> {
+  return ensureClientRows(['ui-attachment'])
+}
+
+/** Ensure the goal bar row (a goal projection exists). */
+export function ensureGoalRow(): Promise<void> {
+  return ensureClientRows(['ui-goal'])
 }
