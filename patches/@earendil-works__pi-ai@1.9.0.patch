@@ -1,5 +1,5 @@
 diff --git a/dist/utils/oauth-page.js b/dist/utils/oauth-page.js
-index e88fef3..e50193e 100644
+index e88fef3637b295d03261445908e10e08f5749c2a..e50193e2987cb9e07722c7a8ed0882f28a2cb36a 100644
 --- a/dist/utils/oauth-page.js
 +++ b/dist/utils/oauth-page.js
 @@ -1,4 +1,4 @@

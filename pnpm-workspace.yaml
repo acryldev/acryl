@@ -95,6 +95,7 @@ patchedDependencies:
   '@deepseek-ai/dsh-cordis-host-runner@0.3.0-rc.4': patches/@deepseek-ai__dsh-cordis-host-runner@0.3.0-rc.4.patch
   '@deepseek-ai/dsh-subprocess-local@0.3.0-rc.4': patches/@deepseek-ai__dsh-subprocess-local@0.3.0-rc.4.patch
   '@deepseek-ai/dsh-web-app@0.3.0-rc.4': patches/@deepseek-ai__dsh-web-app@0.3.0-rc.4.patch
+  '@earendil-works/pi-ai@1.9.0': patches/@earendil-works__pi-ai@1.9.0.patch
   '@earendil-works/pi-tui@1.1.0': patches/@earendil-works__pi-tui@1.1.0.patch
   node-pty@1.2.0-beta.15: patches/node-pty@1.2.0-beta.15.patch
 
