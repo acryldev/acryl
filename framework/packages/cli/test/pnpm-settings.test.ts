@@ -5,6 +5,7 @@ import { OMIT_PLACEHOLDER, OMITTED_PACKAGES } from '../src/frame-omit.ts'
 import {
   FRAME_ALLOW_BUILDS,
   FRAME_CORDIS_VERSION,
+  FRAME_MCP_CLIENT_VERSION,
   FRAME_MCP_SERVER_VERSION,
   withFramePnpmSettings,
 } from '../src/pnpm-settings.ts'
@@ -39,6 +40,7 @@ test('what the frame omits (the LibreOffice engines) becomes the empty placehold
   assert.ok(OMITTED_PACKAGES.includes('@deepseek-ai/libreoffice-kit-darwin-arm64'))
   assert.deepEqual(settings.overrides, {
     '@deepseek-ai/cordis': FRAME_CORDIS_VERSION,
+    '@modelcontextprotocol/client': FRAME_MCP_CLIENT_VERSION,
     '@modelcontextprotocol/server': FRAME_MCP_SERVER_VERSION,
     ...Object.fromEntries(OMITTED_PACKAGES.map((name) => [name, `npm:${OMIT_PLACEHOLDER}`])),
   })

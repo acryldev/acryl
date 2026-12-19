@@ -20,13 +20,17 @@ export const FRAME_ALLOW_BUILDS: readonly string[] = release.pnpm.allowBuilds
 /** The Cordis release DSH 0.3.0-rc.4 runs on; the app's override keeps one copy when a helper pins an older patch (session-move 4.0.4). */
 export const FRAME_CORDIS_VERSION = '4.2.1'
 
+/** DSH's mcp-client pins @modelcontextprotocol/client 2.2.0 exactly; ^2.3.0 carries the fixed MCP client. */
+export const FRAME_MCP_CLIENT_VERSION = '^2.3.0'
+
 /** DSH's cua-mcp pins @modelcontextprotocol/server 2.2.0 exactly; ^2.3.0 carries the fixed MCP server. */
 export const FRAME_MCP_SERVER_VERSION = '^2.3.0'
 
-/** What every frame app overrides on install: one Cordis, the fixed DSH MCP server floor, and the empty placeholder for the frame's omitted Office engines. */
+/** What every frame app overrides on install: one Cordis, the fixed DSH MCP client/server floors, and the empty placeholder for the frame's omitted Office engines. */
 export function frameOverrides(): Record<string, string> {
   return {
     '@deepseek-ai/cordis': FRAME_CORDIS_VERSION,
+    '@modelcontextprotocol/client': FRAME_MCP_CLIENT_VERSION,
     '@modelcontextprotocol/server': FRAME_MCP_SERVER_VERSION,
     ...omitOverrides(),
   }

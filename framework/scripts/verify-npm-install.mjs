@@ -156,8 +156,17 @@ try {
   const skill = JSON.parse(
     readFileSync(join(app, 'node_modules', 'skill-mcp-manager', 'package.json'), 'utf8'),
   )
-  if (manifest.overrides?.['@modelcontextprotocol/server'] === undefined)
-    fail('the app package.json has no @modelcontextprotocol/server override')
+  for (const name of ['@modelcontextprotocol/client', '@modelcontextprotocol/server']) {
+    if (manifest.overrides?.[name] === undefined)
+      fail(`the app package.json has no ${name} override`)
+  }
+  const mcpClients = installedVersions(join(app, 'node_modules'), '@modelcontextprotocol/client')
+  if (mcpClients.length === 0) fail('@modelcontextprotocol/client was not installed in the app')
+  for (const version of mcpClients) {
+    if (!atLeast(version, '2.3.0'))
+      fail(`@modelcontextprotocol/client installed as ${String(version)}, below 2.3.0`)
+  }
+  log(`@modelcontextprotocol/client installed as ${mcpClients.join(', ')}, every copy >= 2.3.0`)
   // The blank app does not pull DSH's MCP server package today (dsh-cua-mcp belongs to the @deepseek-ai/dsh umbrella,
   // not the generated profile's dsh-base/dsh-web-app); any copy that enters the tree must respect the override.
   const mcpServers = installedVersions(join(app, 'node_modules'), '@modelcontextprotocol/server')
