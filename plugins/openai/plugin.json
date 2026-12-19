@@ -5,7 +5,7 @@
   "inject": [],
   "provides": ["model"],
   "dependencies": {
-    "@deepseek-ai/cordis": "4.0.4"
+    "@deepseek-ai/cordis": "4.2.1"
   },
   "mount": "use it in place of the scripted model: registry.model = openai, with config { baseUrl, apiKey, model }",
   "entries": {

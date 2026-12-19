@@ -5,7 +5,7 @@
   "inject": ["appInstance"],
   "provides": ["tasks"],
   "dependencies": {
-    "@deepseek-ai/cordis": "4.0.4"
+    "@deepseek-ai/cordis": "4.2.1"
   },
   "mount": "mount it after instance: root.plugin(tasks, {}); the agent records every run as a task when it is present",
   "entries": {

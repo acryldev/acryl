@@ -10,8 +10,8 @@
     "kv"
   ],
   "dependencies": {
-    "@deepseek-ai/cordis": "4.0.4",
-    "@deepseek-ai/schemastery": "3.18.4"
+    "@deepseek-ai/cordis": "4.2.1",
+    "@deepseek-ai/schemastery": "3.20.1"
   },
   "mount": "mount it after instance, as a row in blend.yaml (`- id: kv` / `name: @acryldev/kv-json`, registered in src/app.ts as '@acryldev/kv-json') or as root.plugin(kvJson, {}) (the file is kv.json in the app home, or set path; a relative path is read from the app's folder); then a plugin that declares inject: ['kv'] calls await ctx.kv.set('theme', 'dark') and ctx.kv.update('visits', (n) => (n ?? 0) + 1)",
   "omit": [

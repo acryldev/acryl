@@ -5,7 +5,7 @@
   "inject": [],
   "provides": [],
   "dependencies": {
-    "@deepseek-ai/cordis": "4.0.4"
+    "@deepseek-ai/cordis": "4.2.1"
   },
   "mount": "it is the port, not a service: a plugin declares inject: ['db'] and imports its types from '../plugins/db/src/index.ts' (or the ctx.db type from '../plugins/db/src/cordis.ts'); add @acryldev/db-sqlite to provide it",
   "omit": [

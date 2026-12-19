@@ -5,7 +5,7 @@
   "inject": ["extensions", "appInstance"],
   "provides": ["pluginShare"],
   "dependencies": {
-    "@deepseek-ai/cordis": "4.0.4",
+    "@deepseek-ai/cordis": "4.2.1",
     "@acryldev/app-persistence": "0.2.0",
     "@acryldev/blends-core": "0.7.0",
     "@acryldev/plugin-hub-core": "0.3.0",

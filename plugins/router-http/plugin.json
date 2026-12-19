@@ -10,7 +10,7 @@
   ],
   "provides": [],
   "dependencies": {
-    "@deepseek-ai/cordis": "4.0.4"
+    "@deepseek-ai/cordis": "4.2.1"
   },
   "mount": "not mounted: it is the library behind @acryldev/node-server",
   "omit": [

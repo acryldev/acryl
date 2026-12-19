@@ -5,7 +5,7 @@
   "inject": [],
   "provides": ["home"],
   "dependencies": {
-    "@deepseek-ai/cordis": "4.0.4"
+    "@deepseek-ai/cordis": "4.2.1"
   },
   "mount": "a row `- id: home` / `name: home` before the routes row in blend.yaml; the routes render renderWidgets(ctx.home) on the home page; a plugin does ctx.effect(() => ctx.home.widget({ id, title, render }))",
   "entries": {

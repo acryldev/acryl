@@ -12,8 +12,8 @@
     "kv"
   ],
   "dependencies": {
-    "@deepseek-ai/cordis": "4.0.4",
-    "@deepseek-ai/schemastery": "3.18.4"
+    "@deepseek-ai/cordis": "4.2.1",
+    "@deepseek-ai/schemastery": "3.20.1"
   },
   "mount": "mount it after @acryldev/db-sqlite: root.plugin(kvDb, {}); it waits for db and provides the same kv as @acryldev/kv-json",
   "omit": [

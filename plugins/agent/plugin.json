@@ -5,7 +5,7 @@
   "inject": ["model", "tools", "memory"],
   "provides": ["agent", "model", "tools", "memory"],
   "dependencies": {
-    "@deepseek-ai/cordis": "4.0.4"
+    "@deepseek-ai/cordis": "4.2.1"
   },
   "entries": {
     "": "index.ts"

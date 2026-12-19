@@ -10,8 +10,8 @@
     "db"
   ],
   "dependencies": {
-    "@deepseek-ai/cordis": "4.0.4",
-    "@deepseek-ai/schemastery": "3.18.4"
+    "@deepseek-ai/cordis": "4.2.1",
+    "@deepseek-ai/schemastery": "3.20.1"
   },
   "mount": "mount it after instance, either as a row in blend.yaml (`- id: db` / `name: @acryldev/db-sqlite` / `config: { migrations: migrations }`, registered in src/app.ts as '@acryldev/db-sqlite') or as root.plugin(dbSqlite, { migrations: 'migrations' }); a relative path is read from the app's folder, and the migrations/ folder (001-name.sql, ...) sits next to src/. Then a plugin that declares inject: ['db'] calls await ctx.db.all('SELECT ...', value)",
   "omit": [

@@ -5,7 +5,7 @@
   "inject": [],
   "provides": [],
   "dependencies": {
-    "@deepseek-ai/cordis": "4.0.4"
+    "@deepseek-ai/cordis": "4.2.1"
   },
   "mount": "it is the port, not a service: a plugin declares inject: ['kv'] and imports the ctx.kv type from '../plugins/kv/src/cordis.ts'; add @acryldev/kv-json (a file) or @acryldev/kv-db (your SQL database) to provide it",
   "omit": [

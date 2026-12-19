@@ -15,8 +15,8 @@
     "door"
   ],
   "dependencies": {
-    "@deepseek-ai/cordis": "4.0.4",
-    "@deepseek-ai/schemastery": "3.18.4"
+    "@deepseek-ai/cordis": "4.2.1",
+    "@deepseek-ai/schemastery": "3.20.1"
   },
   "devDependencies": {
     "ws": "8.21.3"

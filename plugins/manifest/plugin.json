@@ -5,7 +5,7 @@
   "inject": [],
   "provides": [],
   "dependencies": {
-    "@deepseek-ai/cordis": "4.0.4",
+    "@deepseek-ai/cordis": "4.2.1",
     "yaml": "2.9.0",
     "@acryldev/blends-core": "0.7.0"
   },

@@ -5,7 +5,7 @@
   "inject": ["drivers", "appInstance"],
   "provides": [],
   "dependencies": {
-    "@deepseek-ai/cordis": "4.0.4"
+    "@deepseek-ai/cordis": "4.2.1"
   },
   "mount": "register it in src/app.ts ('driver-acp': driverAcp) and add a row `- id: driver-acp` / `name: driver-acp` to blend.yaml AFTER the agent-panel row; with dsh on the PATH the panel offers acp:dsh",
   "gitignore": [],
