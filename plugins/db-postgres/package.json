@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/db-postgres",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "The Postgres provider of the ACRYL db port, one Cordis plugin: connects to a Postgres or Supabase server (DATABASE_URL), applies the app's numbered migrations and provides db; openDb from @acryldev/db-postgres/open does the same without Cordis",
   "license": "MIT",
   "repository": {

@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/inspect",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "The ACRYL inspector, one Cordis service: what every running plugin requires, provides and registers, and what unloads with it, read from the running system",
   "license": "MIT",
   "repository": {

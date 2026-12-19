@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/cordis-plugin-market",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Community plugin discovery and managed package operations for Cordis-based products (ACRYL and stock DeepSeek Harness alike)",
   "license": "MIT",
   "publishConfig": {

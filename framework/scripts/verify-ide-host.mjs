@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { devtools, startChrome, stopChrome } from './lib/door-probe.mjs'
 import { frameSpecsEnv } from './lib/ide-specs.mjs'
+import { pinUnpublishedPackages } from './lib/local-packages.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const scratch = mkdtempSync(join(tmpdir(), 'verify-ide-host-'))
@@ -49,6 +50,8 @@ try {
     root,
     env,
   )
+  // A release-prep commit raises versions npm does not have yet: those come from this checkout's packed tarballs.
+  pinUnpublishedPackages(app, resolve(root, '..'), scratch, log)
   run('npm', ['install', '--no-audit', '--no-fund'])
   log('scaffolded and installed the blank app')
   const check = run(

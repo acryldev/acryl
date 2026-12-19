@@ -3,6 +3,7 @@
 // slots core) plus whatever a bundle registered before it, exactly the order a page loads them in.
 import * as cordis from '@deepseek-ai/cordis'
 import * as slots from '@deepseek-ai/dsh-client-ui-slots'
+import * as slotsClient from '@deepseek-ai/dsh-client-ui-slots/src/client/index.ts'
 import * as react from 'react'
 import * as reactDom from 'react-dom'
 import * as reactDomClient from 'react-dom/client'
@@ -11,6 +12,7 @@ import * as jsxRuntime from 'react/jsx-runtime'
 const modules = new Map<string, unknown>([
   ['@deepseek-ai/cordis', cordis],
   ['@deepseek-ai/dsh-client-ui-slots', slots],
+  ['@deepseek-ai/dsh-client-ui-slots/client', slotsClient],
   ['react', react],
   ['react-dom', reactDom],
   ['react-dom/client', reactDomClient],

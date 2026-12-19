@@ -16,9 +16,10 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { scaffoldAgentPanelApp } from './lib/agent-panel-app.mjs'
+import { pinUnpublishedPackages } from './lib/local-packages.mjs'
 import { npmSpawn, pnpmSpawn } from './lib/platform.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -58,11 +59,23 @@ try {
     run('pnpm', ['pack', '--pack-destination', packed], join(root, 'packages', dir))
   // A new app installs where it keeps things as a package (spec 051 T011), which may not be published yet either.
   run('pnpm', ['pack', '--pack-destination', packed], join(root, '..', 'plugins', 'instance'))
+  // create-blends reads and writes app files through app-persistence, a direct dependency that may not be on npm yet either.
+  run(
+    'pnpm',
+    ['pack', '--pack-destination', packed],
+    join(root, '..', 'runtime', 'app-persistence'),
+  )
   const tarball = (prefix) =>
     join(
       packed,
       readdirSync(packed).find((f) => f.startsWith(prefix) && f.endsWith('.tgz')),
     )
+  // Every app asks for the checkout's blends and instance tarballs; any other @acryldev package not on npm comes from its packed tarball too.
+  const pin = (app) =>
+    pinUnpublishedPackages(app, resolve(root, '..'), packed, log, [
+      '@acryldev/blends',
+      '@acryldev/instance',
+    ])
   const tools = join(scratch, 'tools')
   mkdirSync(tools)
   writeFileSync(join(tools, 'package.json'), '{"name":"tools","private":true}\n')
@@ -74,6 +87,7 @@ try {
       '--no-fund',
       tarball('acryldev-blends-'),
       tarball('acryldev-create-blends-'),
+      tarball('acryldev-app-persistence-'),
     ],
     tools,
   )
@@ -89,6 +103,7 @@ try {
       scratch,
     )
     // The new app asks for the version of @acryldev/blends it was made with, which may not be published yet: install the tarball (npm then records it).
+    pin(app)
     run(
       'npm',
       [
@@ -106,6 +121,7 @@ try {
   }
   const blank = join(scratch, 'app-blank')
   run(bin('acrylblends'), ['init', blank, '--template', 'todo', '--bare', '-y'], scratch)
+  pin(blank)
   run(
     'npm',
     [
@@ -183,6 +199,7 @@ console.log('ws-check: ok')
     run: (command, args, cwd) => run(command, args, cwd),
   })
   run(bin('acrylblends'), ['add', 'driver-pty'], agentApp)
+  pin(agentApp)
   run(
     'npm',
     [
@@ -254,6 +271,7 @@ console.log('ws-check: ok')
     [pulled, '--from', 'acrylblends.chat', '--registry', registry, '--bare', '-y'],
     scratch,
   )
+  pin(pulled)
   run(
     'npm',
     [
@@ -333,6 +351,7 @@ console.log('ws-check: ok')
       'the blank template no longer has the registry where this gate registers the db provider',
     )
   writeFileSync(appFile, registered)
+  pin(dbApp)
   run(
     'npm',
     [

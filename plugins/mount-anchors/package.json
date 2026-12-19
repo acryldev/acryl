@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/mount-anchors",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Visual mount-anchor inspector (spec 039-visual-mount-anchors, Scope A): point at ACRYL's own running UI, click an element, resolve it to its real Cordis slot and source file",
   "license": "MIT",
   "repository": {

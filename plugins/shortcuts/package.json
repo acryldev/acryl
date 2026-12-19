@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/shortcuts",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "ACRYL keyboard commands on DSH's own shortcut service, and Settings > Shortcuts, which lists and rebinds every shortcut.",
   "license": "MIT",
   "repository": {

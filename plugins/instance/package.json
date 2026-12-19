@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/instance",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Where the app keeps things (home, port, run lock), chosen once from the environment or the project folder.",
   "license": "MIT",
   "repository": {
