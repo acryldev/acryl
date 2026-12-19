@@ -775,14 +775,12 @@ async function prepareCline(options: AgentActivationOptions): Promise<AgentActiv
   const mcp = options.mcp?.()
   const root = modelProxyRoot(options.env)
   if (mcp === undefined && root === undefined) return undefined
-  const home = homeOf(options.env)
-  const dataDir = options.env.CLINE_DATA_DIR?.trim()
-    || (options.env.CLINE_DIR?.trim() ? join(options.env.CLINE_DIR.trim(), 'data') : home === undefined ? undefined : join(home, '.cline', 'data'))
-  if (dataDir === undefined) return undefined
+  const dir = join(options.appHome, 'agent-activation', 'cline', 'settings')
   const args: string[] = []
+  const env: Record<string, string> = {}
   if (root !== undefined) {
     const key = options.env.DEEPSEEK_API_KEY?.trim()
-    const providerPath = options.env.CLINE_PROVIDER_SETTINGS_PATH?.trim() || join(dataDir, 'settings', 'providers.json')
+    const providerPath = join(dir, 'providers.json')
     const merged = await mergeJsonFile(providerPath, 'Cline', options.report, data => {
       if (data.providers !== undefined && !isRecord(data.providers)) throw new Error(`Cline's configuration at ${providerPath} has a non-object "providers" entry.`)
       const settings: Record<string, unknown> = { provider: 'openai-compatible', model: MODEL_PROXY_ALIAS, baseUrl: `${root}/v1` }
@@ -798,10 +796,11 @@ async function prepareCline(options: AgentActivationOptions): Promise<AgentActiv
       }
     })
     if (!merged) return undefined
+    env.CLINE_PROVIDER_SETTINGS_PATH = providerPath
     args.push('--provider', 'openai-compatible', '--model', MODEL_PROXY_ALIAS)
   }
   if (mcp !== undefined) {
-    const mcpPath = options.env.CLINE_MCP_SETTINGS_PATH?.trim() || join(dataDir, 'settings', 'cline_mcp_settings.json')
+    const mcpPath = join(dir, 'cline_mcp_settings.json')
     const merged = await mergeJsonFile(mcpPath, 'Cline', options.report, data => {
       if (data.mcpServers !== undefined && !isRecord(data.mcpServers)) throw new Error(`Cline's MCP configuration at ${mcpPath} has a non-object "mcpServers" entry.`)
       return {
@@ -819,8 +818,9 @@ async function prepareCline(options: AgentActivationOptions): Promise<AgentActiv
       }
     })
     if (!merged) return undefined
+    env.CLINE_MCP_SETTINGS_PATH = mcpPath
   }
-  return { args, env: {} }
+  return { args, env }
 }
 
 async function prepareContinue(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {

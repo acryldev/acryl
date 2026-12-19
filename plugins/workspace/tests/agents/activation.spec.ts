@@ -898,12 +898,16 @@ describe('Auggie activation', () => {
 })
 
 describe('Cline activation', () => {
-  it('writes the OpenAI-compatible box provider and MCP settings with literal secrets in 0600 files', async () => {
+  it('writes the OpenAI-compatible box provider and MCP settings in private per-run files, with the CLI env overrides', async () => {
     const root = temp()
     const result = await activation(root).activate('cline', appFolder())
-    expect(result).toEqual({ args: ['--provider', 'openai-compatible', '--model', 'deepseek-flash'], env: {} })
-    const dir = join(root, 'home', '.cline', 'data', 'settings')
+    const dir = join(root, 'app-home', 'agent-activation', 'cline', 'settings')
     const providerPath = join(dir, 'providers.json')
+    const mcpPath = join(dir, 'cline_mcp_settings.json')
+    expect(result).toEqual({
+      args: ['--provider', 'openai-compatible', '--model', 'deepseek-flash'],
+      env: { CLINE_PROVIDER_SETTINGS_PATH: providerPath, CLINE_MCP_SETTINGS_PATH: mcpPath },
+    })
     const providerText = readFileSync(providerPath, 'utf8')
     const providers = JSON.parse(providerText)
     expect(providers.version).toBe(1)
@@ -916,7 +920,6 @@ describe('Cline activation', () => {
     })
     expect(providers.providers['openai-compatible'].tokenSource).toBe('manual')
     expect(typeof providers.providers['openai-compatible'].updatedAt).toBe('string')
-    const mcpPath = join(dir, 'cline_mcp_settings.json')
     const mcp = JSON.parse(readFileSync(mcpPath, 'utf8'))
     expect(mcp.mcpServers.acryl).toEqual({
       type: 'streamableHttp',
@@ -931,38 +934,35 @@ describe('Cline activation', () => {
     }
   })
 
-  it('keeps existing Cline providers and MCP servers, and outside a box only writes MCP settings', async () => {
+  it('leaves the person\'s own Cline settings alone, and outside a box writes only the private MCP settings', async () => {
     const root = temp()
-    const dir = join(root, 'home', '.cline', 'data', 'settings')
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(join(dir, 'providers.json'), JSON.stringify({ version: 1, lastUsedProvider: 'anthropic', modes: {}, providers: { anthropic: { settings: { apiKey: 'x' }, updatedAt: '2026-01-01T00:00:00.000Z', tokenSource: 'manual' } } }))
-    writeFileSync(join(dir, 'cline_mcp_settings.json'), JSON.stringify({ mcpServers: { other: { url: 'https://example.test/mcp' } }, keep: 1 }))
+    const userDir = join(root, 'home', '.cline', 'data', 'settings')
+    mkdirSync(userDir, { recursive: true })
+    writeFileSync(join(userDir, 'providers.json'), '{"providers":{"anthropic":{"settings":{"apiKey":"x"}}}}')
+    writeFileSync(join(userDir, 'cline_mcp_settings.json'), '{"mcpServers":{"other":{"url":"https://example.test/mcp"}}}')
     await activation(root).activate('cline', appFolder())
-    const providers = JSON.parse(readFileSync(join(dir, 'providers.json'), 'utf8'))
-    expect(providers.lastUsedProvider).toBe('anthropic')
-    expect(providers.providers.anthropic.settings.apiKey).toBe('x')
-    expect(providers.providers['openai-compatible'].settings.model).toBe('deepseek-flash')
-    const mcp = JSON.parse(readFileSync(join(dir, 'cline_mcp_settings.json'), 'utf8'))
-    expect(mcp.keep).toBe(1)
-    expect(mcp.mcpServers.other).toEqual({ url: 'https://example.test/mcp' })
-    expect(mcp.mcpServers.acryl.url).toBe(MCP.url)
+    expect(readFileSync(join(userDir, 'providers.json'), 'utf8')).toBe('{"providers":{"anthropic":{"settings":{"apiKey":"x"}}}}')
+    expect(readFileSync(join(userDir, 'cline_mcp_settings.json'), 'utf8')).toBe('{"mcpServers":{"other":{"url":"https://example.test/mcp"}}}')
 
     const outside = temp()
-    const home = join(outside, 'home')
-    const result = await activation(outside, { env: { HOME: home } }).activate('cline', appFolder())
-    expect(result).toBeUndefined()
-    expect(existsSync(join(home, '.cline', 'data', 'settings', 'providers.json'))).toBe(false)
-    expect(existsSync(join(home, '.cline', 'data', 'settings', 'cline_mcp_settings.json'))).toBe(true)
+    const result = await activation(outside, { env: { HOME: join(outside, 'home') } }).activate('cline', appFolder())
+    expect(result).toEqual({
+      args: [],
+      env: { CLINE_MCP_SETTINGS_PATH: join(outside, 'app-home', 'agent-activation', 'cline', 'settings', 'cline_mcp_settings.json') },
+    })
+    expect(existsSync(join(outside, 'home', '.cline', 'data', 'settings', 'providers.json'))).toBe(false)
+    expect(existsSync(join(outside, 'app-home', 'agent-activation', 'cline', 'settings', 'providers.json'))).toBe(false)
+    expect(existsSync(join(outside, 'app-home', 'agent-activation', 'cline', 'settings', 'cline_mcp_settings.json'))).toBe(true)
   })
 
-  it('honors CLINE_MCP_SETTINGS_PATH and reports malformed configs', async () => {
+  it('reports malformed private configs and keeps the previous file', async () => {
     const root = temp()
-    const custom = join(root, 'custom-mcp.json')
-    await activation(root, { env: { HOME: join(root, 'home'), ...BOX_ENV, CLINE_MCP_SETTINGS_PATH: custom } }).activate('cline', appFolder())
-    expect(JSON.parse(readFileSync(custom, 'utf8')).mcpServers.acryl.url).toBe(MCP.url)
+    const dir = join(root, 'app-home', 'agent-activation', 'cline', 'settings')
+    mkdirSync(dir, { recursive: true })
+    const custom = join(dir, 'cline_mcp_settings.json')
     writeFileSync(custom, '{bad')
     const reported: unknown[] = []
-    const result = await activation(root, { env: { HOME: join(root, 'home'), ...BOX_ENV, CLINE_MCP_SETTINGS_PATH: custom }, report: cause => { reported.push(cause) } }).activate('cline', appFolder())
+    const result = await activation(root, { report: cause => { reported.push(cause) } }).activate('cline', appFolder())
     expect(result).toBeUndefined()
     expect(readFileSync(custom, 'utf8')).toBe('{bad')
     expect(reported).toHaveLength(1)
