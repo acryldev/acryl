@@ -1,9 +1,11 @@
 /**
  * Brotli/gzip compression for the raw node handlers DSH rows register through `webServer`.
  * A handler that writes one complete body (`writeHead` + `end`, or `setHeader` + `end`) is compressed when the
- * client accepts it; a handler that streams (`write` or `flushHeaders` before `end`, such as an event stream) passes
- * through untouched. Compressed immutable responses are kept in a bounded in-memory cache by URL and encoding, so
- * the 8 MB plugin bundle is compressed once per process, not once per page load.
+ * client accepts it. A JSON response written in chunks (`write` calls before `end`, as DSH's `/api` bridge does) is
+ * buffered and compressed once it is over the threshold; event streams, SSE, WebSocket upgrades, `flushHeaders`
+ * streams and responses already carrying a Content-Encoding pass through untouched. Compressed immutable responses
+ * are kept in a bounded in-memory cache by URL and encoding, so the 8 MB plugin bundle is compressed once per
+ * process, not once per page load.
  */
 import type { IncomingMessage, OutgoingHttpHeaders, OutgoingHttpHeader, ServerResponse } from 'node:http'
 import { brotliCompress, constants as zlibConstants, gzip } from 'node:zlib'
@@ -20,6 +22,8 @@ interface CapturedHead {
 }
 
 const MIN_COMPRESS_BYTES = 1024
+/** Bound on a JSON body held for compression; a larger stream is sent raw once it crosses this. */
+const MAX_BUFFERED_JSON_BYTES = 16 * 1024 * 1024
 const DEFAULT_CACHE_BYTES = 32 * 1024 * 1024
 const BROTLI_QUALITY = 4
 const GZIP_LEVEL = 6
@@ -101,6 +105,25 @@ function compressible(contentType: string | undefined): boolean {
   )
 }
 
+function isJsonContentType(contentType: string | undefined): boolean {
+  if (contentType === undefined) return false
+  const type = contentType.split(';', 1)[0]?.trim().toLowerCase() ?? ''
+  return type === 'application/json' || type.endsWith('+json')
+}
+
+function mergedHeaders(target: ServerResponse, captured: CapturedHead | undefined): Record<string, HeaderValue> {
+  const merged: Record<string, HeaderValue> = {}
+  for (const [name, value] of Object.entries(target.getHeaders())) {
+    if (value !== undefined) merged[name.toLowerCase()] = value as HeaderValue
+  }
+  if (captured?.headers !== undefined && !Array.isArray(captured.headers)) {
+    for (const [name, value] of Object.entries(captured.headers)) {
+      if (value !== undefined) merged[name.toLowerCase()] = value as HeaderValue
+    }
+  }
+  return merged
+}
+
 function headerText(value: HeaderValue | undefined): string | undefined {
   if (value === undefined) return undefined
   return Array.isArray(value) ? value.join(', ') : String(value)
@@ -180,13 +203,23 @@ function readHeadArgs(args: unknown[]): CapturedHead {
   return { statusCode, statusMessage: undefined, headers: second as CapturedHead['headers'] }
 }
 
-/** Wrap a raw handler so complete compressible responses are sent with brotli or gzip. */
+interface BufferedJson {
+  readonly statusCode: number
+  readonly statusMessage: string | undefined
+  readonly headers: Record<string, HeaderValue>
+  readonly encoding: Encoding
+  readonly chunks: Buffer[]
+  bytes: number
+}
+
+/** Wrap a raw handler so complete compressible responses, and chunked JSON over the threshold, are sent with brotli or gzip. */
 export function compressResponses(handler: RawHandler, cache: CompressedCache = new CompressedCache()): RawHandler {
   return (req: IncomingMessage, res: ServerResponse) => {
     const method = (req.method ?? 'GET').toUpperCase()
     const target = res
     let head: CapturedHead | undefined
     let streaming = false
+    let bufferedJson: BufferedJson | undefined
     const originalWriteHead = target.writeHead.bind(target)
     const originalWrite = target.write.bind(target)
     const originalEnd = target.end.bind(target)
@@ -296,11 +329,81 @@ export function compressResponses(handler: RawHandler, cache: CompressedCache = 
       send(statusCode, captured?.statusMessage, merged, encoded, args)
     }
 
+    /** A chunked JSON response may be held and compressed; streams, events, upgrades, encoded bodies and flushed headers may not. */
+    const bufferableJson = (): Omit<BufferedJson, 'chunks' | 'bytes'> | undefined => {
+      if (head?.headers !== undefined && Array.isArray(head.headers)) return undefined
+      const statusCode = head?.statusCode ?? target.statusCode
+      if (statusCode === 101 || statusCode === 204 || statusCode === 205 || statusCode === 304 || method === 'HEAD') return undefined
+      const headers = mergedHeaders(target, head)
+      if (headers['content-encoding'] !== undefined || headers['content-range'] !== undefined || headers.upgrade !== undefined) return undefined
+      if (cacheDirectives(headers['cache-control']).includes('no-transform')) return undefined
+      if (!isJsonContentType(headerText(headers['content-type']))) return undefined
+      const encoding = preferredEncoding(acceptsEncoding(req))
+      if (encoding === undefined) return undefined
+      return { statusCode, statusMessage: head?.statusMessage, headers, encoding }
+    }
+
+    const flushBufferedRaw = (buffer: BufferedJson): void => {
+      bufferedJson = undefined
+      streaming = true
+      writeCapturedRaw()
+      for (const chunk of buffer.chunks) originalWrite(chunk)
+    }
+
+    const finishBufferedJson = async (buffer: BufferedJson, args: unknown[]): Promise<void> => {
+      const parsed = parseEndArgs(args)
+      if (parsed.chunk !== undefined) {
+        const last = toBuffer(parsed.chunk, parsed.encoding)
+        if (last === undefined) {
+          writeCapturedRaw()
+          for (const chunk of buffer.chunks) originalWrite(chunk)
+          originalEnd(...(args as [Buffer]))
+          return
+        }
+        buffer.chunks.push(last)
+        buffer.bytes += last.length
+      }
+      const body = Buffer.concat(buffer.chunks)
+      const merged = buffer.headers
+      if (body.length < MIN_COMPRESS_BYTES) {
+        send(buffer.statusCode, buffer.statusMessage, merged, body, args)
+        return
+      }
+      merged.vary = withVary(merged.vary)
+      const directives = cacheDirectives(merged['cache-control'])
+      const etag = headerText(merged.etag)
+      const weak = etag === undefined ? undefined : weakEtag(etag)
+      if (
+        weak !== undefined &&
+        !directives.includes('no-store') &&
+        (method === 'GET' || method === 'HEAD') &&
+        etagMatches(headerText(req.headers['if-none-match']), weak)
+      ) {
+        merged.etag = weak
+        delete merged['content-length']
+        delete merged['content-encoding']
+        send(304, undefined, merged, undefined, [])
+        return
+      }
+      if (weak !== undefined) merged.etag = weak
+      let encoded: Buffer
+      try {
+        encoded = await encode(body, buffer.encoding)
+      } catch {
+        send(buffer.statusCode, buffer.statusMessage, merged, body, args)
+        return
+      }
+      merged['content-encoding'] = buffer.encoding
+      merged['content-length'] = String(encoded.length)
+      delete merged['transfer-encoding']
+      send(buffer.statusCode, buffer.statusMessage, merged, encoded, args)
+    }
+
     const proxy = new Proxy(target, {
       get(object, property) {
         if (property === 'writeHead') {
           return (...args: unknown[]): ServerResponse => {
-            if (streaming || head !== undefined) {
+            if (streaming || head !== undefined || bufferedJson !== undefined) {
               return (originalWriteHead as (...values: unknown[]) => ServerResponse)(...args)
             }
             const captured = readHeadArgs(args)
@@ -312,7 +415,26 @@ export function compressResponses(handler: RawHandler, cache: CompressedCache = 
         }
         if (property === 'write') {
           return (...args: unknown[]): boolean => {
+            if (bufferedJson !== undefined) {
+              const chunk = toBuffer(args[0], typeof args[1] === 'string' ? args[1] : undefined)
+              if (chunk === undefined || bufferedJson.bytes + chunk.length > MAX_BUFFERED_JSON_BYTES) {
+                const pending = bufferedJson
+                flushBufferedRaw(pending)
+                return (originalWrite as (...values: unknown[]) => boolean)(...args)
+              }
+              bufferedJson.chunks.push(chunk)
+              bufferedJson.bytes += chunk.length
+              return true
+            }
             if (!streaming) {
+              const candidate = bufferableJson()
+              if (candidate !== undefined) {
+                const chunk = toBuffer(args[0], typeof args[1] === 'string' ? args[1] : undefined)
+                if (chunk !== undefined) {
+                  bufferedJson = { ...candidate, chunks: [chunk], bytes: chunk.length }
+                  return true
+                }
+              }
               streaming = true
               writeCapturedRaw()
             }
@@ -321,7 +443,8 @@ export function compressResponses(handler: RawHandler, cache: CompressedCache = 
         }
         if (property === 'flushHeaders') {
           return (): void => {
-            if (!streaming) {
+            if (bufferedJson !== undefined) flushBufferedRaw(bufferedJson)
+            else if (!streaming) {
               streaming = true
               writeCapturedRaw()
             }
@@ -330,6 +453,12 @@ export function compressResponses(handler: RawHandler, cache: CompressedCache = 
         }
         if (property === 'end') {
           return (...args: unknown[]): ServerResponse => {
+            if (bufferedJson !== undefined) {
+              const buffer = bufferedJson
+              bufferedJson = undefined
+              void finishBufferedJson(buffer, args)
+              return proxy as ServerResponse
+            }
             if (streaming) {
               ;(originalEnd as (...values: unknown[]) => unknown)(...args)
               return proxy as ServerResponse

@@ -111,7 +111,7 @@ describe('the frame session banner', () => {
 })
 
 describe('the admitted probe', () => {
-  it('asks the small Remote with the session credentials and answers with the status', async () => {
+  it('asks the tiny session-list Remote with the session credentials and answers with the status', async () => {
     const fetchImpl = vi.fn(async () => new Response('{}', { status: 200 })) as unknown as typeof fetch
     const status = await probeAdmittedSession(new AbortController().signal, fetchImpl)
     expect(status).toBe(200)

@@ -1,6 +1,6 @@
 /** Compression of raw webServer responses: complete bodies (brotli/gzip), streaming untouched, cache and negotiation units. */
 import { request as httpRequest, type IncomingHttpHeaders } from 'node:http'
-import { brotliDecompressSync, gunzipSync } from 'node:zlib'
+import { brotliDecompressSync, gunzipSync, gzipSync } from 'node:zlib'
 import { Context } from '@deepseek-ai/cordis'
 import { apply as routerApply, name as routerName } from '@acryldev/router'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -176,9 +176,20 @@ describe('webServer compression', () => {
     expect(decoded(answer).toString('utf8')).toBe(BIG)
   })
 
-  it('passes streaming responses, small bodies and non-text types through untouched', async () => {
+  it('compresses a chunked JSON response over the threshold, and leaves small JSON and non-JSON streams untouched', async () => {
+    const json = JSON.stringify({ rows: Array.from({ length: 4000 }, (_, index) => `row-${String(index)}-abcdefghij`) })
     const ctx = await boot()
     await owner(ctx, (inner) => {
+      inner.webServer.register({
+        kind: 'exact',
+        path: '/json',
+        handler: (_req, res) => {
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+          res.write(json.slice(0, 1000))
+          res.write(json.slice(1000, 5000))
+          res.end(json.slice(5000))
+        },
+      })
       inner.webServer.register({
         kind: 'exact',
         path: '/stream',
@@ -191,8 +202,24 @@ describe('webServer compression', () => {
       inner.webServer.register({ kind: 'exact', path: '/events', handler: (_req, res) => { res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write('data: one\n\n'); res.end() } })
       inner.webServer.register({ kind: 'exact', path: '/small', handler: (_req, res) => { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('small') } })
       inner.webServer.register({ kind: 'exact', path: '/octet', handler: (_req, res) => { res.writeHead(200, { 'content-type': 'application/octet-stream' }); res.end(BIG) } })
+      inner.webServer.register({ kind: 'exact', path: '/ndjson', handler: (_req, res) => { res.writeHead(200, { 'content-type': 'application/x-ndjson' }); res.write(BIG); res.end() } })
     })
     const base = ctx.nodeServer.url
+    const compressed = await get(`${base}/json`, { 'accept-encoding': 'gzip, deflate, br' })
+    expect(compressed.status).toBe(200)
+    expect(compressed.headers['content-encoding']).toBe('br')
+    expect(compressed.headers.vary).toBe('Accept-Encoding')
+    expect(compressed.headers['cache-control']).toBe('no-store')
+    expect(Number(compressed.headers['content-length'])).toBe(compressed.body.length)
+    expect(compressed.body.length).toBeLessThan(Buffer.byteLength(json))
+    expect(decoded(compressed).toString('utf8')).toBe(json)
+    const gz = await get(`${base}/json`, { 'accept-encoding': 'gzip' })
+    expect(gz.headers['content-encoding']).toBe('gzip')
+    expect(decoded(gz).toString('utf8')).toBe(json)
+    const identity = await get(`${base}/json`, { 'accept-encoding': 'identity' })
+    expect(identity.headers['content-encoding']).toBeUndefined()
+    expect(identity.body.toString('utf8')).toBe(json)
+
     const stream = await get(`${base}/stream`, { 'accept-encoding': 'br, gzip' })
     expect(stream.headers['content-encoding']).toBeUndefined()
     expect(stream.body.toString('utf8')).toBe('{"a":1}')
@@ -205,6 +232,68 @@ describe('webServer compression', () => {
     const octet = await get(`${base}/octet`, { 'accept-encoding': 'br, gzip' })
     expect(octet.headers['content-encoding']).toBeUndefined()
     expect(octet.body.toString('utf8')).toBe(BIG)
+    const ndjson = await get(`${base}/ndjson`, { 'accept-encoding': 'br, gzip' })
+    expect(ndjson.headers['content-encoding']).toBeUndefined()
+    expect(ndjson.body.toString('utf8')).toBe(BIG)
+  })
+
+  it('never compresses SSE, already encoded JSON, flushed streams or no-transform JSON', async () => {
+    const json = JSON.stringify({ rows: Array.from({ length: 4000 }, (_, index) => `row-${String(index)}-abcdefghij`) })
+    const preencoded = gzipSync(Buffer.from(json))
+    const ctx = await boot()
+    await owner(ctx, (inner) => {
+      inner.webServer.register({
+        kind: 'exact',
+        path: '/sse',
+        handler: (_req, res) => {
+          res.writeHead(200, { 'content-type': 'text/event-stream' })
+          res.write(`data: ${'x'.repeat(2000)}\n\n`)
+          res.end(`data: ${'y'.repeat(2000)}\n\n`)
+        },
+      })
+      inner.webServer.register({
+        kind: 'exact',
+        path: '/encoded',
+        handler: (_req, res) => {
+          res.writeHead(200, { 'content-type': 'application/json', 'content-encoding': 'gzip' })
+          res.write(preencoded.subarray(0, 100))
+          res.end(preencoded.subarray(100))
+        },
+      })
+      inner.webServer.register({
+        kind: 'exact',
+        path: '/flushed',
+        handler: (_req, res) => {
+          res.writeHead(200, { 'content-type': 'application/json' })
+          res.flushHeaders()
+          res.write(json)
+          res.end()
+        },
+      })
+      inner.webServer.register({
+        kind: 'exact',
+        path: '/frozen',
+        handler: (_req, res) => {
+          res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-transform' })
+          res.write(json.slice(0, 2000))
+          res.end(json.slice(2000))
+        },
+      })
+    })
+    const base = ctx.nodeServer.url
+    const sse = await get(`${base}/sse`, { 'accept-encoding': 'br, gzip' })
+    expect(sse.headers['content-encoding']).toBeUndefined()
+    expect(sse.body.toString('utf8')).toBe(`data: ${'x'.repeat(2000)}\n\ndata: ${'y'.repeat(2000)}\n\n`)
+    const encoded = await get(`${base}/encoded`, { 'accept-encoding': 'br, gzip' })
+    expect(encoded.headers['content-encoding']).toBe('gzip')
+    expect(encoded.body.equals(preencoded)).toBe(true)
+    expect(decoded(encoded).toString('utf8')).toBe(json)
+    const flushed = await get(`${base}/flushed`, { 'accept-encoding': 'br, gzip' })
+    expect(flushed.headers['content-encoding']).toBeUndefined()
+    expect(flushed.body.toString('utf8')).toBe(json)
+    const frozen = await get(`${base}/frozen`, { 'accept-encoding': 'br, gzip' })
+    expect(frozen.headers['content-encoding']).toBeUndefined()
+    expect(frozen.body.toString('utf8')).toBe(json)
   })
 })
 

@@ -91,6 +91,33 @@ describe('@acryldev/web-server', () => {
     await fiber.dispose()
   }, 15_000)
 
+  it('does not compress a WebSocket upgrade response', async () => {
+    const ctx = await boot()
+    ctx.nodeServer.upgrades()
+    const fiber = await owner(ctx, (inner) => {
+      inner.webServer.registerUpgrade({
+        path: '/api/socket',
+        handler: (_req, socket) => {
+          socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n')
+          socket.end()
+        },
+      })
+    })
+    const raw = await new Promise<string>((resolve) => {
+      let received = ''
+      const client = connect(Number(new URL(ctx.nodeServer.url).port), '127.0.0.1', () => {
+        client.write('GET /api/socket HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nAccept-Encoding: br, gzip\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n')
+      })
+      client.on('data', (chunk: Buffer) => { received += chunk.toString('utf8') })
+      client.once('end', () => { client.destroy(); resolve(received) })
+      client.once('close', () => resolve(received))
+      setTimeout(() => { client.destroy(); resolve(received) }, 2_000)
+    })
+    expect(raw).toContain('101 Switching Protocols')
+    expect(raw.toLowerCase()).not.toContain('content-encoding')
+    await fiber.dispose()
+  })
+
   it('applies index taps in order while their owner lives', async () => {
     const ctx = await boot()
     const fiber = await owner(ctx, (inner) => {

@@ -162,8 +162,8 @@ export function frameSessionBannerFrom(
   return startFrameSessionBanner({ connection: connection?.state, probe })
 }
 
-/** The endpoint the poll asks: a small Remote the gateway answers, behind the connection's own admission (the `/api` route). Any status is an answer. */
-export const FRAME_SESSION_PROBE_PATH = '/api/settings/describe'
+/** The endpoint the poll asks: a tiny Remote the gateway answers (the session list), behind the connection's own admission (the `/api` route). Any status is an answer. */
+export const FRAME_SESSION_PROBE_PATH = '/api/session/list'
 
 /** One admitted request; its status is the answer (401 means the browser session is gone). */
 export async function probeAdmittedSession(
