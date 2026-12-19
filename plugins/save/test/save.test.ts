@@ -104,3 +104,76 @@ test('saves a real app folder with git, and refuses it once a secret appears', (
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+function gitApp(manifestText: string): string {
+  const dir = mkdtempSync(join(tmpdir(), 'save-manifest-test-'))
+  writeFileSync(join(dir, 'blend.yaml'), manifestText)
+  writeFileSync(join(dir, 'index.ts'), 'export const x = 1\n')
+  execFileSync('git', ['init', '--quiet'], { cwd: dir })
+  execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: dir })
+  execFileSync('git', ['config', 'user.name', 'Test'], { cwd: dir })
+  return dir
+}
+
+function assertNothingCommitted(dir: string): void {
+  assert.throws(() =>
+    execFileSync('git', ['rev-parse', '--verify', 'HEAD'], {
+      cwd: dir,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }),
+  )
+  assert.equal(
+    execFileSync('git', ['diff', '--cached', '--name-only'], { cwd: dir, encoding: 'utf8' }).trim(),
+    '',
+  )
+}
+
+test('refuses an unquoted colon in blend.yaml with its line, before staging, and commits nothing', () => {
+  const dir = gitApp(
+    'apiVersion: blends.acryl.dev/v1alpha1\nkind: Blueprint\nmetadata:\n  id: acrylblends.shop\n  name: shop: broken\n  version: 1.0.0\nspec: { runtime: cordis }\n',
+  )
+  try {
+    const refused = saveFolder(dir, 'bad manifest')
+    assert.equal(refused.status, 'refused')
+    if (refused.status === 'refused') {
+      assert.match(refused.reason, /is not a valid app manifest/u)
+      assert.match(refused.reason, /at line 5/u)
+      assert.equal(refused.secrets, undefined)
+    }
+    assertNothingCommitted(dir)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('refuses an unknown field in blend.yaml before staging, and commits nothing', () => {
+  const dir = gitApp(PRIVATE.replace('kind: Blueprint\n', 'kind: Blueprint\nbogus: true\n'))
+  try {
+    const refused = saveFolder(dir, 'bad manifest')
+    assert.equal(refused.status, 'refused')
+    if (refused.status === 'refused') {
+      assert.match(refused.reason, /is not a valid app manifest/u)
+      assert.match(refused.reason, /unknown field 'bogus'/u)
+    }
+    assertNothingCommitted(dir)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('a valid blend.yaml still saves and commits the app', () => {
+  const dir = gitApp(PRIVATE)
+  try {
+    const saved = saveFolder(dir, 'valid manifest')
+    assert.equal(saved.status, 'saved')
+    if (saved.status === 'saved') {
+      assert.match(
+        execFileSync('git', ['log', '-1', '--pretty=%s'], { cwd: dir, encoding: 'utf8' }),
+        /^valid manifest\s*$/u,
+      )
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

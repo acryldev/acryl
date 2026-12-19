@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gitCli, githubHosting, type SaveResult, saveApp } from '@acryldev/app-persistence'
+import { blueprintsIn, loadManifest, ManifestError } from '@acryldev/manifest'
 import type { Context } from '@deepseek-ai/cordis'
 
 export {
@@ -21,9 +22,16 @@ export {
   type Visibility,
 } from '@acryldev/app-persistence'
 
-/** Save the app folder: its blend.yaml decides the visibility. */
+/** Save the app folder: its blend.yaml decides the visibility, and is validated before anything is staged. */
 export function saveFolder(appRoot: string, message: string): SaveResult {
-  const manifestText = readFileSync(join(appRoot, 'blend.yaml'), 'utf8')
+  const manifestPath = join(appRoot, 'blend.yaml')
+  try {
+    loadManifest(manifestPath, { getBlueprint: blueprintsIn(join(appRoot, 'blueprints')) })
+  } catch (error) {
+    if (error instanceof ManifestError) return { status: 'refused', reason: error.message }
+    throw error
+  }
+  const manifestText = readFileSync(manifestPath, 'utf8')
   return saveApp({ manifestText, message }, gitCli(appRoot), githubHosting(appRoot))
 }
 

@@ -26,7 +26,8 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@acryldev/app-persistence": "workspace:^"
+    "@acryldev/app-persistence": "workspace:^",
+    "@acryldev/manifest": "workspace:^"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.2.1"
