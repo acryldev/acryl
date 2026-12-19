@@ -21,7 +21,7 @@ const folders: string[] = []
 afterEach(async () => {
   if (initialDshHome === undefined) delete process.env.DSH_HOME
   else process.env.DSH_HOME = initialDshHome
-  await Promise.all(folders.splice(0).map(folder => rm(folder, { force: true, recursive: true })))
+  await Promise.all(folders.splice(0).map(folder => rm(folder, { force: true, recursive: true, maxRetries: 10, retryDelay: 50 })))
 })
 
 type Host = Awaited<ReturnType<typeof createAcrylEngineHost>>

@@ -33,7 +33,7 @@ afterEach(async () => {
   else process.env.DSH_HOME = initialDshHome
   if (initialDeepSeekKey === undefined) delete process.env.DEEPSEEK_API_KEY
   else process.env.DEEPSEEK_API_KEY = initialDeepSeekKey
-  await Promise.all(temporaryHomes.splice(0).map(home => rm(home, { force: true, recursive: true })))
+  await Promise.all(temporaryHomes.splice(0).map(home => rm(home, { force: true, recursive: true, maxRetries: 10, retryDelay: 50 })))
 })
 
 interface Handle {

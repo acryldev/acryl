@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { pinnedPnpmEnv, resolvePinnedPnpm } from '../src/pinned-pnpm.ts'
 
 const dirs: string[] = []
-afterEach(async () => { await Promise.all(dirs.splice(0).map(dir => rm(dir, { force: true, recursive: true }))) })
+afterEach(async () => { await Promise.all(dirs.splice(0).map(dir => rm(dir, { force: true, recursive: true, maxRetries: 10, retryDelay: 50 }))) })
 
 describe('pinned pnpm for Web and CLI installs', () => {
   it('resolves the pnpm this runtime depends on', () => {

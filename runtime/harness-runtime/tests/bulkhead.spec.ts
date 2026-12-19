@@ -99,7 +99,7 @@ describe('bulkhead architecture', () => {
         'plugins/x/src/home.ts:2 homedir(): export const home = homedir()',
       ])
     } finally {
-      await rm(root, { recursive: true, force: true })
+      await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
     }
   })
 
@@ -114,7 +114,7 @@ describe('bulkhead architecture', () => {
       writeFileSync(join(root, 'plugins', 'desktop-shell', 'plugin.json'), '{}')
       expect(offencesIn(root)).toEqual(['plugins/desktop-shell/src/home.ts:2 homedir(): export const home = homedir()'])
     } finally {
-      await rm(root, { recursive: true, force: true })
+      await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
     }
   })
 
@@ -128,7 +128,7 @@ const temporary: string[] = []
 afterEach(async () => {
   for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key]
   Object.assign(process.env, saved)
-  await Promise.all(temporary.splice(0).map(path => rm(path, { force: true, recursive: true })))
+  await Promise.all(temporary.splice(0).map(path => rm(path, { force: true, recursive: true, maxRetries: 10, retryDelay: 50 })))
 })
 
 async function bootApp(folder: string) {

@@ -22,7 +22,7 @@ afterEach(async () => {
     if (saved[key] === undefined) delete process.env[variable]
     else process.env[variable] = saved[key]
   }
-  await Promise.all(homes.splice(0).map(home => rm(home, { force: true, recursive: true })))
+  await Promise.all(homes.splice(0).map(home => rm(home, { force: true, recursive: true, maxRetries: 10, retryDelay: 50 })))
 })
 
 type Host = Awaited<ReturnType<typeof createAcrylEngineHost>>

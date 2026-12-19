@@ -22,7 +22,7 @@ function restore(key: keyof typeof saved, variable: string): void {
 
 afterEach(async () => {
   restore('home', 'DSH_HOME'); restore('blueprint', 'ACRYL_BLUEPRINT'); restore('name', 'ACRYL_BRAND_NAME'); restore('accent', 'ACRYL_BRAND_ACCENT')
-  await Promise.all(homes.splice(0).map(home => rm(home, { force: true, recursive: true })))
+  await Promise.all(homes.splice(0).map(home => rm(home, { force: true, recursive: true, maxRetries: 10, retryDelay: 50 })))
 })
 
 async function freshHome(label: string): Promise<void> {

@@ -23,7 +23,7 @@ const saved = { home: process.env.DSH_HOME, blueprint: process.env.ACRYL_BLUEPRI
 afterEach(async () => {
   if (saved.home === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = saved.home
   if (saved.blueprint === undefined) delete process.env.ACRYL_BLUEPRINT; else process.env.ACRYL_BLUEPRINT = saved.blueprint
-  await Promise.all(temporary.splice(0).map(path => rm(path, { force: true, recursive: true })))
+  await Promise.all(temporary.splice(0).map(path => rm(path, { force: true, recursive: true, maxRetries: 10, retryDelay: 50 })))
 })
 
 type Host = Awaited<ReturnType<typeof boot>>

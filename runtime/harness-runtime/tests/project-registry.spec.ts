@@ -21,7 +21,7 @@ afterEach(async () => {
     if (value === undefined) delete process.env[key]
     else process.env[key] = value
   }
-  await Promise.all(folders.splice(0).map(folder => rm(folder, { force: true, recursive: true })))
+  await Promise.all(folders.splice(0).map(folder => rm(folder, { force: true, recursive: true, maxRetries: 10, retryDelay: 50 })))
 })
 
 type Host = Awaited<ReturnType<typeof createAcrylEngineHost>>

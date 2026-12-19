@@ -33,7 +33,7 @@ const initialDshHome = process.env['DSH_HOME']
 afterEach(async () => {
   if (initialDshHome === undefined) delete process.env['DSH_HOME']
   else process.env['DSH_HOME'] = initialDshHome
-  await Promise.all(homes.splice(0).map(home => rm(home, { recursive: true, force: true })))
+  await Promise.all(homes.splice(0).map(home => rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })))
 })
 
 const boot = () => createAcrylEngineHost({

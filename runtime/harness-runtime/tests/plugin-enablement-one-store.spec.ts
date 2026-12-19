@@ -35,7 +35,7 @@ beforeAll(async () => {
 afterAll(async () => {
   if (initialDshHome === undefined) delete process.env['DSH_HOME']
   else process.env['DSH_HOME'] = initialDshHome
-  await rm(home, { recursive: true, force: true })
+  await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
 })
 
 /** One app start: boot, run `body` against both pages' services, shut down. */
