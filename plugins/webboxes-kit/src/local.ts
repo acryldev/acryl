@@ -123,6 +123,7 @@ export function localKit(options: LocalOptions): Kit {
         return { taskId: `local_${crypto.randomUUID()}`, state: 'completed', text: String(answer?.text ?? ''), contextId: askOptions?.contextId }
       },
     },
+    permissions: { may: async () => true },
     handle: receiver.handle,
     close: async () => rmSync(file(options.name), { force: true }),
   }

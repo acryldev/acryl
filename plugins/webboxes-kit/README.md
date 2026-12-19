@@ -1,6 +1,6 @@
 # @acryldev/webboxes-kit
 
-The WebBoxes.ai platform kit for Blends. Four calls, so a Blend writes no protocol code:
+The WebBoxes.ai platform kit for Blends. Five calls, so a Blend writes no protocol code:
 
 ```ts
 import { createServer } from 'node:http'
@@ -15,6 +15,8 @@ createServer(async (req, res) => { if (!(await serve(req, res))) res.end('my app
 await kit.boxes.call('accounting', 'accounting.expense.add', { amount: 12 }) // call another box's operation
 await kit.events.publish('deal.won', { id: 'd1' })                            // tell the other boxes
 const reply = await kit.agents.ask('accounting', 'Add a field for the deal number') // ask another box's agent
+// in a request handler (a fetch Request, or pass request.headers.get('webboxes-person-proof') directly)
+if (!(await kit.permissions.may(request, 'box.edit'))) return new Response('Not allowed', { status: 403 })
 ```
 
 | Call | What it does |
@@ -23,6 +25,13 @@ const reply = await kit.agents.ask('accounting', 'Add a field for the deal numbe
 | `events.publish(type, data?, options?)` | Publishes an event the box declares in `spec.offers.events`. Resolves `{ attempted }`. |
 | `events.on(type, handler)` | Receives an event the box declares in `spec.wants.events`. Returns a function that stops listening. |
 | `agents.ask(box, message, options?)` | An A2A `message/send` to the other box's agent; waits for its answer (looks at a long task again until `timeoutMs`, default 120 s). Resolves `{ taskId, state, text }`. |
+| `permissions.may(requestOrProof, permission)` | Asks the platform whether the person signed in on this request may do `box.view`, `box.edit`, `box.deploy` or `box.admin`. Resolves `true` or `false`. |
+
+## What a person may do
+
+`permissions.may(request, 'box.edit')` reads the `webboxes-person-proof` header of a fetch `Request` (or takes that header's value directly as a string) and asks the platform at `POST {WEBBOXES_BROKER_URL}/{WEBBOX_ID}/permission` with `{ proof, permission }` and the box credential. The platform checks the person's access to this box at that moment. The kit never builds, verifies or logs the proof; it only hands the opaque header back.
+
+It fails closed: `false` when there is no proof, on any non-200 answer (including 400, 401 and 429), on a malformed body, a network error, or the short one-second timeout. Answers are not cached, so a member removed or lowered a second ago is refused at once. On a laptop the local provider answers `true`: the one local user may do everything.
 
 Every call takes `{ signal, timeoutMs }` (default 30 s). Every failure is a `KitError` with a `code` (`refused`, `not_found`, `bad_input`,
 `unauthorized`, `rate_limited`, `unavailable`, `failed`, `timeout`, `aborted`), a message in plain words ("No rule lets this box call
@@ -48,13 +57,13 @@ The platform reaches a box with plain HTTP POSTs. `kit.handle(request)` (a Web `
 
 `createKit()` chooses from the environment, so the same Blend code runs in both places (SC-004):
 
-- **Platform**, when `WEBBOXES_BROKER_URL` and `WEBBOXES_BOX_TOKEN` are set (a box is given them, and `WEBBOXES_WEBHOOK_SECRET`). The
-  platform's rules decide; the kit only carries the calls.
+- **Platform**, when `WEBBOXES_BROKER_URL` and `WEBBOXES_BOX_TOKEN` are set (a box is given them, `WEBBOX_ID`, and
+  `WEBBOXES_WEBHOOK_SECRET`). The platform's rules decide; the kit only carries the calls.
 - **Local**, otherwise: "the one local user may do everything". Set `WEBBOXES_BOX_NAME` (this box's name) and `PORT` (or
   `WEBBOXES_APP_URL`). Every local box writes one small JSON file into one shared folder (`WEBBOXES_LOCAL_DIR`, default
   `<tmp>/webboxes-local`) and calls the others' HTTP servers directly, on the same routes. No rules, no signatures, no hub process, so use it
   on a laptop only. `createKit({ local: { agent } })` gives a box the stand-in for its agent that `agents.ask` reaches locally at
   `/webboxes/agent`; the platform provider answers that path 404 because its broker reaches agents over A2A.
 
-Not in this first slice: a Cordis provider row (`inject: ['webboxes']`), publishing to npm, identity beyond what the broker passes, and the
-platform's permission question ("may this person do X", FR-009).
+Not in this first slice: a Cordis provider row (`inject: ['webboxes']`), publishing to npm, and custom permissions declared in
+`blend.yaml` (ask with the four built-in permissions above until those come).

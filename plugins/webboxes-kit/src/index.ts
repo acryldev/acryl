@@ -6,6 +6,7 @@ import { type Kit, KitError } from './types.ts'
 
 export { defaultLocalDir, localKit, type LocalOptions } from './local.ts'
 export { platformKit, type PlatformEnv } from './platform.ts'
+export { PERMISSION_TIMEOUT_MS } from './permissions.ts'
 export { AGENT_PATH, EVENTS_PATH, OPERATIONS_PREFIX } from './serve.ts'
 export * from './types.ts'
 
@@ -20,7 +21,12 @@ type Env = Record<string, string | undefined>
 export function createKit(options: { env?: Env; local?: Partial<LocalOptions> } = {}): Kit {
   const env = options.env ?? process.env
   if (env.WEBBOXES_BROKER_URL && env.WEBBOXES_BOX_TOKEN)
-    return platformKit({ brokerUrl: env.WEBBOXES_BROKER_URL, boxToken: env.WEBBOXES_BOX_TOKEN, webhookSecret: env.WEBBOXES_WEBHOOK_SECRET })
+    return platformKit({
+      brokerUrl: env.WEBBOXES_BROKER_URL,
+      boxToken: env.WEBBOXES_BOX_TOKEN,
+      boxId: env.WEBBOX_ID,
+      webhookSecret: env.WEBBOXES_WEBHOOK_SECRET,
+    })
 
   const name = options.local?.name ?? env.WEBBOXES_BOX_NAME
   const url = options.local?.url ?? env.WEBBOXES_APP_URL ?? (env.PORT ? `http://127.0.0.1:${env.PORT}` : undefined)
