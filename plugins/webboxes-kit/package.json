@@ -1,6 +1,6 @@
 {
   "name": "@acryldev/webboxes-kit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The WebBoxes.ai platform kit for Blends: boxes.call, events.publish, events.on, agents.ask and permissions.may, with a platform provider (a box on webboxes.ai) and a local provider (the same Blend on a laptop)",
   "license": "MIT",
   "repository": {
