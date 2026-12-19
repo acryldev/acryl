@@ -74,6 +74,7 @@ body[data-dsh-desktop-platform="darwin"] .acrylBlendsBar { padding-left: 78px; }
 .acrylBlendsIconButton:disabled { opacity: .4; cursor: default; }
 .acrylBlendsIconButton svg { width: 16px; height: 16px; }
 .acrylBlendsSettings { display: contents; }
+.acrylBlendsSettingsFallback { flex: none; display: flex; align-items: center; width: 36px; margin: 8px 0 10px; }
 .acrylBlendsModes { display: flex; border: 1px solid var(--bf-border); border-radius: 7px; overflow: hidden; }
 .acrylBlendsModes button { font-size: 12px; padding: 3px 10px; border: 0; background: transparent; color: var(--bf-dim); cursor: pointer; }
 .acrylBlendsModes button[aria-pressed="true"] { background: var(--bf-accent-dim); color: var(--bf-strong); }

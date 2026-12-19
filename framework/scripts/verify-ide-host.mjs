@@ -108,28 +108,274 @@ try {
     session = await devtools(chrome.port)
     await session.send('Page.enable')
     await session.send('Network.enable')
-    await session.send('Page.navigate', { url })
-    let booted = false
-    let pageText = ''
-    const deadline = Date.now() + 30_000
-    while (Date.now() < deadline) {
-      await sleep(250)
+    const lazyRows = [
+      ['ui-settings-general', '@deepseek-ai/dsh-client-ui-settings-general'],
+      ['ui-settings-models', '@deepseek-ai/dsh-client-ui-settings-models'],
+      ['ui-settings-session-log', '@deepseek-ai/dsh-client-ui-settings-session-log'],
+      ['ui-shortcuts', '@deepseek-ai/dsh-client-ui-shortcuts'],
+      ['ui-trajectory', '@deepseek-ai/dsh-client-ui-trajectory'],
+      ['ui-sidebar-documentpreview', '@deepseek-ai/dsh-client-ui-sidebar-documentpreview'],
+      ['ui-open-in-app', '@deepseek-ai/dsh-client-ui-open-in-app'],
+      ['ui-plan', '@deepseek-ai/dsh-client-ui-plan'],
+    ]
+    const settingsRows = lazyRows.slice(0, 4)
+    const viewerRows = lazyRows.slice(4)
+    const evaluate = async (expression) => {
       const answer = await session.send('Runtime.evaluate', {
-        expression: `({ text: document.body?.innerText ?? '', right: document.querySelector('.acrylBlendsRight') !== null })`,
+        expression,
         returnByValue: true,
+        awaitPromise: true,
       })
-      pageText = answer.result?.result?.value?.text ?? ''
-      const right = answer.result?.result?.value?.right === true
-      if (/Failed to load plugins|web boot:|did not activate|pending \(waiting/iu.test(pageText))
-        fail(`the client boot failed in the browser:\n${pageText.slice(0, 2500)}`)
-      if (right && pageText.includes('DeepSeek')) {
-        booted = true
-        break
+      if (answer.result?.exceptionDetails !== undefined)
+        fail(
+          `the page evaluation failed: ${answer.result.exceptionDetails.exception?.description ?? answer.result.exceptionDetails.text}`,
+        )
+      return answer.result?.result?.value
+    }
+    const requestUrls = () =>
+      session
+        .events()
+        .filter((message) => message.method === 'Network.requestWillBeSent')
+        .map((message) => String(message.params?.request?.url ?? ''))
+    const rowRequestsSince = (rows, start = 0) => {
+      const urls = session
+        .events()
+        .slice(start)
+        .filter((message) => message.method === 'Network.requestWillBeSent')
+        .map((message) => String(message.params?.request?.url ?? ''))
+      return rows.flatMap(([id, pkg]) => {
+        const count = urls.filter((url) => url.includes(`??${pkg}/client.js`)).length
+        return count === 0 ? [] : [{ id, pkg, count }]
+      })
+    }
+    const assertRowsOnce = (rows, phase, start = 0) => {
+      const seen = rowRequestsSince(rows, start)
+      for (const [id, pkg] of rows) {
+        const count = seen.find((item) => item.id === id)?.count ?? 0
+        if (count !== 1)
+          fail(
+            `${phase}: ${id} (${pkg}) was requested ${String(count)} times, expected once; plugin requests:\n${requestUrls()
+              .filter((url) => url.includes('/plugins/??'))
+              .slice(-15)
+              .join('\n')}`,
+          )
       }
     }
-    if (!booted)
-      fail(`the client page did not render the frame in 30 s:\n${pageText.slice(0, 2500)}`)
-    log('the client page boots in headless Chrome with no required client entry pending')
+    const waitFor = async (probe, ms, message, every = 200) => {
+      const end = Date.now() + ms
+      while (Date.now() < end) {
+        const answer = await probe()
+        if (answer) return answer
+        await sleep(every)
+      }
+      const text = await evaluate('document.body?.innerText ?? ""').catch(() => '')
+      fail(`${message}\n${String(text).slice(0, 2500)}`)
+    }
+    const bootPage = async () => {
+      let booted = false
+      let pageText = ''
+      const deadline = Date.now() + 30_000
+      while (Date.now() < deadline) {
+        await sleep(250)
+        const answer = await session.send('Runtime.evaluate', {
+          expression: `({ text: document.body?.innerText ?? '', right: document.querySelector('.acrylBlendsRight') !== null })`,
+          returnByValue: true,
+        })
+        pageText = answer.result?.result?.value?.text ?? ''
+        const right = answer.result?.result?.value?.right === true
+        if (/Failed to load plugins|web boot:|did not activate|pending \(waiting/iu.test(pageText))
+          fail(`the client boot failed in the browser:\n${pageText.slice(0, 2500)}`)
+        if (right && pageText.includes('DeepSeek')) {
+          booted = true
+          break
+        }
+      }
+      if (!booted)
+        fail(`the client page did not render the frame in 30 s:\n${pageText.slice(0, 2500)}`)
+    }
+    const clickGear = async () =>
+      await evaluate(`(() => {
+        const gear = document.querySelector('.acrylBlendsSettings button[aria-label="Settings"]')
+        gear?.click()
+        return gear !== null
+      })()`)
+    const waitForSettingsDialog = async () =>
+      await waitFor(
+        async () =>
+          (await evaluate(
+            `[...document.querySelectorAll('[role=dialog]')].some((dialog) => dialog.querySelector('nav') !== null)`,
+          )) === true,
+        20_000,
+        'Settings did not open after lazy-loading group A',
+      )
+    const pressEscape = async () => {
+      for (const type of ['keyDown', 'keyUp'])
+        await session.send('Input.dispatchKeyEvent', {
+          type,
+          key: 'Escape',
+          code: 'Escape',
+          windowsVirtualKeyCode: 27,
+          nativeVirtualKeyCode: 27,
+        })
+    }
+    const openShortcutReference = async () => {
+      const clicked = await waitFor(
+        async () =>
+          (await evaluate(`(() => {
+            const button = [...document.querySelectorAll('[role=dialog] button')]
+              .find((candidate) => ['Edit shortcuts', '编辑快捷键'].includes((candidate.getAttribute('aria-label') ?? '').trim()))
+            button?.click()
+            return button !== undefined
+          })()`)) === true,
+        10_000,
+        'Settings has no Shortcuts row from lazy group A',
+      )
+      if (!clicked) fail('Settings has no Shortcuts row after group A loaded')
+      return await waitFor(
+        async () => {
+          const text = await evaluate('document.body?.innerText ?? ""')
+          return /Find a file/u.test(text) && /Keyboard shortcuts|快捷键/u.test(text)
+            ? text
+            : undefined
+        },
+        10_000,
+        'the Shortcuts reference modal did not render',
+      )
+    }
+    const closeSettings = async () => {
+      await pressEscape()
+      await sleep(300)
+      await pressEscape()
+      await sleep(500)
+      await waitFor(
+        async () =>
+          (await evaluate(
+            `![...document.querySelectorAll('[role=dialog]')].some((dialog) => dialog.querySelector('nav') !== null)`,
+          )) === true,
+        5_000,
+        'Settings did not close after Escape',
+      )
+    }
+
+    await session.send('Page.navigate', { url })
+    await bootPage()
+    const initialBoot = await evaluate(
+      'window.__DSH_BOOT__?.entries?.map((entry) => entry.id) ?? []',
+    )
+    for (const [id, pkg] of lazyRows)
+      if (initialBoot.includes(pkg))
+        fail(`lazy client row ${id} (${pkg}) was in the first boot graph`)
+    if (rowRequestsSince(lazyRows).length > 0)
+      fail(
+        `a lazy client row was requested on first paint: ${JSON.stringify(rowRequestsSince(lazyRows))}`,
+      )
+    log(
+      'the client page boots in headless Chrome with no required client entry pending and excludes the 8 lazy rows',
+    )
+
+    const origin = new URL(url).origin
+    const unauthenticated = await fetch(`${origin}/api/acryl-frame/client-rows`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids: [lazyRows[0][0]] }),
+    })
+    if (unauthenticated.status !== 401)
+      fail(
+        `the ensure route answered ${String(unauthenticated.status)} without the frame cookie, expected 401`,
+      )
+    const invalidId = await evaluate(`fetch('/api/acryl-frame/client-rows', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids: ['ui-chat'] }),
+    }).then(async (response) => ({ status: response.status, text: await response.text() }))`)
+    if (invalidId?.status !== 400)
+      fail(`the ensure route accepted an id outside the lazy set: ${JSON.stringify(invalidId)}`)
+    if (rowRequestsSince(lazyRows).length > 0)
+      fail('an unauthenticated or non-lazy ensure request enabled a lazy client row')
+    log('the ensure route refuses unauthenticated (401) and non-lazy ids (400) and enables nothing')
+
+    if ((await clickGear()) !== true) fail('the top bar has no Settings gear on first paint')
+    await waitForSettingsDialog()
+    await waitFor(
+      async () => rowRequestsSince(settingsRows).length === settingsRows.length,
+      10_000,
+      'Settings did not load all group A rows',
+    )
+    assertRowsOnce(settingsRows, 'Settings first use')
+    if (rowRequestsSince(viewerRows).length > 0)
+      fail(`viewer rows loaded on Settings use: ${JSON.stringify(rowRequestsSince(viewerRows))}`)
+    const beforeViewers = await openShortcutReference()
+    if (/Open locally|在本地打开/u.test(beforeViewers))
+      fail('Open in app shortcut rendered before group B loaded')
+    await closeSettings()
+    log('Settings loads group A once and renders Models and the Shortcuts reference')
+
+    await evaluate(`document.querySelector('.acrylBlendsPlus')?.click()`)
+    await sleep(350)
+    const chatItemClicked = await evaluate(`(() => {
+      const item = [...document.querySelectorAll('[role=menuitem],button,[role=button]')]
+        .find((candidate) => {
+          const text = (candidate.innerText ?? '').trim()
+          return text.startsWith('Chat') && text.includes('a new chat')
+        })
+      item?.click()
+      return item !== undefined
+    })()`)
+    if (chatItemClicked !== true) fail('the + menu has no Chat item to trigger viewer rows')
+    await waitFor(
+      async () => rowRequestsSince(viewerRows).length === viewerRows.length,
+      15_000,
+      'first chat use did not load group B rows',
+    )
+    assertRowsOnce(viewerRows, 'first chat use')
+    assertRowsOnce(settingsRows, 'after first chat use')
+    const pageAfterViewers = await evaluate('document.body?.innerText ?? ""')
+    if (
+      /Failed to load plugins|web boot:|did not activate|pending \(waiting/iu.test(pageAfterViewers)
+    )
+      fail(`group B left a client entry pending:\n${pageAfterViewers.slice(0, 2500)}`)
+    await clickGear()
+    await waitForSettingsDialog()
+    const afterViewers = await openShortcutReference()
+    if (!/Open locally|在本地打开/u.test(afterViewers))
+      fail('Open in app shortcut did not render after group B loaded')
+    assertRowsOnce(settingsRows, 'after reopening Settings')
+    await closeSettings()
+    log('first chat use loads group B once and Open in app renders in the Shortcuts reference')
+
+    await evaluate('window.__lazyTestMarker = true')
+    const reloadStart = session.events().length
+    await session.send('Page.reload')
+    await waitFor(
+      async () => (await evaluate('window.__lazyTestMarker === undefined')) === true,
+      20_000,
+      'the page reload did not replace the page',
+    )
+    await bootPage()
+    const afterReloadBoot = await evaluate(
+      'window.__DSH_BOOT__?.entries?.map((entry) => entry.id) ?? []',
+    )
+    for (const [id, pkg] of lazyRows)
+      if (afterReloadBoot.includes(pkg))
+        fail(`lazy client row ${id} (${pkg}) stayed enabled after reload`)
+    if (rowRequestsSince(lazyRows, reloadStart).length > 0)
+      fail(
+        `lazy rows loaded before first use after reload: ${JSON.stringify(rowRequestsSince(lazyRows, reloadStart))}`,
+      )
+    log('a page reload resets the lazy disabled flags: the new boot graph excludes all 8 rows')
+
+    const reloadSettingsStart = session.events().length
+    if ((await clickGear()) !== true) fail('the top bar has no Settings gear after reload')
+    await waitForSettingsDialog()
+    await waitFor(
+      async () =>
+        rowRequestsSince(settingsRows, reloadSettingsStart).length === settingsRows.length,
+      10_000,
+      'Settings did not lazy-load group A after reload',
+    )
+    assertRowsOnce(settingsRows, 'Settings after reload', reloadSettingsStart)
+    await closeSettings()
+    log('Settings lazy-loads group A once again after reload')
   } finally {
     session?.close()
     if (chrome !== undefined) await stopChrome(chrome.child)

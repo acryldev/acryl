@@ -71,6 +71,8 @@ export function frameControl(view: FrameControlView, doc: Document = document): 
         case 'build': case 'preview': view.setMode(request.action); break
         case 'settings': {
           if (!stateOf(view, doc).settings) win.dispatchEvent(new Event(OPEN_SETTINGS_EVENT))
+          // Settings rows are lazy group A; the first open can wait for them to load and the shell to bind.
+          for (let tries = 0; tries < 100 && !stateOf(view, doc).settings; tries += 1) await settle(win)
           if (request.section === undefined) { await settle(win); break }
           const wanted = request.section.trim().toLowerCase()
           // The section list renders with the dialog: try for a moment.

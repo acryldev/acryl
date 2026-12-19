@@ -29,6 +29,7 @@ import type { FrameTools } from './tools.ts'
 import type { DesktopApp } from './desktop-app.ts'
 import { clampPanelWidth, resolvePanelWidths, type PanelSide } from './panel-resize.ts'
 import type { ThemeSwitch } from './theme-switch.ts'
+import { GearIcon, type SettingsLauncherBridge } from './SettingsLauncher.tsx'
 
 export interface BlendsFrameInjected {
   readonly layout: DesktopLayoutState
@@ -60,6 +61,8 @@ export interface BlendsFrameInjected {
   readonly switchRequests: SwitchRequests
   /** A desktop product's app (`./desktop-app.ts`): the bar shows the name the person gave it. */
   readonly desktop?: DesktopApp
+  /** The Settings shell bridge: lazy group A loads on the first click of the top-bar gear. */
+  readonly settingsLauncher: SettingsLauncherBridge
 }
 
 export type BlendsFrameProps = PropsRuntime<'root'> & PropsRenderSlots<'main' | 'rightbar' | 'shell.overlay' | 'sidebar.settings' | 'workspace.session.action'> & BlendsFrameInjected
@@ -154,13 +157,14 @@ const SelectIcon = () => (
   </svg>
 )
 
-export function BlendsFrame({ layout, sidebar, canvas, selection, frameState, appReload, presence, view, themeSwitch, chats, versions, gitSync, tabs, tools, agents, feedback, branches, branchChats, switchRequests, desktop, renderSlot }: BlendsFrameProps) {
+export function BlendsFrame({ layout, sidebar, canvas, selection, frameState, appReload, presence, view, themeSwitch, chats, versions, gitSync, tabs, tools, agents, feedback, branches, branchChats, switchRequests, desktop, settingsLauncher, renderSlot }: BlendsFrameProps) {
   const state = useStore(frameState)
   const label = useStore(desktop ?? NO_DESKTOP)?.name
   const appError = useStore(appReload).error
   const watching = useStore(presence ?? NO_PRESENCE).me?.level === 1
   const frameView = useStore(view)
   const scheme = useStore(themeSwitch)
+  const settings = useStore(settingsLauncher)
   const activePanelId = useSyncExternalStore(layout.panelInfo.subscribe, () => layout.panelInfo.getSnapshot().activePanelId)
   // DSH's right sidebar asks the layout to show it (a plan, a changes review); the right panel answers with its Panel tab.
   const details = useMemo(() => ({
@@ -315,8 +319,26 @@ export function BlendsFrame({ layout, sidebar, canvas, selection, frameState, ap
         >
           {scheme === 'dark' ? <SunIcon /> : <MoonIcon />}
         </button>
-        {/* DSH's Settings: its slot draws the launcher (the gear, ./SettingsLauncher.tsx) and the modal it opens. */}
-        <span className="acrylBlendsSettings">{renderSlot('sidebar.settings', { wide: false })}</span>
+        {/* DSH's Settings: its slot draws the launcher (the gear, ./SettingsLauncher.tsx) and the modal it opens. Until group A loads, the
+            frame's own gear sits in the same place; its click loads the Settings rows and opens the shell as soon as it binds. */}
+        <span className="acrylBlendsSettings">
+          {!settings.mounted && (
+            <span className="acrylBlendsSettingsFallback">
+              <button
+                type="button"
+                className="acrylBlendsIconButton"
+                aria-label="Settings"
+                title="Settings"
+                aria-haspopup="dialog"
+                aria-expanded={false}
+                onClick={() => { settingsLauncher.requestOpen() }}
+              >
+                <GearIcon />
+              </button>
+            </span>
+          )}
+          {renderSlot('sidebar.settings', { wide: false })}
+        </span>
         <button
           type="button"
           className="acrylBlendsIconButton"

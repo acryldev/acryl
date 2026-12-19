@@ -31,7 +31,7 @@ import { BranchChatsStore, createBranchChatsApi } from './branch-chats.ts'
 import { createFeedbackApi, feedbackTask } from './feedback.ts'
 import { installFrameView } from './frame-view.ts'
 import { attachDraft, draftInChat } from './chat-draft.ts'
-import type { FeedbackPort } from './LeftPanel.tsx'
+import type { ChatsPort, FeedbackPort } from './LeftPanel.tsx'
 import { appPluginRow, createAppPluginsApi, framePluginRow, type NavigatorPlugin } from './plugins-navigator.ts'
 import { PluginsSection } from './PluginsSection.tsx'
 import { createRegistryApi } from './registry-api.ts'
@@ -44,7 +44,8 @@ import { NameYourApp } from './NameYourApp.tsx'
 import { SelectionChip, type SelectionChipInjected } from './SelectionChip.tsx'
 import { SelectionStore, armSelection, carriesSelection, disarmSelection, handOffSelection } from './selection.ts'
 import { SettingsExpand } from './SettingsExpand.tsx'
-import { createSettingsLauncher } from './SettingsLauncher.tsx'
+import { createSettingsLauncher, OPEN_SETTINGS_EVENT, SettingsLauncherBridge } from './SettingsLauncher.tsx'
+import { ensureViewerRows } from './lazy-rows.ts'
 import { installFrameStyles } from './styles.ts'
 import { inspectCordisContext } from '../graph-inspect.ts'
 import { createGraphApi } from './graph-api.ts'
@@ -138,6 +139,23 @@ export function apply(ctx: ClientContext): void {
       return active?.kind === 'chat' && active.session !== undefined && active.branch === checkedOut() ? active.session : undefined
     },
   })
+  const settingsLauncher = new SettingsLauncherBridge()
+  const requestViewers = (): void => {
+    void ensureViewerRows().catch((error: unknown) => {
+      console.error('@acryldev/blends-frame: viewer rows could not be loaded', error)
+    })
+  }
+  // User-facing chat actions are the first use of the viewer surfaces; the frame's own reconcile calls `chats` directly and must not load them.
+  const uiChats: ChatsPort = {
+    getSnapshot: () => chats.getSnapshot(),
+    subscribe: listener => chats.subscribe(listener),
+    open: (id) => { requestViewers(); chats.open(id) },
+    create: async () => { requestViewers(); return chats.create() },
+    startChat: async () => { requestViewers(); return chats.startChat() },
+    openPrimary: (exclude) => { requestViewers(); chats.openPrimary(exclude) },
+    show: (id) => { requestViewers(); chats.show(id) },
+    closeChat: (id, tabbed, prefer) => { chats.closeChat(id, tabbed, prefer) },
+  }
   const versionsApi = createVersionsApi()
   const sharedVersionsApi = createSharedVersionsApi()
   const branchesApi = createBranchesApi()
@@ -203,6 +221,11 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => installFrameView(canvas, view), '@acryldev/blends-frame: the app page view')
   // The frame's own panels, mode and Settings for the agent (the door's frame verb), reached from the canvas page as window.parent.
   ctx.effect(() => installFrameControl(view), '@acryldev/blends-frame: frame control')
+  ctx.effect(() => {
+    const listener = (): void => { settingsLauncher.requestOpen() }
+    window.addEventListener(OPEN_SETTINGS_EVENT, listener)
+    return () => { window.removeEventListener(OPEN_SETTINGS_EVENT, listener) }
+  }, '@acryldev/blends-frame: open Settings on the desktop event')
   // DSH's right sidebar (`dsh-client-ui-sidebar-right`) is drawn inside the right panel's Panel tab: each page opened in it brings the tab forward, and
   // closing the tab collapses the sidebar, which DSH's controller owns. Until the sidebar is mounted there is nothing to collapse.
   let sidebarRight: Pick<ClientContext['sidebarRight'], 'isExpanded' | 'toggleExpanded'> | undefined
@@ -210,7 +233,10 @@ export function apply(ctx: ClientContext): void {
   ctx.inject(['sidebarRight'], (child) => {
     child.effect(() => {
       sidebarRight = child.sidebarRight
-      const stop = watchSidebarOpens(child.sidebarRight, () => { for (const listener of sidebarOpens) listener() })
+      const stop = watchSidebarOpens(child.sidebarRight, () => {
+        requestViewers()
+        for (const listener of sidebarOpens) listener()
+      })
       return () => {
         stop()
         sidebarRight = undefined
@@ -219,7 +245,10 @@ export function apply(ctx: ClientContext): void {
   })
   const sidebar: SidebarPort = {
     close: () => { if (sidebarRight?.isExpanded() === true) sidebarRight.toggleExpanded() },
-    expand: () => { if (sidebarRight?.isExpanded() === false) sidebarRight.toggleExpanded() },
+    expand: () => {
+      requestViewers()
+      if (sidebarRight?.isExpanded() === false) sidebarRight.toggleExpanded()
+    },
     onOpened: (listener) => {
       sidebarOpens.add(listener)
       return () => { sidebarOpens.delete(listener) }
@@ -387,7 +416,7 @@ export function apply(ctx: ClientContext): void {
       console.error('@acryldev/blends-frame: Settings > Agents could not be loaded', cause)
     })
   }
-  ctx.slots.inject('settings.launcher', () => ctx.slots.register({ name: 'settings.launcher' }, createSettingsLauncher(openAgentsSettings)))
+  ctx.slots.inject('settings.launcher', () => ctx.slots.register({ name: 'settings.launcher' }, createSettingsLauncher(openAgentsSettings, settingsLauncher)))
 
   // Settings → Plugins: the app's plugins, each with its switch, and the frame's own; the Host starts the app's plugins again after a switch.
   const appPlugins = createAppPluginsApi()
@@ -537,6 +566,40 @@ export function apply(ctx: ClientContext): void {
 
   ctx.inject(['sessions'], (child) => {
     child.effect(() => chats.watch(child.sessions), '@acryldev/blends-frame: chats follow the sessions')
+    child.effect(() => {
+      const list = child.sessions.list
+      type Summary = { readonly running?: boolean; readonly blank?: boolean; readonly retainedBy?: { readonly mainView?: number } }
+      const read = () => {
+        const state = list.getSnapshot()
+        const summaries = state.byId as Readonly<Record<string, Summary | undefined>>
+        const running = new Set(state.ids.filter(id => summaries[id]?.running === true))
+        const current = state.ids.find(id => (summaries[id]?.retainedBy?.mainView ?? 0) > 0)
+        return { populated: state.ids.length > 0, running, current, blank: current === undefined ? undefined : summaries[current]?.blank }
+      }
+      const start = read()
+      let initialized = start.populated
+      let previousRunning = start.running
+      let previousCurrent = start.current
+      let previousBlank = start.blank
+      const stop = list.subscribe(() => {
+        const next = read()
+        if (!initialized) {
+          initialized = true
+          previousRunning = next.running
+          previousCurrent = next.current
+          previousBlank = next.blank
+          return
+        }
+        const startedTurn = [...next.running].some(id => !previousRunning.has(id))
+        const openedNonblank = next.current !== previousCurrent && next.current !== undefined && next.blank === false
+        const becameNonblank = next.current === previousCurrent && previousBlank === true && next.blank === false
+        previousRunning = next.running
+        previousCurrent = next.current
+        previousBlank = next.blank
+        if (startedTurn || openedNonblank || becameNonblank) requestViewers()
+      })
+      return () => { stop() }
+    }, '@acryldev/blends-frame: load viewers on first chat use')
   })
 
   // Who asked each turn in a shared box: the send gesture tells the Host (./SpeakerNote.tsx), the line under the answer says it (./AskedBy.tsx).
@@ -636,7 +699,7 @@ export function apply(ctx: ClientContext): void {
       presence,
       view,
       themeSwitch,
-      chats,
+      chats: uiChats,
       versions: {
         log: (path: string) => versionsApi.log(path),
         // Every version is a captured snapshot: a plugin folder without a row gets one, and the lock is written, before the commit. A capture
@@ -661,6 +724,7 @@ export function apply(ctx: ClientContext): void {
       feedback,
       branchChats,
       switchRequests,
+      settingsLauncher,
       ...(desktop === undefined ? {} : { desktop }),
       branches: {
         api: branchesApi,

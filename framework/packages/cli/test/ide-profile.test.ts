@@ -15,6 +15,8 @@ import {
   DRIVER_ROWS,
   FRAME_PACKAGES,
   ideProfilePlan,
+  LAZY_CLIENT_ROW_IDS,
+  LAZY_CLIENT_ROWS,
   ownedOf,
   planIdeProfileWrite,
   profileNameFor,
@@ -184,6 +186,37 @@ test("the chat view's rows are mounted, so an answer and its tool calls are draw
   const script = ideProfilePlan(input).hostScript
   assert.match(script, /const agentRows = \[/u)
   assert.match(script, /\.\.\.agentRows,/u)
+})
+
+test('the lazy DSH client rows (Settings panes and viewers) stay disabled at boot until the launcher enables them', () => {
+  assert.deepEqual(LAZY_CLIENT_ROW_IDS, [
+    'ui-settings-general',
+    'ui-settings-models',
+    'ui-settings-session-log',
+    'ui-shortcuts',
+    'ui-trajectory',
+    'ui-sidebar-documentpreview',
+    'ui-open-in-app',
+    'ui-plan',
+  ])
+  assert.deepEqual(
+    LAZY_CLIENT_ROWS.map((row) => row.id),
+    [...LAZY_CLIENT_ROW_IDS],
+  )
+  for (const id of LAZY_CLIENT_ROW_IDS)
+    assert.ok(
+      CLIENT_ROWS.some((row) => row.id === id),
+      `${id} stays in CLIENT_ROWS`,
+    )
+  const script = ideProfilePlan(input).hostScript
+  assert.match(script, /const lazyClientRowIds = \[/u)
+  assert.match(
+    script,
+    /clientRows\.map\(\(row\) => lazyClientRowIds\.includes\(row\.id\) \? \{ \.\.\.row, disabled: true \} : row\)/u,
+  )
+  assert.match(script, /\.post\("\/client-rows"/u)
+  assert.match(script, /webserver\/request/u)
+  assert.match(script, /setLazyDisabled\(true\)/u)
 })
 
 test('the frame router reads /app/ as /app, so the app root answers with or without the slash', () => {
