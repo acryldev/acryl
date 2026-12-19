@@ -44,6 +44,7 @@ import {
 } from '@deepseek-ai/dsh-app-boot'
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import { DEFAULT_PROFILE_BUNDLES, PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
+export { DEFAULT_PROFILE_BUNDLES, PROFILE_TEMPLATES }
 import { homePluginsDir } from '@acryldev/plugin-hub-core'
 import { provideAcrylTools } from './engine-tools.ts'
 import * as acrylWebService from '@acryldev/web'

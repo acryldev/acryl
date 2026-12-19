@@ -307,16 +307,15 @@ function AppsView(props: AppsViewProps): ReactNode {
       {props.apps.length === 0
         ? <p className="acrylHomeNote">No apps of your own yet. Press + New app to make one, or Add a folder to list one you already have.</p>
         : shown.length === 0 ? <p className="acrylHomeNote">No app matches.</p> : null}
-      {current === undefined ? null : <Detail api={props.api} app={current} onStart={props.onStart} onUpdate={props.onUpdate} onBuild={props.onBuild} onTeamRelease={props.onTeamRelease} onStop={props.onStop} onRemove={props.onRemove} onApplications={props.onApplications} openExternal={props.openExternal} />}
+      {current === undefined ? null : <Detail key={current.id} api={props.api} app={current} onStart={props.onStart} onUpdate={props.onUpdate} onBuild={props.onBuild} onTeamRelease={props.onTeamRelease} onStop={props.onStop} onRemove={props.onRemove} onApplications={props.onApplications} openExternal={props.openExternal} />}
     </div>
   )
 }
 
 function Detail({ api, app, onStart, onUpdate, onBuild, onTeamRelease, onStop, onRemove, onApplications, openExternal }: { api: LauncherApi, app: AppView, onStart: (id: string) => Promise<boolean>, onUpdate: (id: string) => Promise<boolean>, onBuild?: ((id: string) => Promise<boolean>) | undefined, onTeamRelease?: ((id: string) => Promise<boolean>) | undefined, onStop: (id: string) => Promise<boolean>, onRemove: (id: string) => Promise<boolean>, onApplications: (id: string, on: boolean) => Promise<boolean>, openExternal: (url: string) => void }): ReactNode {
   const running = app.state === 'running' || app.state === 'starting'
+  // Keyed by app id by the list above, so another app's detail mounts with its share closed.
   const [sharing, setSharing] = useState(false)
-  // Another app's detail starts with its share closed.
-  useEffect(() => { setSharing(false) }, [app.id])
   return (
     <div className="acrylHomePanel" aria-live="polite">
       <div className="acrylHomePanelTop">

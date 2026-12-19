@@ -142,7 +142,6 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { provideCmdline } from '@deepseek-ai/dsh-cmdline'
-import { DEFAULT_PROFILE_BUNDLES, PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
 import {
   boot,
   composeEntries,
@@ -153,7 +152,7 @@ import {
   type RuntimeResolution,
 } from '@deepseek-ai/dsh-app-boot'
 
-import { createProfileRuntimeResolution } from './engine-dsh.ts'
+import { DEFAULT_PROFILE_BUNDLES, PROFILE_TEMPLATES, createProfileRuntimeResolution } from './engine-dsh.ts'
 import { selectInstance, type AppInstance } from './instance/index.ts'
 import { materializeProfilePackage, type CodingCapabilities } from './engine-dsh.ts'
 import { installAcrylWorkspaceStatusTool } from './plugin-acryl-workspace-status.ts'

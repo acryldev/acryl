@@ -276,7 +276,10 @@ for (const preset of ['standard', 'ptc', 'minimal', 'cordis']) {
 // eight lines, none new) are counted for the first time. Routing them through @acryldev/ui's seam is its own task.
 // One deliberate raise (2026-12-11): total 77 to 78 and outside the seam 47 to 48 for `plugins/session-move/src/cli.ts`, `acryl cloud`'s terminal command. Its sole
 // capability is to open the person's own DSH session storage (`@deepseek-ai/dsh-session-persistence-jsonl`) to move a session; it has no engine to reach it through.
-const DSH_IMPORT_CEILING = { total: 78, outsideSeam: 48 }
+// One deliberate raise (DSH 0.3.0-rc.4, 2026-12-19): total 78 to 79, outside the seam unchanged at 48. DSH 0.3 moved DEFAULT_PROFILE_BUNDLES and
+// PROFILE_TEMPLATES from dsh-app-boot (already imported by engine-dsh) into the new @deepseek-ai/dsh-official-bundles package; the runtime re-exports
+// them from the engine seam so index.ts adds no direct import.
+const DSH_IMPORT_CEILING = { total: 79, outsideSeam: 48 }
 const SEAM_FILES = [
   /^runtime\/harness-runtime\/src\/engine-[a-z-]+\.ts$/,
   /^runtime\/web\/src\/index\.ts$/,
