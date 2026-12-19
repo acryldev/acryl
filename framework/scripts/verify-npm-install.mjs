@@ -35,6 +35,18 @@ const env = {
 delete env.npm_config_legacy_peer_deps
 delete env.NPM_CONFIG_LEGACY_PEER_DEPS
 
+/** Whether a dotted version is at least a dotted minimum, ignoring prerelease suffixes. */
+function atLeast(version, minimum) {
+  const held = String(version).split(/[.+-]/u).map(Number)
+  const floor = minimum.split('.').map(Number)
+  for (let index = 0; index < 3; index += 1) {
+    const left = held[index] ?? 0
+    const right = floor[index] ?? 0
+    if (left !== right) return left > right
+  }
+  return true
+}
+
 /** Run npm/pnpm; npm and pnpm are .cmd files on Windows and need the shell. */
 function run(command, args, cwd) {
   const result = spawnSync(command, args, {
@@ -113,6 +125,19 @@ try {
   const skill = JSON.parse(
     readFileSync(join(app, 'node_modules', 'skill-mcp-manager', 'package.json'), 'utf8'),
   )
+  const mcpServerManifest = join(
+    app,
+    'node_modules',
+    '@modelcontextprotocol',
+    'server',
+    'package.json',
+  )
+  if (!existsSync(mcpServerManifest))
+    fail('@modelcontextprotocol/server was not installed in the app')
+  const mcpServer = JSON.parse(readFileSync(mcpServerManifest, 'utf8')).version
+  if (!atLeast(mcpServer, '2.3.0'))
+    fail(`@modelcontextprotocol/server installed as ${String(mcpServer)}, below 2.3.0`)
+  log(`@modelcontextprotocol/server ${mcpServer} >= 2.3.0`)
   log(
     `my-app installed with npm: ${pinned.length} @acryldev packages from packed tarballs, skill-mcp-manager ${skill.version}`,
   )

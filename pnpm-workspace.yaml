@@ -36,6 +36,8 @@ overrides:
   koffi: 3.1.5
   # 2026-12-17 Dependabot: @deepseek-ai/dsh-mcp-client pins @modelcontextprotocol/client 2.0.0 exactly; ^2.3.0 carries the OAuth/redirect fixes (GHSA-6qxp-vccf-f47h, GHSA-6prh-2h8m-c8cw).
   '@modelcontextprotocol/client': ^2.3.0
+  # 2026-12-19 Dependabot: @deepseek-ai/dsh-cua-mcp@0.3.0-rc.4 pins @modelcontextprotocol/server 2.2.0 exactly; ^2.3.0 fixes the MCP server advisories (#197, #198, #199).
+  '@modelcontextprotocol/server': ^2.3.0
   # Nothing loads DeepSeek Harness's native internals add-on: ACRYL's profile resolution (runtime/harness-runtime/src/profile-resolution)
   # runs on Node's public module hooks, and the Cordis Loader falls back to plain import() without it. The add-on accepts only the Electron
   # builds named in its binary, so leaving it installed would tie Desktop to them again.

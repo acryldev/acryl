@@ -21,6 +21,7 @@ import {
   planIdeProfileWrite,
   profileNameFor,
 } from '../src/ide-profile.ts'
+import { FRAME_MCP_SERVER_VERSION } from '../src/pnpm-settings.ts'
 
 const cleanups: Array<() => void> = []
 afterEach(() => {
@@ -102,6 +103,7 @@ test("the frame leaves DSH's Office converter out: its row is off and npm instal
     manifest.overrides['@deepseek-ai/cordis'],
     manifest.dependencies['@deepseek-ai/cordis'],
   )
+  assert.equal(manifest.overrides['@modelcontextprotocol/server'], FRAME_MCP_SERVER_VERSION)
   for (const name of OMITTED_PACKAGES)
     assert.equal(manifest.overrides[name], `npm:${OMIT_PLACEHOLDER}`)
   assert.ok(OMITTED_PACKAGES.includes('@deepseek-ai/libreoffice-kit-darwin-arm64'))

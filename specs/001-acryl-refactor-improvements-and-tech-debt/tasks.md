@@ -572,6 +572,73 @@ The owner, after two frozen windows: "If there is something identified as smelly
   - **Status (2026-12-19): Open.** Landed in main: first-page brotli/gzip compression and immutable hashed assets (`a63933ee4`), weak ETag/304 on compressed responses (`e3576a997`), and stopping publication of source maps, tests and TypeScript sources from `@acryldev` packages (`22216ec7d`..`b9338df69`; frame core packages keep their `src/**` and build files for `acrylblends own`, spec 052 D18/T068). Minifying the `@acryldev` browser client bundles is on `feat/t101-minify-client-bundles`. The plugin graph and cytoscape are a lazy package-local chunk on `feat/t101-lazy-graph` (`5d04a5fc`): `lib/client.GraphView.js` (462,847 B, `require.async`) loads only when Settings > Plugins > Graph opens, the entry dropped 1,153,755 -> 691,291 B (691,976 B after T107), the first-page combo 6,733,421 -> 6,271,642 B decoded / 1,414,496 -> 1,267,154 B brotli, total first-page wire 2,247,196 -> 2,105,486 B, the Graph tab fetched the chunk once (br 144,984 B wire, immutable, 208 fibers / 403 relations) and a missing chunk (404) showed the fallback alert; npm tarball, verify-frame-publish staging and an app's own `acrylblends own blends-frame` build all carry and serve it (`proof/t101-lazy-graph-proof.md`). Full z370n gate green on `e3c41f4f`. Remaining: the upstream DSH request below; box-image items go to the WebBoxes worker. Phase 1 measurement is done (`measurement-acryl-new.md`, `measurement-app-weight.md`), phase 2 in `measurement-box-and-app-2026-12-18.md`; Electron on-demand landed in `9e29cd4a0`, `42c11f853`, `b2c2a7d59`.
   - **Upstream request (2026-12-19): minify the DSH client bundles.** The first page's `/plugins/??...&rev=` combo is 7,920,147 B of 57 unminified plugin bundles: 9 `@acryldev` bundles 2.72 MB (34.5%) and 47 `@deepseek-ai` bundles 5.13 MB (65.0%), plus `skill-mcp-manager` 40,892 B. ACRYL minifies its 9 bundles at build (`feat/t101-minify-client-bundles`): real boot on a fresh tarball-installed app took the combo from 7,924,710 to 6,733,421 B decoded (-1,191,289 B, -15.0%) and from 1,584,225 to 1,414,498 B brotli (-169,727 B, -10.7%); first-visit wire 2,014,953 to 1,845,214 B (-8.4%). Minifying the whole combo with rolldown/oxc measures 7,920,147 B to about 4.10 MB (-48%) and brotli q4 1,583,379 to 1,036,488 B (-34.5%, -547 KB). Ask upstream DSH to enable minification in its client bundle build (keeping the loader's `require`/`module`/`exports` names, as tsdown `minify: { mangle: { reserved: ['require', 'module', 'exports'] } }` does here); the biggest of those bundles are `dsh-client-ui-conversation` 716,146 B, `ui-chat` 565,328 B, `api-remotes` 512,686 B, `ui-trajectory` 421,616 B, `ui-sidebar-right` 331,059 B, `ui-sidebar-documentpreview` 269,081 B and `ui-workspace` 200,012 B. No ACRYL-side runtime minifier: shipping one would add its weight to every app and box (against T101) and cost about 233 ms per combo on first request.
   - **Upstream request (2026-12-19): coalesce `agentPresets/list` across ui-agent-preset stores.** A fresh blank app calls `agentPresets/list` 4 times (three independent `ui-agent-preset` stores plus the first `connection/reset` refresh; 165 B decoded / 339 B wire each) and `settings/describe` twice (eager settings mirror plus first-reset rerun, deliberate per DSH `startup-rpc-budget.e2e.ts`). ACRYL is not patching DSH: the calls start after first paint (FCP median 78 ms vs RPC starts 162-301 ms), an optimistic frame-side cache simulation (4->1 and 2->1) moved frame-ready 302.9 -> 288.5 ms (within run noise) and saved ~7.3 KB of 1,680,232 B wire (0.4%), and a safe generation-aware cache only reaches 4->2 (678 B); measured in the design note `design-dsh-0.3-client-lazy-rows.md`. Ask upstream DSH for one shared roster read (or client single-flight) across the agent-preset stores; keep `settings/describe` at 2.
+  - **Upstream request (2026-12-19): bump `@modelcontextprotocol/server` to 2.3.0+ in `@deepseek-ai/dsh-cua-mcp`.** `@deepseek-ai/dsh-cua-mcp@0.3.0-rc.4` pins `@modelcontextprotocol/server` 2.2.0 exactly (Dependabot #197, #198, #199; fixed 2.3.0). ACRYL carries `@modelcontextprotocol/server ^2.3.0` as a root `pnpm-workspace.yaml` override, as npm `overrides` in every generated/upgraded app's `package.json` (and app `pnpm-workspace.yaml` via the same `frameOverrides()`), and asserts the installed version is >=2.3.0 in `framework/scripts/verify-npm-install.mjs`; DSH should widen its pin so DSH's own profiles do too. Control Center and ADE pin their own trees and need the same override (worker 3).
+  - **Upstream request (2026-12-19): adapt `@deepseek-ai/dsh-upstream-skills@0.3.0-rc.4` to tar 8 so `tar` can move off 7.5.24 to 8.0.2+.** Dependabot #200-#213, #214-#221 (21 high + 1 medium) are fixed only in tar 8.0.0/8.0.2; no 7.x fix exists. Exact failure with `tar@8.1.10` (and 8.0.2 has the same API): `@deepseek-ai/dsh-upstream-skills` `src/archive.ts` does `const { t: list } = await import('tar')`, `const parser = list({ strict: true, onReadEntry })`, `await pipeline(archive, parser)`; tar 8's `list`/`t` is `(options, files?) => Promise<void>`, requires `file` or `fs` (or `input`), and no longer returns a stream parser, so it throws `TypeError: The "streams" argument must be specified` (`ERR_MISSING_ARGS`) in `pipeline` and rejects `TypeError: list needs input, or file and fs`. Root cause: tar 8 changed `list()` from a streaming parser to a Promise-based reader. ACRYL does not override `tar` until this is fixed.
+    Ready suggestion for `src/archive.ts` using tar 8's streaming `Parser` class (present in 8.1.10; `strict: true` maps to `ParserOptions.strict`, and old `onReadEntry` is replaced by `Parser.next()` events `entry` / `body` / `entryEnd` / `end`; `Parser` does not decompress, so pair it with `createGunzip()`). Tested locally on the real pinned Tencent Meeting archive (`TencentCloud/tencentmeeting-cli@fae35f62615d2b9edf2fa3683957bbaab872e00b`): extracted 12 kept files / 190,307 bytes with SHA-256 `67226c613c4e0ac4013b2dec9b5c1d11d445d0e067f8cee787de7bff95745caf`, matching the pinned set:
+    ```ts
+    import { compose, type Readable } from 'node:stream'
+    import { createGunzip } from 'node:zlib'
+    import { Parser, type ParseEvent } from 'tar'
+    // Keep FILE_TYPES, isKept and UpstreamSkillSelection from this file.
+    export async function readArchive(archive: Readable, selection: UpstreamSkillSelection, maxBytes: number): Promise<Map<string, Buffer>> {
+      const files = new Map<string, Buffer>()
+      const seen = new Set<string>()
+      let root: string | undefined
+      let bytes = 0
+      let current: { path: string; chunks: Buffer[] } | undefined
+      const parser = new Parser({ strict: true })
+      const onEvent = (event: ParseEvent): void => {
+        if (event.type === 'entry') {
+          const entry = event.entry
+          const segments = entry.path.replace(/\/$/u, '').split('/')
+          if (segments.some(segment => segment === '' || segment === '.' || segment === '..' || segment.includes('\\'))) {
+            throw new Error(`the archive holds the unsafe path ${entry.path}`)
+          }
+          const [top, ...rest] = segments
+          root ??= top
+          if (top !== root) {
+            throw new Error(`the archive holds ${entry.path} outside its top-level directory ${String(root)}`)
+          }
+          const path = rest.join('/')
+          if (rest.length === 0 || !isKept(selection, path) || entry.type === 'Directory') {
+            entry.ignore = true
+            return
+          }
+          if (!FILE_TYPES.has(entry.type)) {
+            throw new Error(`the archive holds ${path} as a ${entry.type}, not a regular file`)
+          }
+          if (seen.has(path)) throw new Error(`the archive holds ${path} twice`)
+          seen.add(path)
+          bytes += entry.size
+          if (bytes > maxBytes) {
+            throw new Error(`the kept files of the archive exceed ${String(maxBytes)} bytes`)
+          }
+          current = { path, chunks: [] }
+        } else if (event.type === 'body') {
+          if (current !== undefined) current.chunks.push(Buffer.from(event.data))
+        } else if (event.type === 'entryEnd' && current !== undefined) {
+          files.set(current.path, Buffer.concat(current.chunks))
+          current = undefined
+        }
+      }
+      const input = compose(archive, createGunzip())
+      try {
+        for await (const chunk of input) {
+          parser.push(chunk)
+          let event: ParseEvent | undefined
+          while ((event = parser.next()) !== undefined) onEvent(event)
+        }
+        parser.end()
+        let event: ParseEvent | undefined
+        while ((event = parser.next()) !== undefined) onEvent(event)
+      } finally {
+        archive.destroy()
+        input.destroy()
+      }
+      if (!files.has(selection.license)) throw new Error(`the archive holds no ${selection.license}`)
+      return files
+    }
+    ```
 - [x] T101 follow-up [found 2026-12-10 on AION during the measurement] The dev server does not stop while a request is still open: SIGINT (Ctrl+C) leaves the process running indefinitely, so `npm run dev` cannot be stopped. The stop's grace path must abort in-flight requests and their handlers after `STOP_GRACE_MS`, and a test must prove a hung request cannot hold the stop. Found while profiling the dev entry; the profile needed a timer to exit.
   - **Status (2026-12-18): Done.** Fixed by `89272a9dc` (in main): `plugins/node-server/src/index.ts:110` defines `STOP_GRACE_MS = 2_000` and `stop()` aborts/closes what outlives the grace, while `plugins/router/src/service.ts:274-300` aborts in-flight flights and settles them; tests prove a hung or open request cannot hold the stop (`plugins/router/tests/service.spec.ts` 'gives up on a request that ignores the abort after the grace period'; `plugins/node-server/tests/server.spec.ts` 'on dispose ends open event streams and frees the port'). The dev host's SIGINT path is bounded by the 5 s exit in `framework/packages/cli/src/ide-profile.ts`.
 - [ ] T102 [owner 2026-12-10] "Continue in the cloud" and back, the ACRYL side of WebBoxes spec 030 FR-021 to FR-024: ACRYL Desktop, ADE and the CLI run their agent session on `@acryldev/durable` (plugins/durable), then a "Continue in the cloud" action uploads the session log and a git bundle of the workspace (with uncommitted changes) to a WebBoxes box over the platform's API, and "Continue here" pulls them back; one side owns the run at a time (a lease in the log). Model keys never travel. Proof: a run started in Desktop on a throwaway project moves to a sandbox box mid-task, finishes there without repeating a step, comes back and continues locally. Depends on WebBoxes 030 FR-001 to FR-004 (durable in the box).

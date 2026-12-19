@@ -5,7 +5,8 @@
  *   `node_modules` (npm's layout). pnpm's isolated layout hides them, and the host stops with "failed to import" on every row.
  * - `allowBuilds`: pnpm 11 and later refuse to finish an install while a dependency's build script is neither allowed nor denied. The frame's packages
  *   whose scripts run under npm (frame/packages.json `pnpm.allowBuilds`) are allowed, so pnpm installs what npm installs.
- * - `overrides`: what the frame omits (frame/packages.json `omit`, the LibreOffice engines) becomes the same empty placeholder npm installs.
+ * - `overrides`: what the frame omits (frame/packages.json `omit`, the LibreOffice engines) becomes the same empty placeholder npm installs, plus the
+ *   fixed DSH dependency floor for DSH's pinned MCP server.
  *
  * The file is the person's too (pnpm itself writes `minimumReleaseAgeExclude` there), so it is edited by lines: a key they set is never changed, and
  * their comments and layout stay.
@@ -19,9 +20,16 @@ export const FRAME_ALLOW_BUILDS: readonly string[] = release.pnpm.allowBuilds
 /** The Cordis release DSH 0.3.0-rc.4 runs on; the app's override keeps one copy when a helper pins an older patch (session-move 4.0.4). */
 export const FRAME_CORDIS_VERSION = '4.2.1'
 
-/** What every frame app overrides on install: one Cordis, and the empty placeholder for the frame's omitted Office engines. */
+/** DSH's cua-mcp pins @modelcontextprotocol/server 2.2.0 exactly; ^2.3.0 carries the fixed MCP server. */
+export const FRAME_MCP_SERVER_VERSION = '^2.3.0'
+
+/** What every frame app overrides on install: one Cordis, the fixed DSH MCP server floor, and the empty placeholder for the frame's omitted Office engines. */
 export function frameOverrides(): Record<string, string> {
-  return { '@deepseek-ai/cordis': FRAME_CORDIS_VERSION, ...omitOverrides() }
+  return {
+    '@deepseek-ai/cordis': FRAME_CORDIS_VERSION,
+    '@modelcontextprotocol/server': FRAME_MCP_SERVER_VERSION,
+    ...omitOverrides(),
+  }
 }
 
 export const PNPM_WORKSPACE_FILE = 'pnpm-workspace.yaml'
