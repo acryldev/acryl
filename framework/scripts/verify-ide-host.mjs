@@ -39,7 +39,7 @@ const run = (command, args, cwd = app, extraEnv = {}) => {
 try {
   const env = {
     ACRYLBLENDS_FRAME_PACKAGES: frameSpecsEnv(root, {
-      dshVersion: '0.2.0-rc.2',
+      dshVersion: '0.3.0-rc.4',
     }),
   }
   run(

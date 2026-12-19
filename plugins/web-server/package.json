@@ -28,10 +28,10 @@
     "@acryldev/node-server": "workspace:*"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.2"
+    "@deepseek-ai/cordis": "^4.2.1"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.0.4",
+    "@deepseek-ai/cordis": "4.2.1",
     "@types/node": "^22.20.0",
     "@acryldev/router": "workspace:*",
     "tsdown": "0.22.2",

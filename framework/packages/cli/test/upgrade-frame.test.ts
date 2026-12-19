@@ -29,7 +29,7 @@ function session(cwd: string) {
 }
 
 const FRAME_SPECS = JSON.stringify({
-  dshVersion: '0.2.0-rc.2',
+  dshVersion: '0.3.0-rc.4',
   frameworkVersion: '^1.0.10',
   packages: {
     '@acryldev/app-shell': 'file:/checkout/plugins/app-shell',

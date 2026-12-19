@@ -39,7 +39,7 @@ function fakeIo(cwd: string) {
 }
 
 const FRAME_SPECS = JSON.stringify({
-  dshVersion: '0.2.0-rc.2',
+  dshVersion: '0.3.0-rc.4',
   frameworkVersion: '^1.0.10',
   packages: {
     '@acryldev/app-shell': 'file:/checkout/plugins/app-shell',
@@ -136,7 +136,7 @@ describe('scaffolding a template into the frame', () => {
     expect(manifest.scripts.profile).toBeUndefined()
     expect(existsSync(join(root, 'scripts', 'ide-host.mjs'))).toBe(true)
     expect(existsSync(join(root, 'cordis.yml'))).toBe(true)
-    expect(manifest.dependencies['@deepseek-ai/dsh-base']).toBe('0.2.0-rc.2')
+    expect(manifest.dependencies['@deepseek-ai/dsh-base']).toBe('0.3.0-rc.4')
     expect(manifest.dependencies['@acryldev/app-shell']).toBe('file:/checkout/plugins/app-shell')
     expect(existsSync(join(root, 'app', 'runtime.mjs'))).toBe(true)
   })

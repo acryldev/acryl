@@ -75,7 +75,7 @@ describe('the secret check', () => {
       "password: '<your password>'", "token: '${TOKEN}'", "secret: '{{ secret }}'", "apiKey: 'xxxx'", "password: '****'", "token: '...'", "apiKey: 'your-api-key'",
       '#### **(required)** secret: `string`',
       "'api-key': 'Sign in with an API key',",
-      '"@deepseek-ai/dsh-llm-deepseek-api-key": "0.2.0-rc.2",',
+      '"@deepseek-ai/dsh-llm-deepseek-api-key": "0.3.0-rc.4",',
       "tokens: { '--token': 'value' }",
       "type={kind === 'secret' ? 'password' : 'text'}",
       'The token is checked on every request.',

@@ -269,7 +269,7 @@ const frameEnv = checkout
   ? {
       ACRYLBLENDS_FRAME_PACKAGES: (
         await import(pathToFileURL(join(root, 'scripts/lib/ide-specs.mjs')).href)
-      ).frameSpecsEnv(root, { dshVersion: '0.2.0-rc.2', frameworkVersion: `^${cliVersion}` }),
+      ).frameSpecsEnv(root, { dshVersion: '0.3.0-rc.4', frameworkVersion: `^${cliVersion}` }),
     }
   : {}
 const initOptions = { stdio: 'inherit', env: { ...process.env, ...frameEnv } }

@@ -919,9 +919,9 @@ export function ideProfilePlan(input: IdeProfileInput, existing?: string): IdePr
   ]
   const dependencies: Record<string, string> = {
     // DSH rides as the chat/session driver: the two bundles it is selected from, its boot glue and the generic Cordis loader; pinned exactly.
-    // One Cordis for the whole composition: DSH 0.2.0-rc.2's own rows run on 4.0.5, and the framework's plugins accept it (^4.0.2).
-    '@deepseek-ai/cordis': '4.0.5',
-    '@deepseek-ai/cordis-plugin-loader': '~1.0.6',
+    // One Cordis for the whole composition: DSH 0.3.0-rc.4's own rows run on 4.2.1 (peer ~4.2.1), and the framework's plugins accept it (^4.2.1).
+    '@deepseek-ai/cordis': '4.2.1',
+    '@deepseek-ai/cordis-plugin-loader': '~1.2.1',
     '@deepseek-ai/dsh-app-boot': input.dshVersion,
     '@deepseek-ai/dsh-base': input.dshVersion,
     '@deepseek-ai/dsh-web-app': input.dshVersion,

@@ -75,14 +75,14 @@
     "prepack": "pnpm run check"
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "~3.18.4"
+    "@deepseek-ai/schemastery": "~3.20.1"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.2"
+    "@deepseek-ai/cordis": "^4.2.1"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.0.4",
-    "@deepseek-ai/cordis-plugin-loader": "1.0.5",
+    "@deepseek-ai/cordis": "4.2.1",
+    "@deepseek-ai/cordis-plugin-loader": "1.2.1",
     "@types/jsdom": "21.1.7",
     "@types/node": "^22.20.0",
     "jsdom": "22.1.0",
@@ -109,7 +109,7 @@
       "acryl": ">=0.1.0 <1.0.0",
       "node": "^22.19.0 || >=24.0.0",
       "hosts": {
-        "@deepseek-ai/cordis": "^4.0.2"
+        "@deepseek-ai/cordis": "^4.2.1"
       }
     },
     "capabilities": [

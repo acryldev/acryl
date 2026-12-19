@@ -39,7 +39,7 @@ const SPECS: Record<string, string> = Object.fromEntries(
 )
 const input = {
   appName: 'My App',
-  dshVersion: '0.2.0-rc.2',
+  dshVersion: '0.3.0-rc.4',
   frameworkVersion: '^1.0.10',
   spec: (name: string) => SPECS[name],
 }
@@ -200,8 +200,8 @@ test("the manifest carries the DSH pin, the framework, the frame packages, and k
     dependencies: { yaml: '^2.9.0' },
   })
   const manifest = JSON.parse(ideProfilePlan(input, existing).packageJson)
-  assert.equal(manifest.dependencies['@deepseek-ai/dsh-base'], '0.2.0-rc.2')
-  assert.equal(manifest.dependencies['@deepseek-ai/dsh-web-app'], '0.2.0-rc.2')
+  assert.equal(manifest.dependencies['@deepseek-ai/dsh-base'], '0.3.0-rc.4')
+  assert.equal(manifest.dependencies['@deepseek-ai/dsh-web-app'], '0.3.0-rc.4')
   assert.equal(manifest.dependencies['@deepseek-ai/dsh'], undefined)
   assert.equal(manifest.dependencies['@acryldev/blends'], '^1.0.10')
   // One framework copy: the profile pins the package the templates depend on, never the acrylblends alias beside it.

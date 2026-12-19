@@ -36,8 +36,8 @@
     "check": "pnpm run test"
   },
   "dependencies": {
-    "@deepseek-ai/dsh-plugin-manager": "0.2.0-rc.2",
-    "@deepseek-ai/dsh-tools": "0.2.0-rc.2",
+    "@deepseek-ai/dsh-plugin-manager": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.4",
     "@acryldev/plugin-hub-core": "workspace:*"
   },
   "homepage": "https://github.com/acryldev/acryl/tree/main/plugins/plugin-hub#readme",

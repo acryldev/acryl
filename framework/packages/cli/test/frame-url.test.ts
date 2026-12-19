@@ -247,7 +247,7 @@ describe('the launcher', () => {
   it('reuses the stored token, keeps the address owner-only, and mounts the rotation route without depending on the installed framework', () => {
     const plan = ideProfilePlan({
       appName: 'My App',
-      dshVersion: '0.2.0-rc.2',
+      dshVersion: '0.3.0-rc.4',
       frameworkVersion: '^1.2.0',
     })
     assert.match(plan.hostScript, /const frameRecordPath = join\(home, 'frame-url\.json'\)/u)

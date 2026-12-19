@@ -48,11 +48,11 @@
     "@acryldev/router": "workspace:*"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.2"
+    "@deepseek-ai/cordis": "^4.2.1"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.0.4",
-    "@deepseek-ai/cordis-plugin-loader": "1.0.5",
+    "@deepseek-ai/cordis": "4.2.1",
+    "@deepseek-ai/cordis-plugin-loader": "1.2.1",
     "@types/node": "^22.20.0",
     "tsdown": "0.22.2",
     "typescript": "6.0.3",
@@ -75,7 +75,7 @@
       "acryl": ">=0.1.0 <1.0.0",
       "node": "^22.19.0 || >=24.0.0",
       "hosts": {
-        "@deepseek-ai/cordis": "^4.0.2"
+        "@deepseek-ai/cordis": "^4.2.1"
       }
     },
     "capabilities": [

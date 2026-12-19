@@ -30,13 +30,13 @@
     "@acryldev/web-server": "workspace:*"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.2"
+    "@deepseek-ai/cordis": "^4.2.1"
   },
   "devDependencies": {
     "@acryldev/node-server": "workspace:*",
     "@acryldev/router": "workspace:*",
-    "@deepseek-ai/cordis": "4.0.4",
-    "@deepseek-ai/dsh-web-frontend": "0.2.0-rc.2",
+    "@deepseek-ai/cordis": "4.2.1",
+    "@deepseek-ai/dsh-web-frontend": "0.3.0-rc.4",
     "@types/node": "^22.20.0",
     "tsdown": "0.22.2",
     "typescript": "6.0.3",

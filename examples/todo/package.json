@@ -13,7 +13,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.0.4",
+    "@deepseek-ai/cordis": "4.2.1",
     "@types/node": "^22.20.0",
     "@acryldev/blends": "workspace:^",
     "tsdown": "0.22.2",
@@ -35,7 +35,7 @@
     "README.md"
   ],
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.2",
+    "@deepseek-ai/cordis": "^4.2.1",
     "@acryldev/blends": "^1.0.0"
   },
   "dsh": {

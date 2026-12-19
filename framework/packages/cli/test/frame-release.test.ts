@@ -33,7 +33,7 @@ const web = FRAME_RELEASE.find((entry) => entry.source === '@acryldev/web')
 describe('the frame specs of an existing app', () => {
   it('an app on the published frame upgrades from its own pins, by the names it installed', () => {
     const root = app('on-npm', {
-      '@deepseek-ai/dsh-base': '0.2.0-rc.2',
+      '@deepseek-ai/dsh-base': '0.3.0-rc.4',
       '@acryldev/blends': '^1.2.0',
       [String(web?.name)]: '^0.1.0',
     })
@@ -61,7 +61,7 @@ describe('the frame specs of an existing app', () => {
 
   it('a checkout app keeps its file: specs under the source names', () => {
     const root = app('on-checkout', {
-      '@deepseek-ai/dsh-base': '0.2.0-rc.2',
+      '@deepseek-ai/dsh-base': '0.3.0-rc.4',
       '@acryldev/blends': 'file:/checkout/packages/cli',
       '@acryldev/web': 'file:/checkout/runtime/web',
     })

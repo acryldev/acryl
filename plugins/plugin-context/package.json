@@ -47,14 +47,14 @@
   "dependencies": {
     "@acryldev/blends-core": "workspace:*",
     "@acryldev/plugin-hub-core": "workspace:*",
-    "@deepseek-ai/dsh-tools": "0.2.0-rc.2",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.4",
     "@acryldev/blends": "workspace:^",
     "yaml": "^2.9.0"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.0.4",
-    "@deepseek-ai/dsh-llm": "0.2.0-rc.2",
-    "@deepseek-ai/schemastery": "~3.18.4",
+    "@deepseek-ai/cordis": "4.2.1",
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.4",
+    "@deepseek-ai/schemastery": "~3.20.1",
     "@earendil-works/pi-tui": "1.1.0",
     "@types/node": "^22.20.0",
     "@acryldev/ui-tui": "workspace:*"

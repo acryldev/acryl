@@ -437,7 +437,7 @@
   "private": false,
   "devDependencies": {
     "@acryldev/framework": "workspace:*",
-    "@deepseek-ai/cordis": "4.0.4",
+    "@deepseek-ai/cordis": "4.2.1",
     "tsdown": "0.23.0",
     "vitest": "5.0.3"
   },
@@ -446,8 +446,8 @@
   },
   "sideEffects": false,
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.2",
-    "@deepseek-ai/schemastery": "~3.18.4",
+    "@deepseek-ai/cordis": "^4.2.1",
+    "@deepseek-ai/schemastery": "~3.20.1",
     "react": ">=18",
     "ws": ">=8"
   },

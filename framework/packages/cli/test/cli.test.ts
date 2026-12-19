@@ -93,7 +93,7 @@ describe('templates', () => {
         '@acryldev/blends': '__ACRYLBLENDS_RANGE__',
         typescript: '6.0.3',
         // The agent template's agent-tools plugin defines the chat's tools with defineTool from @deepseek-ai/dsh-tools.
-        ...(template === 'agent' ? { '@deepseek-ai/dsh-tools': '0.2.0-rc.2' } : {}),
+        ...(template === 'agent' ? { '@deepseek-ai/dsh-tools': '0.3.0-rc.4' } : {}),
       })
     },
   )

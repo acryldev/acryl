@@ -360,7 +360,7 @@ function startMockLlm() {
   })
 }
 
-const DSH_VERSION = process.env.IDE_PROFILE_DSH_VERSION ?? '0.2.0-rc.2'
+const DSH_VERSION = process.env.IDE_PROFILE_DSH_VERSION ?? '0.3.0-rc.4'
 
 const scratch = mkdtempSync(join(tmpdir(), `ide-template-${template}-`))
 const app = existing === undefined ? join(scratch, `${template}-app`) : resolve(existing)

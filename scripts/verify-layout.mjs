@@ -78,8 +78,8 @@ overrides:
   # runs on Node's public module hooks, and the Cordis Loader falls back to plain import() without it. The add-on accepts only the Electron
   # builds named in its binary, so leaving it installed would tie Desktop to them again.
   node-addon-require-builtin: '-'
-  # DSH 0.2.0-rc.2 pins pi-ai ^0.87.1, whose catalog stops at Claude Haiku 4.5, Sonnet 5 and Opus 5; 1.1.0 adds the 5.5 models (owner, 2026-10-11).
-  '@earendil-works/pi-ai': 1.1.0
+  # DSH 0.3.0-rc.4 requires pi-ai ^1.9.0 and qualifies 1.9.0 upstream.
+  '@earendil-works/pi-ai': 1.9.0
   # 2026-12-17 Dependabot: @deepseek-ai/libreoffice-kit@0.1.5 pins fflate 0.8.2 exactly; ^0.8.3 fixes the ZIP64 infinite loop (GHSA-px8p-9vwx-vf98).
   fflate: ^0.8.3
 
@@ -108,7 +108,7 @@ packageExtensions:
   # The browser bundle imports \`zustand\` and \`immer\`, which upstream lists only as devDependencies; Node-side tests load it.
   '@deepseek-ai/dsh-client-store@${upstream.runtimePackageVersion}':
     dependencies:
-      zustand: ~4.4.7
+      zustand: ~4.5.7
       immer: ^10.1.1
   # Its types import \`lexical\` through the draft-editor contract, but upstream lists it only as a devDependency.
   '@deepseek-ai/dsh-client-ui-conversation@${upstream.runtimePackageVersion}':

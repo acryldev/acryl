@@ -48,14 +48,14 @@
     "prepack": "pnpm run check"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.2"
+    "@deepseek-ai/cordis": "^4.2.1"
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "~3.18.4",
+    "@deepseek-ai/schemastery": "~3.20.1",
     "yaml": "^2.9.0"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.0.4",
+    "@deepseek-ai/cordis": "4.2.1",
     "@types/node": "^22.20.0",
     "tsdown": "0.22.2",
     "typescript": "6.0.3",
@@ -78,7 +78,7 @@
       "acryl": ">=0.1.0 <1.0.0",
       "node": "^22.19.0 || >=24.0.0",
       "hosts": {
-        "@deepseek-ai/cordis": "^4.0.2"
+        "@deepseek-ai/cordis": "^4.2.1"
       }
     },
     "capabilities": [

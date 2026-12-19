@@ -32,7 +32,7 @@
     "check": "pnpm run build && pnpm run typecheck && pnpm run test"
   },
   "dependencies": {
-    "@deepseek-ai/cordis-plugin-include": "1.0.9",
+    "@deepseek-ai/cordis-plugin-include": "1.2.1",
     "@acryldev/ui": "workspace:*",
     "@acryldev/agent-control": "workspace:*",
     "@acryldev/app-save": "workspace:*",

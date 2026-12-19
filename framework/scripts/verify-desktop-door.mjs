@@ -551,7 +551,7 @@ try {
     const frameEnv = {
       ...env,
       ACRYLBLENDS_FRAME_PACKAGES: frameSpecsEnv(root, {
-        dshVersion: process.env.IDE_PROFILE_DSH_VERSION ?? '0.2.0-rc.2',
+        dshVersion: process.env.IDE_PROFILE_DSH_VERSION ?? '0.3.0-rc.4',
       }),
     }
     const init = spawnSync(
