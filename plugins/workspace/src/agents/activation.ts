@@ -101,8 +101,9 @@ export function activationNote(agentId: string, env: NodeJS.ProcessEnv = {}): st
     case 'aug':
     case 'kiro':
     case 'devin':
-    case 'antigravity':
       return box ? 'Sign in inside the box.' : 'Sign in with your own account.'
+    case 'antigravity':
+      return `${box ? 'Sign in inside the box.' : 'Sign in with your own account.'} Its sign-in lives in ACRYL's private home, so an existing Antigravity sign-in on this machine is not reused.`
     case 'autohand':
       return box ? 'Sign in inside the box. Uses the box model proxy.' : 'Sign in with your own account. Uses your own model settings.'
     case 'cursor': {
@@ -1355,7 +1356,7 @@ async function prepareAntigravity(options: AgentActivationOptions): Promise<Agen
     }
   })
   if (!merged) return undefined
-  return { args: [], env: { HOME: homeDir } }
+  return { args: [], env: { HOME: homeDir, AGY_CLI_DISABLE_AUTO_UPDATE: 'true' } }
 }
 
 async function prepareAutohand(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
