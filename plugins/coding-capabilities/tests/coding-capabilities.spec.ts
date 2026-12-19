@@ -74,7 +74,7 @@ describe('CODING_CAPABILITY_COMPOSITIONS declarations', () => {
         id: 'system-prompt',
         name: '@deepseek-ai/dsh-system-prompt',
         config: {
-          persona: 'You are a coding agent powered by the {{model}} model. Your working directory is {{cwd}}.',
+          personaPrefix: 'You are a coding agent powered by the {{model}} model.',
         },
       }),
     ])

@@ -120,6 +120,48 @@ describe('@acryldev/web-server', () => {
     await fiber.dispose()
   })
 
+  it('renders DSH 0.3 client-module rows as classic scripts, script preloads and escaped globals', async () => {
+    const ctx = await boot()
+    const fiber = await owner(ctx, (inner) => {
+      ;(inner as unknown as { on(name: string, listener: (table: unknown[], peer?: unknown) => void): () => void }).on('webserver/index-inject', (table) => {
+        table.push({ kind: 'script', placement: 'head', text: 'window.__Q__ = 1' })
+        table.push({ kind: 'script-preload', src: 'plugins/??a' })
+        table.push({ kind: 'script-src', placement: 'head', src: 'plugins/??b&rev=1' })
+        table.push({ kind: 'global', name: '__X__', value: { text: '<tag>' } })
+      })
+    })
+    const html = ctx.webServer.index('<html><head></head><body></body></html>')
+    expect(html).toContain('<script>window.__Q__ = 1</script>')
+    expect(html).toContain('<link rel="preload" as="script" href="plugins/??a">')
+    expect(html).toContain('<script src="plugins/??b&amp;rev=1"></script>')
+    expect(html).not.toContain('type="module"')
+    expect(html).toContain('globalThis["__X__"]')
+    expect(html).toContain('\\u003ctag>')
+    await fiber.dispose()
+  })
+
+  it('serves a Fetch resource route (the client-modules bundle prefix) and refuses methods other than GET and HEAD', async () => {
+    const ctx = await boot()
+    const fiber = await owner(ctx, (inner) => {
+      inner.webServer.register({
+        kind: 'prefix',
+        path: '/plugins',
+        auth: 'anonymous',
+        resource: async (request) => new Response(`resource ${new URL(request.url).pathname}`, {
+          status: 200,
+          headers: { 'content-type': 'text/plain', 'set-cookie': 'a=1; Path=/' },
+        }),
+      })
+    })
+    const url = ctx.nodeServer.url
+    const response = await fetch(`${url}/plugins/??pkg/client.js&rev=x`)
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('resource /plugins/')
+    expect(response.headers.get('set-cookie')).toContain('a=1')
+    expect((await fetch(`${url}/plugins/x`, { method: 'POST' })).status).toBe(405)
+    await fiber.dispose()
+  })
+
   it('reports the address the node server bound', async () => {
     const ctx = await boot()
     expect(ctx.webServer.host).toBe('127.0.0.1')

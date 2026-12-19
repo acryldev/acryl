@@ -225,6 +225,7 @@ export const DRIVER_ROWS: readonly string[] = [
   'workspace',
   'workspace-controller',
   'tools',
+  'tool-registry-native',
   'system-prompt',
   // The skills registry the preset's `skill-filesystem` fills from the app's `.agents/skills/` and its `tool-skill` reads (DSH keeps it on the host plane).
   'skill',
@@ -311,7 +312,6 @@ export const AGENT_PRESET_ROWS: readonly {
           name: '@deepseek-ai/dsh-persona',
           config: {
             prefix: 'You are a coding agent powered by the {{model}} model.',
-            suffix: 'Your working directory is {{cwd}}.',
           },
         },
         {
@@ -370,6 +370,10 @@ export const CLIENT_ROWS: readonly ClientRow[] = [
   { id: 'client-hmr', name: '@deepseek-ai/dsh-client-hmr' },
   { id: 'client-locale', name: '@deepseek-ai/dsh-client-locale' },
   { id: 'client-shortcuts', name: '@deepseek-ai/dsh-client-shortcuts' },
+  // Page media queries and the device class behind useMediaQuery/useMobile (DSH 0.3): ui-responsive, ui-session-status, ui-context-menu and
+  // ui-file-drag provide the services the chat and sidebar rows wait for.
+  { id: 'ui-responsive', name: '@deepseek-ai/dsh-client-ui-responsive' },
+  { id: 'ui-context-menu', name: '@deepseek-ai/dsh-client-ui-context-menu' },
   // The immediate module rows (DSH 0.3): React/React DOM/virtual (`ui-react`) and the shared UI module table, mounted before the renderer and
   // every bundle that requires them.
   { id: 'ui-react', name: '@deepseek-ai/dsh-client-ui-react' },
@@ -386,6 +390,7 @@ export const CLIENT_ROWS: readonly ClientRow[] = [
   // No `ui-settings-plugins` (DSH's "Built-in plugins"): the frame's Settings > Plugins lists everything the app is made of.
   { id: 'ui-settings-models', name: '@deepseek-ai/dsh-client-ui-settings-models' },
   { id: 'ui-session', name: '@deepseek-ai/dsh-client-ui-session' },
+  { id: 'ui-session-status', name: '@deepseek-ai/dsh-client-ui-session-status' },
   // No `ui-sidebar`: the Blends frame draws the left panel itself (branches and versions), and DSH's left sidebar also claims the
   // `sidebar.settings` seat the frame's top bar renders DSH's Settings in. DSH's right sidebar is mounted as it is (`ui-sidebar-right`, the docking
   // surface the Plan, the changed-files review and a file an answer links to open in); the frame shows it as one of its right panel's tabs.
@@ -401,6 +406,7 @@ export const CLIENT_ROWS: readonly ClientRow[] = [
   { id: 'ui-tool', name: '@deepseek-ai/dsh-client-ui-tool' },
   { id: 'ui-approval', name: '@deepseek-ai/dsh-client-ui-approval' },
   { id: 'ui-attachment', name: '@deepseek-ai/dsh-client-ui-attachment' },
+  { id: 'ui-file-drag', name: '@deepseek-ai/dsh-client-ui-file-drag' },
   // The rest of ACRYL IDE's chat, the same DSH packages in the order DSH's web composition mounts them: the shortcuts surface, workflow runs, `/` skills,
   // subagents, `@` references, the jobs roster, the goal bar, Like and Dislike, the model and effort selector, the permission picker (Read Only, Workspace
   // Write, Full access), the agent-preset setting, the session log setting, user questions, the Trajectory tab, and the session header's "Open in".

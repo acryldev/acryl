@@ -10,6 +10,8 @@
  */
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { NodeServer, RawRoute, RawUpgradeRoute } from '@acryldev/node-server'
 import { CompressedCache, compressResponses } from './compress.ts'
@@ -45,11 +47,16 @@ export type WebAuthenticationRule = WebAuthPolicy | ((request: WebAuthRequest) =
 /** First authorization decision; authenticated access requires a live Peer. */
 export type WebAdmission = { kind: 'allow'; peer?: WebPeer } | { kind: 'deny'; status: 401 | 403 | 503 }
 
+/** A Fetch-shaped route resource (DSH 0.3's `WebResource` contract: `GET`/`HEAD` answered by a Response). */
+export type WebResource = (request: Request, peer?: WebPeer) => Response | Promise<Response>
+
 /** A node handler at a path `exact` (the pathname itself) or a `prefix` (the path and everything below it). */
 export interface WebServerRoute {
   readonly kind: 'prefix' | 'exact'
   readonly path: string
-  readonly handler: (req: IncomingMessage, res: ServerResponse, peer?: WebPeer) => void | Promise<void>
+  readonly handler?: (req: IncomingMessage, res: ServerResponse, peer?: WebPeer) => void | Promise<void>
+  /** A Fetch resource route (e.g. DSH client-modules' `/plugins` bundle route); mutually exclusive with `handler`. */
+  readonly resource?: WebResource
   /** Defaults to `required` (DSH's rule); anonymous routes may receive no Peer. A host without a connection allows them for plain framework apps. */
   readonly auth?: WebAuthenticationRule
 }
@@ -96,21 +103,28 @@ interface IndexRow {
   readonly src?: string
   readonly name?: string
   readonly value?: unknown
+  readonly html?: string
 }
 
 /** The boot-readiness tail the client shell waits for, as DSH renders it. */
 const READY_MARKUP = '<script>(globalThis.__DSH_BOOT_READY__ ??= Promise.withResolvers()).resolve()</script>'
 
-/** A JSON literal safe inside a `<script>`: a sequence like `</script>` must not end it. */
-const scriptJson = (value: unknown): string => JSON.stringify(value).replaceAll('</', '<\\/')
+/** Escape a row value before placing it in a quoted HTML attribute, as DSH's renderer does. */
+const escapeHtmlAttribute = (value: string): string =>
+  value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
-/** Render one row; an unknown kind is skipped rather than emitted as broken markup. */
-function rowMarkup(row: IndexRow): string {
-  if (row.kind === 'script') return `<script>${row.text ?? ''}</script>`
-  if (row.kind === 'script-src') return `<script type="module" crossorigin src="${row.src ?? ''}"></script>`
-  if (row.kind === 'script-preload') return `<link rel="modulepreload" crossorigin href="${row.src ?? ''}" />`
-  if (row.kind === 'global') return `<script>globalThis[${scriptJson(row.name ?? '')}] = ${scriptJson(row.value)}</script>`
-  return ''
+/** A JSON literal safe inside a `<script>`: a `<` must not end the script element. */
+const scriptJson = (value: unknown): string => JSON.stringify(value).replaceAll('<', '\\u003c')
+
+/** Render one row with DSH 0.3's placement rules; an unknown kind is skipped rather than emitted as broken markup. */
+function renderRow(row: IndexRow): { placement: 'head' | 'body'; markup: string } {
+  if (row.kind === 'script') return { placement: row.placement ?? 'head', markup: `<script>${row.text ?? ''}</script>` }
+  if (row.kind === 'script-src') return { placement: row.placement ?? 'head', markup: `<script src="${escapeHtmlAttribute(row.src ?? '')}"></script>` }
+  if (row.kind === 'script-preload') return { placement: 'head', markup: `<link rel="preload" as="script" href="${escapeHtmlAttribute(row.src ?? '')}">` }
+  if (row.kind === 'global') return { placement: 'head', markup: `<script>globalThis[${scriptJson(row.name ?? '')}] = ${row.value === undefined ? 'undefined' : scriptJson(row.value)}</script>` }
+  if (row.kind === 'style') return { placement: 'head', markup: `<style>${row.text ?? ''}</style>` }
+  if (row.kind === 'html') return { placement: row.placement ?? 'head', markup: row.html ?? '' }
+  return { placement: 'head', markup: '' }
 }
 
 /** Insert each group after its opening tag, as DSH's served index does; a document without the tag gets the group first. */
@@ -118,10 +132,10 @@ export function renderIndexRows(html: string, rows: readonly IndexRow[]): string
   let head = ''
   let body = ''
   for (const row of rows) {
-    const markup = rowMarkup(row)
-    if (markup === '') continue
-    if (row.placement === 'body') body += markup
-    else head += markup
+    const rendered = renderRow(row)
+    if (rendered.markup === '') continue
+    if (rendered.placement === 'body') body += rendered.markup
+    else head += rendered.markup
   }
   body += READY_MARKUP
   let document = html
@@ -239,11 +253,42 @@ export class WebServer extends Service implements WebServerService {
     res.end(`${text}\n`)
   }
 
+  /** Answer a Fetch resource route as DSH 0.3's WebServer does: GET/HEAD only, the node socket's facts passed in, the Response streamed back. */
+  private async serveResource(req: IncomingMessage, res: ServerResponse, url: URL, resource: WebResource, signal: AbortSignal, peer?: WebPeer): Promise<void> {
+    const method = (req.method ?? 'GET').toUpperCase()
+    if (method !== 'GET' && method !== 'HEAD') {
+      res.writeHead(405, { allow: 'GET, HEAD' })
+      res.end()
+      return
+    }
+    const headers = new Headers()
+    for (const [name, value] of Object.entries(req.headers)) {
+      for (const item of typeof value === 'string' ? [value] : value ?? []) headers.append(name, item)
+    }
+    const response = await resource(new Request(url, { method, headers, signal }), peer)
+    const out: Record<string, string | string[]> = {}
+    response.headers.forEach((value, key) => { if (key !== 'set-cookie') out[key] = value })
+    const cookies = response.headers.getSetCookie()
+    if (cookies.length > 0) out['set-cookie'] = cookies
+    res.writeHead(response.status, out)
+    if (response.body === null || method === 'HEAD') {
+      await response.body?.cancel()
+      res.end()
+      return
+    }
+    try {
+      await pipeline(Readable.fromWeb(response.body as import('node:stream/web').ReadableStream), res)
+    } catch {
+      if (!res.writableEnded) res.destroy()
+    }
+  }
+
   private async handleRequest(route: WebServerRoute, req: IncomingMessage, res: ServerResponse): Promise<void> {
     const controller = new AbortController()
     const onClose = (): void => { if (!res.writableFinished) controller.abort() }
     res.once('close', onClose)
     try {
+      const target = this.authRequest(req, 'http', controller.signal).url
       // DSH's `webserver/request` waterfall runs before authentication: a token exchange or other request listener answers first.
       await (this.ctx as unknown as {
         waterfall(...args: unknown[]): Promise<void>
@@ -253,7 +298,9 @@ export class WebServer extends Service implements WebServerService {
           this.denyResponse(res, admission.status)
           return
         }
-        await route.handler(req, res, admission.peer)
+        if (route.resource !== undefined) await this.serveResource(req, res, target, route.resource, controller.signal, admission.peer)
+        else if (route.handler !== undefined) await route.handler(req, res, admission.peer)
+        else { res.writeHead(404); res.end() }
       })
     } catch (error) {
       this.ctx.logger.error(`@acryldev/web-server: request failed: ${error instanceof Error ? error.message : String(error)}`)
