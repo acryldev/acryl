@@ -1,26 +1,16 @@
 diff --git a/lib/index.js b/lib/index.js
-index aed07af..06031a8 100644
+index 789f2c2bbd37e8c7b2ca307532188f443e96ab44..850b8f2a98687d6e20279fc83a90546ba5f77a20 100644
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -1,4 +1,6 @@
+@@ -1,4 +1,4 @@
 -import { createRequire } from "node:module";
 +import Module, { createRequire, isBuiltin } from "node:module";
-+import { fileURLToPath, pathToFileURL } from "node:url";
-+import { dirname, join } from "node:path";
- import { Context, Inject, Service, composeError, resolveConfig } from "@deepseek-ai/cordis";
+ import { Context, Inject, Service, ValidationError, composeError } from "@deepseek-ai/cordis";
  import { deepEqual, defineProperty, isNonNullable, isNullable, updateVolatile, valueMap, volatileEntries } from "@deepseek-ai/cosmokit";
- //#region lib/types/internal.js
-@@ -220,6 +222,7 @@ var EntryTree = class EntryTree {
- 				/* @vite-ignore */
- 				new URL(name, this.ctx.baseUrl).href
- 			));
-+			else if (this.ctx.baseUrl?.startsWith("file:")) return await import(importTargetFrom(name, this.ctx.baseUrl));
- 			else return await import(__rewriteRelativeImportExtension(
- 				/* @vite-ignore */
- 				name
-@@ -228,6 +231,22 @@ var EntryTree = class EntryTree {
- 	}
- };
+ import url from "node:url";
+@@ -44,6 +44,22 @@ var ModuleLoader;
+ 	ModuleLoader.fromInternal = fromInternal;
+ })(ModuleLoader || (ModuleLoader = {}));
  //#endregion
 +/**
 +* ACRYL: what `import(name)` loads when `baseUrl` makes the import, through Node's public resolver. Node's internal loader resolved a
@@ -30,14 +20,24 @@ index aed07af..06031a8 100644
 +*/
 +function importTargetFrom(name, baseUrl) {
 +	if (name.startsWith("file:") || isBuiltin(name)) return name;
-+	const base = fileURLToPath(baseUrl);
-+	const anchor = baseUrl.endsWith("/") ? join(base, "package.json") : base;
++	const base = url.fileURLToPath(baseUrl);
++	const anchor = baseUrl.endsWith("/") ? path.join(base, "package.json") : base;
 +	const parent = new Module(anchor);
 +	parent.filename = anchor;
-+	parent.paths = Module._nodeModulePaths(dirname(anchor));
++	parent.paths = Module._nodeModulePaths(path.dirname(anchor));
 +	const target = Module._resolveFilename(name, parent, false, { conditions: new Set(["node", "import"]) });
-+	return isBuiltin(target) ? target : pathToFileURL(target).href;
++	return isBuiltin(target) ? target : url.pathToFileURL(target).href;
 +}
  //#region lib/types/config/utils.js
  /** Evaluate a JavaScript expression against a loader context scope. */
  const evaluate = new Function("ctx", "expr", `
+@@ -577,7 +593,8 @@ var EntryTree = class EntryTree {
+ 					/* @vite-ignore */
+ 					new URL(name, this.ctx.baseUrl).href
+ 				));
+-			} else {
++			} else if (this.ctx.baseUrl?.startsWith("file:")) return await import(importTargetFrom(name, this.ctx.baseUrl));
++			else {
+ 				const resolve = await createResolve(this.ctx.baseUrl);
+ 				let url = name;
+ 				if (resolve) try {
