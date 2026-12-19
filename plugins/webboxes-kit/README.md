@@ -43,15 +43,18 @@ The platform reaches a box with plain HTTP POSTs. `kit.handle(request)` (a Web `
 `nodeHandler(kit)` (for `node:http`) serves them; any other path is the Blend's own.
 
 - Operations: `POST /operations/<name>`, the manifest's default path, so an operation needs only its name in `spec.offers.operations`.
-  The handler gets the input and who the call is for (`{ org, box, person, rule, traceparent }`, FR-008). On the platform provider the kit
-  verifies the broker's call signature (`webboxes-signature`, `webboxes-timestamp`, `webboxes-call-id`, key derived from
-  `WEBBOXES_WEBHOOK_SECRET`) before the handler runs, and answers every refused call with one generic 401 and the same body. For this
-  release, `WEBBOXES_ALLOW_UNSIGNED_CALLS=1` accepts a call with none of the three signature headers (the envelope read from the headers);
-  a partly present or wrong signature is still refused. The local provider has no signatures and answers the envelope as before.
-- Events: `POST /webboxes/events`. Declare it once in the manifest: `spec.wants.events: [{ type: bill.arrived, path: /webboxes/events }]`.
-  The kit checks the Standard Webhooks signature with `WEBBOXES_WEBHOOK_SECRET` and runs the handler registered for the event's type.
-  Delivery is at least once: a handler that throws is retried by the platform, so ignore an `event.id` already seen. An event type
-  nobody called `events.on` for answers 404.
+  An app mounted under a prefix (ACRYL's frame serves it at `/app`, so the platform calls `/app/operations/<name>`) is accepted at
+  `<mount>/operations/<name>` too: the kit reads the mount prefix from the request path rather than hard-coding `/app`, and verifies a
+  signed call against the full request path or the operation path without the mount. The handler gets the input and who the call is for
+  (`{ org, box, person, rule, traceparent }`, FR-008). On the platform provider the kit verifies the broker's call signature
+  (`webboxes-signature`, `webboxes-timestamp`, `webboxes-call-id`, key derived from `WEBBOXES_WEBHOOK_SECRET`) before the handler runs,
+  and answers every refused call with one generic 401 and the same body. For this release, `WEBBOXES_ALLOW_UNSIGNED_CALLS=1` accepts a
+  call with none of the three signature headers (the envelope read from the headers); a partly present or wrong signature is still
+  refused. The local provider has no signatures and answers the envelope as before.
+- Events: `POST /webboxes/events` (also accepted under the app's mount prefix, such as `/app/webboxes/events`). Declare it once in the
+  manifest: `spec.wants.events: [{ type: bill.arrived, path: /webboxes/events }]`. The kit checks the Standard Webhooks signature with
+  `WEBBOXES_WEBHOOK_SECRET` and runs the handler registered for the event's type. Delivery is at least once: a handler that throws is
+  retried by the platform, so ignore an `event.id` already seen. An event type nobody called `events.on` for answers 404.
 
 ## Providers
 

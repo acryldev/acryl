@@ -7,8 +7,41 @@ export const OPERATIONS_PREFIX = '/operations/'
 export const EVENTS_PATH = '/webboxes/events'
 export const AGENT_PATH = '/webboxes/agent'
 
-export const isKitPath = (pathname: string) =>
-  pathname.startsWith(OPERATIONS_PREFIX) || pathname === EVENTS_PATH || pathname === AGENT_PATH
+/** The kit routes under a mount prefix (ACRYL's frame serves an app at `/app`, another host may mount it elsewhere) and at the root. */
+export type KitRoute =
+  | { readonly kind: 'operations'; readonly name: string; readonly mount: string }
+  | { readonly kind: 'events'; readonly mount: string }
+  | { readonly kind: 'agent'; readonly mount: string }
+
+function validMount(prefix: string): boolean {
+  if (prefix === '') return true
+  if (!prefix.startsWith('/')) return false
+  return prefix.slice(1).split('/').every(part => part !== '' && part !== '.' && part !== '..')
+}
+
+/** The kit route a request path belongs to, with the mount prefix the app really runs under (empty at the root). */
+export function kitRoute(pathname: string): KitRoute | undefined {
+  const at = pathname.indexOf(OPERATIONS_PREFIX)
+  if (at !== -1) {
+    const mount = pathname.slice(0, at)
+    if (validMount(mount)) {
+      const name = pathname.slice(at + OPERATIONS_PREFIX.length)
+      try {
+        return { kind: 'operations', name: decodeURIComponent(name), mount }
+      } catch {
+        return { kind: 'operations', name, mount }
+      }
+    }
+  }
+  for (const [tail, kind] of [[EVENTS_PATH, 'events'], [AGENT_PATH, 'agent']] as const) {
+    if (!pathname.endsWith(tail)) continue
+    const mount = pathname.slice(0, -tail.length)
+    if (validMount(mount)) return { kind, mount }
+  }
+  return undefined
+}
+
+export const isKitPath = (pathname: string) => kitRoute(pathname) !== undefined
 
 const json = (status: number, body: unknown) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } })
 
@@ -84,11 +117,12 @@ export function createReceiver(options: {
 
   async function handle(request: Request): Promise<Response | null> {
     const { pathname } = new URL(request.url)
-    if (!isKitPath(pathname)) return null
+    const route = kitRoute(pathname)
+    if (route === undefined) return null
     if (request.method !== 'POST') return json(405, { error: 'POST only' })
     const body = await request.text()
 
-    if (pathname === EVENTS_PATH) {
+    if (route.kind === 'events') {
       if (options.verify && !options.verify(request.headers, body)) return json(401, { error: 'The delivery is not signed by the platform.' })
       let event: CloudEvent
       try {
@@ -102,7 +136,7 @@ export function createReceiver(options: {
       return json(200, { ok: true })
     }
 
-    if (pathname === AGENT_PATH) {
+    if (route.kind === 'agent') {
       // the local provider only: the platform's broker reaches a box's agent over A2A, never this route
       if (verifyCalls !== null) return json(404, { error: 'This box has no agent here.' })
       // only the platform's broker (and the local provider) set this header; a request without it did not come through them
@@ -119,21 +153,25 @@ export function createReceiver(options: {
       request.headers.forEach((value, key) => {
         headers[key] = value
       })
-      const verified = verifyCall({
+      const seen = seenAt(now)
+      const verifyAt = (path: string) => verifyCall({
         secret: verifyCalls.secret,
         headers,
         method: request.method,
-        path: pathname,
+        path,
         body,
         now,
-        seen: seenAt(now),
+        seen,
         allowUnsigned: process.env.WEBBOXES_ALLOW_UNSIGNED_CALLS === '1',
       })
+      let verified = verifyAt(pathname)
+      // A signed call may name the mount-prefixed path or the operation path without the mount; either way it is the same route.
+      if (!verified.ok && verified.reason === 'bad_signature' && route.mount !== '') verified = verifyAt(pathname.slice(route.mount.length))
       if (!verified.ok) {
         console.warn(`webboxes-kit: an operation call was refused (${verified.reason})`)
         return json(401, CALL_REFUSED)
       }
-      const handler = operations.get(decodeURIComponent(pathname.slice(OPERATIONS_PREFIX.length)))
+      const handler = operations.get(route.name)
       if (!handler) return json(404, { error: 'no such operation' })
       const output = await handler(body ? JSON.parse(body) : {}, callerOf(verified.envelope, request.headers.get('traceparent')))
       return json(200, output === undefined ? {} : output)
@@ -141,7 +179,7 @@ export function createReceiver(options: {
 
     // the local provider has no signatures: only the platform's broker (and the local provider) set this header, so a request without it did not come through them
     if (!request.headers.get('webboxes-org')) return json(404, { error: 'no such operation' })
-    const handler = operations.get(decodeURIComponent(pathname.slice(OPERATIONS_PREFIX.length)))
+    const handler = operations.get(route.name)
     if (!handler) return json(404, { error: 'no such operation' })
     const { headers } = request
     const caller: Caller = {
