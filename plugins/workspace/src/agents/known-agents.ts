@@ -30,6 +30,8 @@ export interface KnownAgent {
   readonly install?: InstallRecipe
   /** How this agent reports what it is doing, when it can (hooks): its own launch settings carry the reporting. */
   readonly statusHooks?: 'claude'
+  /** A short note when the agent's service or package is deprecated; shown on Settings > Agents. */
+  readonly deprecated?: string
   /** The letter and colour of its tab icon when no drawn mark exists. */
   readonly badge: { readonly letter: string; readonly color: string }
 }
@@ -98,7 +100,7 @@ export const KNOWN_AGENTS = [
   agent('aug', 'Auggie', 'auggie', 'https://docs.augmentcode.com/cli/overview', '#94a3b8', [], undefined, { kind: 'npm', name: '@augmentcode/auggie' }),
   agent('autohand', 'Autohand Code', 'autohand', 'https://github.com/autohandai/code-cli', '#94a3b8', ['--unrestricted']),
   agent('cline', 'Cline', 'cline', 'https://docs.cline.bot/cline-cli/overview', '#94a3b8', ['--auto-approve', 'true'], undefined, { kind: 'npm', name: 'cline' }),
-  agent('codebuff', 'Codebuff', 'codebuff', 'https://www.codebuff.com/docs/help/quick-start', '#94a3b8'),
+  { ...agent('codebuff', 'Codebuff', 'codebuff', 'https://www.codebuff.com/docs/help/quick-start', '#94a3b8'), deprecated: 'Service shut down on 2026-12-01.' },
   agent('continue', 'Continue', 'cn', 'https://docs.continue.dev/guides/cli', '#94a3b8', ['--allow', '*'], undefined, { kind: 'npm', name: '@continuedev/cli' }),
   agent('rovo', 'Rovo Dev', 'rovo', 'https://support.atlassian.com/rovo/docs/install-and-run-rovo-dev-cli-on-your-device/', '#4285f4', ['--yolo']),
   agent('devin', 'Devin', 'devin', 'https://devin.ai/cli', '#34d399', ['--permission-mode', 'bypass', '--respect-workspace-trust', 'false']),

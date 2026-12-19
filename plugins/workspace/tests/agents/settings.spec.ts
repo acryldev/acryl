@@ -26,6 +26,8 @@ describe('known agents', () => {
       expect(agent.homepageUrl).toMatch(/^https:\/\//)
     }
     expect(knownAgent('cursor')?.command).toBe('cursor-agent')
+    expect(knownAgent('codebuff')?.deprecated).toBe('Service shut down on 2026-12-01.')
+    expect(knownAgent('claude')?.deprecated).toBeUndefined()
   })
 })
 
@@ -40,6 +42,8 @@ describe('AgentSettings', () => {
     const claude = view.agents.find(entry => entry.id === 'claude')
     expect(claude).toMatchObject({ enabled: true, installed: true, preview: 'claude', permissionArgs: [] })
     expect(view.agents.find(entry => entry.id === 'codex')?.installed).toBe(false)
+    expect(view.agents.find(entry => entry.id === 'codebuff')?.deprecated).toBe('Service shut down on 2026-12-01.')
+    expect(view.agents.find(entry => entry.id === 'claude')?.deprecated).toBeNull()
   })
 
   it('yolo adds each agent\'s own flags, and goose gets its environment', async () => {
@@ -105,6 +109,7 @@ describe('AgentSettings', () => {
     await settings.load()
     const round: unknown = JSON.parse(JSON.stringify(await settings.view()))
     expect(parseAgentSettingsView(round).agents.length).toBe(KNOWN_AGENTS.length)
+    expect(parseAgentSettingsView(round).agents.find(entry => entry.id === 'codebuff')?.deprecated).toBe('Service shut down on 2026-12-01.')
     expect(() => parseAgentSettingsView({ permissions: 'x' })).toThrow()
   })
 })

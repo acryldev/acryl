@@ -71,6 +71,7 @@ export class AgentSettings {
         installed: await this.commandExists(launch.command),
         preview: describeLaunch(launch),
         activationNote: activationNote(agent.id, this.env),
+        deprecated: agent.deprecated ?? null,
         badge: null,
       }
     }))
@@ -88,6 +89,7 @@ export class AgentSettings {
       installed: await this.commandExists(agent.command),
       preview: describeLaunch({ command: agent.command, args: agent.args }),
       activationNote: null,
+      deprecated: null,
       badge: agent.badge,
     })))
     const agents = [...known, ...custom]

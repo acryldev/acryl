@@ -23,7 +23,7 @@ export const WORKSPACE_SURFACE_ACTIONS: readonly WorkspaceSurfaceAction[] = [
   { kind: 'doc', label: 'New Doc' },
 ]
 
-export const WORKSPACE_AGENT_COMMANDS: readonly WorkspaceAgentCommand[] = KNOWN_AGENTS.map(entry => ({ id: entry.id, label: entry.label }))
+export const WORKSPACE_AGENT_COMMANDS: readonly WorkspaceAgentCommand[] = KNOWN_AGENTS.map(entry => ({ id: entry.id, label: entry.deprecated === undefined ? entry.label : `${entry.label} (deprecated)` }))
 
 /** The name of an agent id; a custom agent's own name is used by the caller that knows it. */
 export function labelForCommand(id: string): string {
