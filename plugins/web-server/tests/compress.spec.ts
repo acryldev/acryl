@@ -344,6 +344,29 @@ describe('webServer compression', () => {
     expect(events.headers['content-encoding']).toBeUndefined()
     expect(events.body.toString('utf8')).toBe('data: one\n\n')
   })
+
+  it('answers 500 when an immutable /plugins resource body errors while buffering', async () => {
+    const ctx = await boot()
+    await owner(ctx, (inner) => {
+      inner.webServer.register({
+        kind: 'prefix',
+        path: '/plugins',
+        auth: 'anonymous',
+        resource: () => new Response(new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('/* partial */'))
+            setTimeout(() => { controller.error(new Error('resource body failed')) }, 10)
+          },
+        }), {
+          status: 200,
+          headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=31536000, immutable' },
+        }),
+      })
+    })
+    const answer = await get(`${ctx.nodeServer.url}/plugins/??@scope/pkg/client.js&rev=x`, { 'accept-encoding': 'br, gzip' })
+    expect(answer.status).toBe(500)
+    expect(answer.body.toString('utf8')).toBe('Internal Server Error')
+  }, 10_000)
 })
 
 describe('compression helpers', () => {

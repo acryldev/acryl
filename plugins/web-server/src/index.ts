@@ -326,7 +326,17 @@ export class WebServer extends Service implements WebServerService {
       // DSH 0.3's client-modules `/plugins` route returns a Fetch Response stream. Buffer its immutable bodies so they are sent as one complete
       // body through compressResponses' existing complete-response path and compressed cache; streams that are not immutable, already encoded,
       // SSE, `no-transform` or too large keep the streaming path.
-      const buffered = await bufferResourceBody(readable)
+      let buffered: BufferedResource
+      try {
+        buffered = await bufferResourceBody(readable)
+      } catch (error) {
+        this.ctx.logger.error(`@acryldev/web-server: resource body failed: ${error instanceof Error ? error.message : String(error)}`)
+        if (!res.headersSent) {
+          res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
+          res.end('Internal Server Error')
+        } else if (!res.writableEnded) res.destroy()
+        return
+      }
       if ('body' in buffered) {
         res.writeHead(response.status, out)
         res.end(buffered.body)
