@@ -70,6 +70,22 @@ describe('the catalog recipes', () => {
     expect(KNOWN_AGENTS.find(agent => agent.id === 'omp')?.install).toEqual({ kind: 'npm', name: '@oh-my-pi/pi-coding-agent', version: '19.8.4', runtimes: [{ name: 'bun', version: '1.5.0' }] })
   })
 
+  it('pins the slice 6b binaries with versions and sha256 from their HTTPS manifests', () => {
+    for (const [id, version] of [['kiro', '3.13.0'], ['ante', '0.4.11'], ['devin', '3000.17.20']] as const) {
+      const install = KNOWN_AGENTS.find(agent => agent.id === id)?.install
+      expect(install, id).toMatchObject({ kind: 'binary', version })
+      if (install?.kind !== 'binary') continue
+      for (const platform of ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64']) {
+        expect(install.files[platform]?.url, `${id} ${platform}`).toMatch(/^https:\/\//)
+        expect(install.files[platform]?.sha256, `${id} ${platform}`).toMatch(/^[0-9a-f]{64}$/)
+        expect(install.files[platform]?.archive, `${id} ${platform}`).toEqual({ format: 'tar.gz', member: expect.any(String) })
+      }
+    }
+    expect(KNOWN_AGENTS.find(agent => agent.id === 'kiro')?.install).toMatchObject({ files: { 'linux-x64': { url: 'https://prod.download.cli.kiro.dev/stable/3.13.0/kirocli-x86_64-linux.tar.gz', archive: { member: 'kirocli/bin/kiro-cli' } } } })
+    expect(KNOWN_AGENTS.find(agent => agent.id === 'ante')?.install).toMatchObject({ files: { 'linux-x64': { url: 'https://download.ante.run/releases/v0.4.11/ante-v0.4.11-linux-x86_64-musl.tar.gz', archive: { member: 'ante' } } } })
+    expect(KNOWN_AGENTS.find(agent => agent.id === 'devin')?.install).toMatchObject({ files: { 'linux-x64': { url: 'https://static.devin.ai/cli/3000.17.20/devin-3000.17.20-x86_64-unknown-linux.tar.gz', archive: { member: 'bin/devin' } } } })
+  })
+
   it('gives Goose a pinned release archive with published checksums for all four platforms', () => {
     const goose = KNOWN_AGENTS.find(agent => agent.id === 'goose')
     expect(goose?.install).toBeDefined()

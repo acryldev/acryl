@@ -52,7 +52,16 @@ export const KNOWN_AGENTS = [
   agent('grok', 'Grok', 'grok', 'https://x.ai/cli', '#94a3b8', ['--permission-mode', 'bypassPermissions'], undefined, { kind: 'npm', name: '@xai-official/grok' }),
   agent('copilot', 'GitHub Copilot', 'copilot', 'https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli', '#a78bfa', ['--yolo'], undefined, { kind: 'npm', name: '@github/copilot' }),
   agent('opencode', 'OpenCode', 'opencode', 'https://opencode.ai/docs/cli/', '#94a3b8', [], undefined, { kind: 'npm', name: 'opencode-ai' }),
-  agent('ante', 'Ante', 'ante', 'https://github.com/AntigmaLabs/ante-preview', '#fb923c', ['--yolo']),
+  agent('ante', 'Ante', 'ante', 'https://github.com/AntigmaLabs/ante-preview', '#fb923c', ['--yolo'], undefined, {
+    kind: 'binary',
+    version: '0.4.11',
+    files: {
+      'darwin-arm64': { url: 'https://download.ante.run/releases/v0.4.11/ante-v0.4.11-darwin-arm64.tar.gz', sha256: '4afc8f8d891c6e0042e331a027df87bce6cff1546e5a67280333e2e255f3774f', archive: { format: 'tar.gz', member: 'ante' } },
+      'darwin-x64': { url: 'https://download.ante.run/releases/v0.4.11/ante-v0.4.11-darwin-x86_64.tar.gz', sha256: '3b178fe3d0ec498d0fea18ce11d4ce9c749894774cb198f4a4fc7a74514b1a1f', archive: { format: 'tar.gz', member: 'ante' } },
+      'linux-arm64': { url: 'https://download.ante.run/releases/v0.4.11/ante-v0.4.11-linux-arm64-musl.tar.gz', sha256: '30e12e2cbd97a351c6a6c16adeff1324caa333f399cde55f5a1fc055992c8f19', archive: { format: 'tar.gz', member: 'ante' } },
+      'linux-x64': { url: 'https://download.ante.run/releases/v0.4.11/ante-v0.4.11-linux-x86_64-musl.tar.gz', sha256: '3f0a06f730dd0d7a16b613addf0305efa5c642eea0c0d2d32c5dfe8a7ee1033e', archive: { format: 'tar.gz', member: 'ante' } },
+    },
+  }),
   agent('pi', 'Pi', 'pi', 'https://pi.dev', '#a78bfa', [], undefined, { kind: 'npm', name: '@earendil-works/pi-coding-agent' }),
   agent('omp', 'OMP', 'omp', 'https://omp.sh', '#a78bfa', [], undefined, { kind: 'npm', name: '@oh-my-pi/pi-coding-agent', version: '19.8.4', runtimes: [{ name: 'bun', version: '1.5.0' }] }),
   agent('gemini', 'Gemini', 'gemini', 'https://github.com/google-gemini/gemini-cli', '#4285f4', ['--yolo'], undefined, { kind: 'npm', name: '@google/gemini-cli' }),
@@ -96,14 +105,32 @@ export const KNOWN_AGENTS = [
   agent('hermes', 'Hermes', 'hermes', 'https://hermes-agent.nousresearch.com/docs/', '#94a3b8', ['--yolo']),
   agent('mimo-code', 'MiMo Code', 'mimo', 'https://mimo.xiaomi.com/coder', '#94a3b8', [], undefined, { kind: 'npm', name: '@mimo-ai/cli', version: '0.1.18' }),
   agent('trae', 'Trae', 'traecli', 'https://docs.trae.cn/cli_get-started-with-trae-cli', '#34d399', ['--yolo']),
-  agent('kiro', 'Kiro', 'kiro-cli', 'https://kiro.dev/docs/cli/', '#a78bfa', ['--trust-all-tools']),
+  agent('kiro', 'Kiro', 'kiro-cli', 'https://kiro.dev/docs/cli/', '#a78bfa', ['--trust-all-tools'], undefined, {
+    kind: 'binary',
+    version: '3.13.0',
+    files: {
+      'darwin-arm64': { url: 'https://prod.download.cli.kiro.dev/stable/3.13.0/kirocli-universal-darwin.tar.gz', sha256: 'af7b4acb708d0511c5edf1343ef2a844af853731dae01add20422fadceab13b8', archive: { format: 'tar.gz', member: 'kirocli/bin/kiro-cli' } },
+      'darwin-x64': { url: 'https://prod.download.cli.kiro.dev/stable/3.13.0/kirocli-universal-darwin.tar.gz', sha256: 'af7b4acb708d0511c5edf1343ef2a844af853731dae01add20422fadceab13b8', archive: { format: 'tar.gz', member: 'kirocli/bin/kiro-cli' } },
+      'linux-arm64': { url: 'https://prod.download.cli.kiro.dev/stable/3.13.0/kirocli-aarch64-linux.tar.gz', sha256: '8884b2a6ce99021deb5572ffcb9308e20684977f50fa78dd81fb191cbdf5c738', archive: { format: 'tar.gz', member: 'kirocli/bin/kiro-cli' } },
+      'linux-x64': { url: 'https://prod.download.cli.kiro.dev/stable/3.13.0/kirocli-x86_64-linux.tar.gz', sha256: 'd7a4507e621ed295be888c23b51107d1d2f1ec8e5e1b221a59fad7c3e987ac15', archive: { format: 'tar.gz', member: 'kirocli/bin/kiro-cli' } },
+    },
+  }),
   agent('aug', 'Auggie', 'auggie', 'https://docs.augmentcode.com/cli/overview', '#94a3b8', [], undefined, { kind: 'npm', name: '@augmentcode/auggie' }),
   agent('autohand', 'Autohand Code', 'autohand', 'https://github.com/autohandai/code-cli', '#94a3b8', ['--unrestricted']),
   agent('cline', 'Cline', 'cline', 'https://docs.cline.bot/cline-cli/overview', '#94a3b8', ['--auto-approve', 'true'], undefined, { kind: 'npm', name: 'cline' }),
   { ...agent('codebuff', 'Codebuff', 'codebuff', 'https://www.codebuff.com/docs/help/quick-start', '#94a3b8'), deprecated: 'Service shut down on 2026-12-01.' },
   agent('continue', 'Continue', 'cn', 'https://docs.continue.dev/guides/cli', '#94a3b8', ['--allow', '*'], undefined, { kind: 'npm', name: '@continuedev/cli' }),
   agent('rovo', 'Rovo Dev', 'rovo', 'https://support.atlassian.com/rovo/docs/install-and-run-rovo-dev-cli-on-your-device/', '#4285f4', ['--yolo']),
-  agent('devin', 'Devin', 'devin', 'https://devin.ai/cli', '#34d399', ['--permission-mode', 'bypass', '--respect-workspace-trust', 'false']),
+  agent('devin', 'Devin', 'devin', 'https://devin.ai/cli', '#34d399', ['--permission-mode', 'bypass', '--respect-workspace-trust', 'false'], undefined, {
+    kind: 'binary',
+    version: '3000.17.20',
+    files: {
+      'darwin-arm64': { url: 'https://static.devin.ai/cli/3000.17.20/devin-3000.17.20-aarch64-apple-darwin.tar.gz', sha256: '3d3d5e31f123eaa31f856cd4eeefa4ebf924642ccc58ad199ba2dc39d8337bce', archive: { format: 'tar.gz', member: 'bin/devin' } },
+      'darwin-x64': { url: 'https://static.devin.ai/cli/3000.17.20/devin-3000.17.20-x86_64-apple-darwin.tar.gz', sha256: '763534d55761bf8b6587f38acb21fca0dcbd4029c950d2af428d7229b05fb811', archive: { format: 'tar.gz', member: 'bin/devin' } },
+      'linux-arm64': { url: 'https://static.devin.ai/cli/3000.17.20/devin-3000.17.20-aarch64-unknown-linux.tar.gz', sha256: '5d029c66ba12c87b300fb3b5b1635959a1afde421f2e7925d2857cf770a63125', archive: { format: 'tar.gz', member: 'bin/devin' } },
+      'linux-x64': { url: 'https://static.devin.ai/cli/3000.17.20/devin-3000.17.20-x86_64-unknown-linux.tar.gz', sha256: 'a78743a1469192f4d747a6bda4b20781b86d1c7820a4f85012eccb0e11edec18', archive: { format: 'tar.gz', member: 'bin/devin' } },
+    },
+  }),
   agent('openclaw', 'OpenClaw', 'openclaw', 'https://github.com/openclaw/openclaw', '#ef4444', [], undefined, { kind: 'npm', name: 'openclaw' }),
 ] as const satisfies readonly KnownAgent[]
 
