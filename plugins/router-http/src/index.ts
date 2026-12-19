@@ -22,16 +22,20 @@ export const inject = ['router', 'webServer']
  * The slice of the DSH `webServer` this adapter uses, as its own port: a prefix claim that returns its remover. The service
  * is read by name, so this package imports nothing from the DeepSeek Harness (the layout gate keeps that count falling).
  */
+export type WebAuthPolicy = 'anonymous' | 'required' | 'deny'
+
 export interface WebServerPort {
   register(route: {
     readonly kind: 'prefix'
     readonly path: string
-    readonly handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>
+    readonly auth?: WebAuthPolicy
+    readonly handler: (req: IncomingMessage, res: ServerResponse, peer?: unknown) => void | Promise<void>
   }): () => void
   /** One exact-path upgrade claim (`WebUpgradeRoute` of the web server); optional because an older web server has none. */
   registerUpgrade?(route: {
     readonly path: string
-    readonly handler: (req: IncomingMessage, socket: Duplex, head: Buffer) => void | Promise<void>
+    readonly auth?: WebAuthPolicy
+    readonly handler: (req: IncomingMessage, socket: Duplex, head: Buffer, peer?: unknown) => void | Promise<void>
   }): () => void
 }
 
@@ -79,6 +83,7 @@ export class RouterHttp extends Service implements RouterHttpService {
         removers.push(
           (this.web.registerUpgrade as NonNullable<WebServerPort['registerUpgrade']>)({
             path,
+            auth: 'anonymous',
             handler: (req, socket, head) => { this.upgradesIn.emit('upgrade', req, socket, head) },
           }),
         )
@@ -87,6 +92,7 @@ export class RouterHttp extends Service implements RouterHttpService {
         this.web.register({
           kind: 'prefix',
           path: prefix,
+          auth: 'anonymous',
           handler: (req, res) => serve(this.router, req, res),
         }),
       )

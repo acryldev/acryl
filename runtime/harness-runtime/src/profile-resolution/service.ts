@@ -1,5 +1,5 @@
 /*
- * Ported from DeepSeek Harness, packages/boot/app-boot/src/profile-resolution/service.ts at dsh-v0.2.0-rc.2 (639ed01539, MIT,
+ * Ported from DeepSeek Harness, packages/boot/app-boot/src/profile-resolution/service.ts at dsh-v0.3.0-rc.4 (22a53e17f6, MIT,
  * Copyright (c) 2026 DeepSeek; see THIRD_PARTY_NOTICES.md). Deviation: the class extends the original `PluginPackages`, so every
  * consumer of the `pluginPackages` service (the plugin inventories, the plugin manager, the typert loader) keeps its type and its
  * inherited `metaOf`, and constructs it with no resolution, so the original installs nothing; the interception is the port's in
@@ -13,7 +13,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
-import { PluginPackages, type PluginPackage, type PluginPackagesConfig, type RuntimeResolution } from '@deepseek-ai/dsh-app-boot'
+import { PluginPackages, ProfileRuntimeResolution, type PluginPackage, type PluginPackagesConfig, type RuntimeResolution } from '@deepseek-ai/dsh-app-boot'
 import { registerMovedFrameworkImports } from './moved-framework.ts'
 import {
   barePackageName,
@@ -42,9 +42,11 @@ export class ProfilePluginPackages extends PluginPackages {
   private table = new Map<string, PluginPackage | undefined>()
   private readonly routing: RuntimeInterception | undefined
   private disposeWorkers: (() => void) | undefined
+  private activeResolution: RuntimeResolution | undefined
 
   constructor(ctx: Context, config: PluginPackagesConfig = {}) {
     super(ctx, {})
+    this.activeResolution = config.resolution
     if (config.resolution === undefined) return
     const interception = installRuntimeInterception(config.resolution)
     this.disposeWorkers = registerWorkerResolution(config.resolution)
@@ -58,17 +60,38 @@ export class ProfilePluginPackages extends PluginPackages {
     }, 'profile package resolution')
   }
 
+  /** The published runtime resolution, or `undefined` when Node resolves packages alone. */
+  override get resolution(): RuntimeResolution | undefined {
+    return this.activeResolution
+  }
+
   /**
    * Publish a complete successor generation for this process and subsequently created Workers.
-   * Linked roots may be removed without unloading modules or clearing Node caches.
+   * Profile mappings and local package names may be removed after their plugins stop; linked roots may also be removed.
+   * Retained profile mappings may change their declarer and version, but not their normalized directory or scope;
+   * installation mappings must remain unchanged. Publication does not unload modules or clear Node caches.
    * @param successor - fully constructed generation accepted by {@link RuntimeInterception.replace}.
    */
   override replace(successor: RuntimeResolution): void {
     if (this.routing === undefined) throw new Error('plugin-packages: runtime resolution is not installed')
     this.routing.replace(successor)
+    this.activeResolution = successor
     this.table = new Map()
     this.disposeWorkers?.()
     this.disposeWorkers = registerWorkerResolution(successor)
+  }
+
+  /**
+   * Publish the latest generation computed by the installed resolution through {@link replace}. Package contents
+   * and loaded modules are not reloaded.
+   * @throws when no resolution is installed, it is plain data rather than a {@link ProfileRuntimeResolution},
+   * reading the latest files fails, or the successor is rejected. A computed resolution without a profile can refresh.
+   */
+  override async refresh(): Promise<void> {
+    if (!(this.activeResolution instanceof ProfileRuntimeResolution)) {
+      throw new Error('plugin-packages: the installed runtime resolution cannot be recomputed')
+    }
+    this.replace(await this.activeResolution.computeLatestResolution())
   }
 
   /**

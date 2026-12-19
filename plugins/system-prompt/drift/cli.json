@@ -12,20 +12,32 @@
     "hash": "e3b0c44298fc"
   },
   {
+    "name": "plan:status",
+    "hash": "e3b0c44298fc"
+  },
+  {
+    "name": "team:policy",
+    "hash": "e3b0c44298fc"
+  },
+  {
     "name": "tool:bash",
     "hash": "647bd85ba2e8"
   },
   {
     "name": "tool:read",
-    "hash": "4a23d2ec84aa"
+    "hash": "ee251f881398"
   },
   {
     "name": "tool:write",
-    "hash": "06221af32d81"
+    "hash": "71257a6974fe"
   },
   {
     "name": "tool:edit",
-    "hash": "89df623d3529"
+    "hash": "3f476ce7300f"
+  },
+  {
+    "name": "tool:apply_patch",
+    "hash": "b967e90447e5"
   },
   {
     "name": "tool:glob",
@@ -57,7 +69,7 @@
   },
   {
     "name": "tool:subagent",
-    "hash": "7f02d244c70b"
+    "hash": "27d4840de2f6"
   },
   {
     "name": "mcp-resource-servers",

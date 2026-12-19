@@ -1,10 +1,10 @@
 {
   "web": {
-    "systemChars": 8900,
-    "toolsChars": 31900
+    "systemChars": 26300,
+    "toolsChars": 47800
   },
   "cli": {
-    "systemChars": 5800,
-    "toolsChars": 21700
+    "systemChars": 6700,
+    "toolsChars": 23700
   }
 }

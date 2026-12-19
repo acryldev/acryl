@@ -122,6 +122,8 @@ export const CODING_CAPABILITY_COMPOSITIONS: readonly CodingCapabilityCompositio
           { id: 'agent-preset-registry', name: '@deepseek-ai/dsh-agent-preset-registry', config: agentPresetConfig },
         ],
       },
+      // DSH 0.3's base bundle carries the registry row disabled; enable it with ACRYL's default when the insert above is skipped.
+      { id: 'agent-preset-registry', disabled: false, config: agentPresetConfig },
     ],
   },
   {

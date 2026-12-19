@@ -32,6 +32,11 @@ const TAG_ALIASES: Readonly<Record<string, string>> = {
 export interface PromptSection {
   readonly name: string
   readonly text: string
+  readonly order?: number | undefined
+  readonly interpolate?: boolean | undefined
+  readonly complete?: boolean | undefined
+  readonly replacement?: string | undefined
+  readonly retire?: boolean | undefined
 }
 
 export interface ShapeOptions {
@@ -64,17 +69,17 @@ export function shapeSections(sections: readonly PromptSection[], options: Shape
   const out: PromptSection[] = []
   for (const section of sections) {
     if (section.name === IDENTITY_SECTION) {
-      out.push({ name: section.name, text: identity })
+      out.push({ ...section, text: identity })
       continue
     }
     const text = String(section.text ?? '')
     if (dropEmpty && text.trim() === '') continue
     if (!tagSections || alreadyTagged(text)) {
-      out.push({ name: section.name, text })
+      out.push({ ...section, text })
       continue
     }
     const tag = tagName(section.name)
-    out.push({ name: section.name, text: `<${tag}>\n${text.trim()}\n</${tag}>` })
+    out.push({ ...section, text: `<${tag}>\n${text.trim()}\n</${tag}>` })
   }
   return out
 }

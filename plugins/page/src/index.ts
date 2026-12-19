@@ -89,10 +89,10 @@ export function pageDocument(tags: string, title: string, taps: (html: string) =
   return taps(document)
 }
 
-/** The slice of the chat driver's connection the page needs: the process-token exchange that sets the browser's session cookie. */
-interface ConnectionPort {
-  /** True when the caller may serve the index; false when it already answered (a token redirect or 401). */
-  authorizeIndex(req: IncomingMessage, res: ServerResponse): boolean
+/** The launcher-owned frame token service: exchanges `/?token=` for the cookie the connection admits, and checks that cookie. */
+interface FrameAuthPort {
+  /** Answer a `/?token=` request (cookie redirect or 401) and return true; false leaves it to the page. */
+  exchange(req: IncomingMessage, res: ServerResponse): boolean
 }
 
 /** Answer with a file under `root`, or 404: a path that escapes `root` and a missing file both 404. */
@@ -122,16 +122,26 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
   const title = config.title ?? 'ACRYL'
   const dist = frontendDist()
   const assets = join(dist, 'assets')
+  const frameAuth = (): FrameAuthPort | undefined => (ctx as unknown as { get(name: string): unknown }).get('acrylFrameAuth') as FrameAuthPort | undefined
+  // The launcher's token exchange runs before route authentication (DSH's webserver/request waterfall): `/?token=` becomes a cookie redirect,
+  // and every other request goes on to the route's `required` policy (the connection admits the cookie's Peer).
+  ctx.effect(() => (ctx as unknown as {
+    on(name: string, listener: (req: IncomingMessage, res: ServerResponse, next: () => Promise<void>) => Promise<void>): () => void
+  }).on('webserver/request', async (req, res, next) => {
+    const auth = frameAuth()
+    const method = (req.method ?? 'GET').toUpperCase()
+    if (auth !== undefined && (method === 'GET' || method === 'HEAD') && new URL(req.url ?? '/', 'http://page.invalid').pathname === '/') {
+      if (auth.exchange(req, res)) return
+    }
+    await next()
+  }), '@acryldev/page: frame token exchange')
   ctx.webServer.register({
     kind: 'exact',
     path: '/',
-    handler: async (req, res) => {
-      // The chat's remote RPC is authenticated by the connection's process token: the page's root request is where the token is exchanged
-      // for the session cookie. A composition without the driver has no connection and serves the page directly.
-      const connection = (ctx as unknown as { get(name: string): unknown }).get('connection') as ConnectionPort | undefined
-      if (connection !== undefined && !connection.authorizeIndex(req, res)) return
+    auth: 'required',
+    handler: async (req, res, peer) => {
       const index = await readFile(join(dist, 'index.html'), 'utf8')
-      const document = pageDocument(clientAssetTags(index), title, (html) => ctx.webServer.index(html))
+      const document = pageDocument(clientAssetTags(index), title, (html) => ctx.webServer.index(html, peer))
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
       res.end(req.method === 'HEAD' ? undefined : document)
     },
@@ -139,9 +149,10 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
   ctx.webServer.register({
     kind: 'exact',
     path: '/index.html',
-    handler: async (req, res) => {
+    auth: 'required',
+    handler: async (req, res, peer) => {
       const index = await readFile(join(dist, 'index.html'), 'utf8')
-      const document = pageDocument(clientAssetTags(index), title, (html) => ctx.webServer.index(html))
+      const document = pageDocument(clientAssetTags(index), title, (html) => ctx.webServer.index(html, peer))
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
       res.end(req.method === 'HEAD' ? undefined : document)
     },
@@ -149,6 +160,7 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
   ctx.webServer.register({
     kind: 'prefix',
     path: '/assets',
+    auth: 'anonymous',
     handler: async (req: IncomingMessage, res: ServerResponse) => {
       const pathname = new URL(req.url ?? '/', 'http://page.invalid').pathname
       await serveFile(assets, pathname.slice('/assets'.length), res, req.method ?? 'GET')
@@ -170,10 +182,11 @@ export function apply(ctx: Context, config: Partial<Config> = {}): void {
     res.end(req.method === 'HEAD' ? undefined : body)
   }
   for (const path of ['/favicon.ico', '/favicon.svg', '/favicon-dark.svg'])
-    ctx.webServer.register({ kind: 'exact', path, handler: sendIcon })
+    ctx.webServer.register({ kind: 'exact', path, auth: 'anonymous', handler: sendIcon })
   ctx.webServer.register({
     kind: 'exact',
     path: '/manifest.webmanifest',
+    auth: 'anonymous',
     handler: async (req: IncomingMessage, res: ServerResponse) => {
       const manifest = pageManifest(title)
       res.writeHead(200, { 'content-type': 'application/manifest+json', 'content-length': String(Buffer.byteLength(manifest)) })

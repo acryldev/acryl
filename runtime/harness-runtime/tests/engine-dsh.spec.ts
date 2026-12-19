@@ -27,6 +27,7 @@ import {
 } from '../src/engine-dsh.ts'
 import { createAcrylEngineHost } from '../src/engine-host.ts'
 import { codingCapabilities } from '@acryldev/coding-capabilities'
+import { entryUrl } from './web-auth.ts'
 
 const dshInstallAnchor = createRequire(import.meta.url).resolve('@deepseek-ai/dsh/package.json')
 
@@ -179,10 +180,10 @@ describe('the web engine entry point, mounted under createAcrylEngineHost', () =
       expect(host.currentEngine()).toBe('dsh')
       expect(host.ctx.get('authorization')).toBeDefined()
       // Proves the brand swap and the profile-template fix together: a
-      // fresh profile now actually mounts dsh-client-connection, and its
-      // authenticatedUrl carries a real token.
-      const url = host.ctx.get('connection')?.authenticatedUrl('http://127.0.0.1:3080')
-      expect(new URL(url ?? '').searchParams.get('token')).toBeTruthy()
+      // fresh profile now actually mounts the web auth provider, which
+      // contributes an entry URL carrying a real token.
+      const url = entryUrl(host.ctx, 'http://127.0.0.1:3080')
+      expect(new URL(url).searchParams.get('token')).toBeTruthy()
 
       // materializeProfilePackage's actual effect: a real symlink from the
       // fresh profile's own node_modules to the acryl-web installation's
@@ -213,8 +214,9 @@ describe('the web engine entry point, mounted under createAcrylEngineHost', () =
       // exercise the real service's real renderIndex(), not a mocked string
       // replace, so a future WebServer change that renames/removes tapIndex
       // fails loud here.
-      const rendered = host.ctx.get('webServer')?.renderIndex(
-        '<!doctype html><html><head><title>DeepSeek Harness</title></head><body></body></html>',
+      const peer = (host.ctx.get('connection' as never) as { browserPeer: unknown }).browserPeer
+      const rendered = (host.ctx.get('webServer') as unknown as { renderIndex(html: string, peer: unknown): string }).renderIndex(
+        '<!doctype html><html><head><title>DeepSeek Harness</title></head><body></body></html>', peer,
       )
       expect(rendered).toContain('<title>ACRYL</title>')
       expect(rendered).not.toContain('DeepSeek Harness')

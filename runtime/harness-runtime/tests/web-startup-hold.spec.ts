@@ -4,6 +4,7 @@
  * settles (cookie and origin checked like the Host API); the index served after it has the plugin and no hold.
  */
 import { cpSync, realpathSync } from 'node:fs'
+import { entryUrl } from './web-auth.ts'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -44,10 +45,10 @@ describe('the Web index during the startup pass', () => {
     })
     try {
       const ctx = host.ctx
-      const web = ctx.get('webServer' as never) as unknown as { host: string, port: number, renderIndex(html: string): string }
+      const web = ctx.get('webServer' as never) as unknown as { host: string, port: number, renderIndex(html: string, peer: unknown): string }
       const connection = ctx.get('connection')!
       const pluginContext = ctx.get('pluginContext' as never) as unknown as { startupSettled: Promise<StartupReport> }
-      const index = () => web.renderIndex('<html><head></head><body></body></html>')
+      const index = () => web.renderIndex('<html><head></head><body></body></html>', connection.browserPeer)
       const origin = `http://127.0.0.1:${String(web.port)}`
 
       // The surface prints its URL here. The pass installs with pnpm, which takes seconds, so it has not settled yet.
@@ -59,7 +60,7 @@ describe('the Web index during the startup pass', () => {
 
       // Unauthenticated, and authenticated but from another site: refused like the Host API.
       expect((await fetch(`${origin}${STARTUP_PATH}`)).status).toBe(401)
-      const exchange = await fetch(connection.authenticatedUrl(origin), { redirect: 'manual' })
+      const exchange = await fetch(entryUrl(ctx, origin), { redirect: 'manual' })
       const cookie = (exchange.headers.get('set-cookie') ?? '').split(';')[0] ?? ''
       expect(cookie).not.toBe('')
       expect((await fetch(`${origin}${STARTUP_PATH}`, { headers: { cookie, 'sec-fetch-site': 'cross-site' } })).status).toBe(403)

@@ -1,11 +1,11 @@
 /*
- * Ported from DeepSeek Harness, packages/boot/app-boot/tests/profile-resolution-service.spec.ts at dsh-v0.2.0-rc.2 (639ed01539, MIT, Copyright (c) 2026 DeepSeek;
+ * Ported from DeepSeek Harness, packages/boot/app-boot/tests/profile-resolution-service.spec.ts at dsh-v0.3.0-rc.4 (22a53e17f6, MIT, Copyright (c) 2026 DeepSeek;
  * see THIRD_PARTY_NOTICES.md). Deviation: it tests ACRYL's `ProfilePluginPackages`, imported under the original's name, and takes the types from @deepseek-ai/dsh-app-boot.
  */
 
 /** Package metadata queries share the active runtime resolution. */
 
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url'
 import { getEnvironmentData } from 'node:worker_threads'
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { RuntimeResolution } from '@deepseek-ai/dsh-app-boot'
+import { createRuntimeResolution, initProfile, loadProfileDirectory, type RuntimeResolution } from '@deepseek-ai/dsh-app-boot'
 import { ProfilePluginPackages as PluginPackages } from '../src/profile-resolution/service.ts'
 
 const roots: string[] = []
@@ -58,6 +58,74 @@ function resolution(
 }
 
 describe('profile package metadata service', () => {
+  it('refreshes the installed resolution from its own profile and installation', async () => {
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-package-service-refresh-')))
+    roots.push(root)
+    const installAnchor = join(root, 'install', 'package.json')
+    file(installAnchor, JSON.stringify({ name: '@deepseek-ai/dsh', version: '0.0.0' }))
+    const profileDir = join(root, 'profiles', 'test')
+    initProfile(profileDir, ['extra'])
+    const bundleDir = join(profileDir, 'node_modules', 'extra')
+    const privateDir = join(bundleDir, 'node_modules', 'metadata-lib')
+    file(join(bundleDir, 'package.json'), JSON.stringify({
+      name: 'extra', version: '1.0.0', dependencies: { 'metadata-lib': '1.0.0' }, dsh: { bundle: { patch: './cordis.patch.yml' } },
+    }))
+    file(join(bundleDir, 'cordis.patch.yml'), '[]\n')
+    const parentURL = pathToFileURL(join(profileDir, 'caller.mjs')).href
+    const ctx = new Context()
+    contexts.push(ctx)
+    await ctx.plugin(PluginPackages, {
+      resolution: await createRuntimeResolution({ installAnchor, home: root, profile: loadProfileDirectory('dsh', profileDir, installAnchor) }),
+    })
+    expect(ctx.pluginPackages.packageOf('metadata-lib', parentURL)).toBeUndefined()
+
+    pkg(privateDir, '1.0.0')
+    const manifest = JSON.parse(readFileSync(join(profileDir, 'package.json'), 'utf8')) as Record<string, unknown>
+    writeFileSync(join(profileDir, 'package.json'), JSON.stringify({ ...manifest, dependencies: { extra: '1.0.0' } }))
+    await ctx.pluginPackages.refresh()
+
+    expect(ctx.pluginPackages.packageOf('metadata-lib', parentURL)).toMatchObject({ dir: privateDir, version: '1.0.0' })
+    expect(createRequire(join(profileDir, 'caller.cjs')).resolve('metadata-lib')).toBe(join(privateDir, 'index.cjs'))
+  })
+
+  it('refreshes a computed resolution without a profile', async () => {
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-package-service-installation-')))
+    roots.push(root)
+    const installAnchor = join(root, 'install', 'package.json')
+    file(installAnchor, JSON.stringify({ name: 'installation', version: '1.0.0', dependencies: { 'metadata-lib': '*' } }))
+    const ctx = new Context()
+    contexts.push(ctx)
+    await ctx.plugin(PluginPackages, { resolution: await createRuntimeResolution({ installAnchor, home: root }) })
+    const parentURL = pathToFileURL(join(root, 'profiles', 'test', 'caller.cjs')).href
+    expect(ctx.pluginPackages.packageOf('metadata-lib', parentURL)).toBeUndefined()
+    const packageDir = join(root, 'install', 'node_modules', 'metadata-lib')
+    pkg(packageDir, '1.0.0')
+
+    await ctx.pluginPackages.refresh()
+
+    expect(ctx.pluginPackages.packageOf('metadata-lib', parentURL)).toMatchObject({ dir: packageDir, version: '1.0.0' })
+    expect(createRequire(parentURL).resolve('metadata-lib')).toBe(join(packageDir, 'index.cjs'))
+  })
+
+  it('rejects refreshing a plain-data or absent resolution, and exposes the installed one', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'dsh-package-service-plain-'))
+    roots.push(root)
+    const packageDir = join(root, 'lib')
+    const ctx = new Context()
+    contexts.push(ctx)
+    await ctx.plugin(PluginPackages, {
+      resolution: resolution(join(root, 'profiles'), join(root, 'profiles', 'test'), packageDir, pkg(packageDir, '1.0.0'), '1.0.0'),
+    })
+    await expect(ctx.pluginPackages.refresh()).rejects.toThrow('plugin-packages: the installed runtime resolution cannot be recomputed')
+    expect(ctx.pluginPackages.resolution?.profileDir).toBe(join(root, 'profiles', 'test'))
+    // Without an installed resolution Node resolves alone.
+    const bare = new Context()
+    contexts.push(bare)
+    await bare.plugin(PluginPackages)
+    await expect(bare.pluginPackages.refresh()).rejects.toThrow('plugin-packages: the installed runtime resolution cannot be recomputed')
+    expect(bare.pluginPackages.resolution).toBeUndefined()
+  })
+
   it('reads translated metadata from the selected local package without importing its entry', async () => {
     const root = mkdtempSync(join(tmpdir(), 'dsh-localized-package-service-'))
     roots.push(root)
@@ -220,11 +288,11 @@ describe('profile package metadata service', () => {
     expectSelectedPackage(local, '2.0.0')
     const removedWorkerData = getEnvironmentData(key)
     expect(removedWorkerData).toEqual({ resolution: removed })
-    expect(() => { ctx.pluginPackages.replace(relinked) }).toThrow(
-      'profile resolution: relinking "linked-plugin" requires a process restart',
-    )
+    expect(removedWorkerData).toEqual({ resolution: removed })
+    // A link name may point to another directory once the plugins of its previous target stopped.
+    ctx.pluginPackages.replace(relinked)
     expectSelectedPackage(local, '2.0.0')
-    expect(getEnvironmentData(key)).toBe(removedWorkerData)
+    expect(getEnvironmentData(key)).toEqual({ resolution: relinked })
 
     await ctx.fiber.dispose()
     contexts.pop()
@@ -270,4 +338,29 @@ describe('profile package metadata service', () => {
     contexts.pop()
     expect(getEnvironmentData(key)).toBe(previous)
   })
+})
+
+
+it.each(['installation', 'bundle'] as const)('exposes installed optional dependencies from %s and skips absent ones', async (scope) => {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-optional-resolution-')))
+  roots.push(root)
+  const installAnchor = join(root, 'install', 'package.json')
+  file(installAnchor, JSON.stringify({ name: 'installation', version: '1.0.0' }))
+  const profileDir = join(root, 'profiles', 'test')
+  initProfile(profileDir, ['optional-bundle'])
+  const bundleDir = join(profileDir, 'node_modules', 'optional-bundle')
+  const bundleManifest = { name: 'optional-bundle', version: '1.0.0', dsh: { bundle: { patch: './cordis.patch.yml' } } }
+  file(join(bundleDir, 'package.json'), JSON.stringify(bundleManifest))
+  file(join(bundleDir, 'cordis.patch.yml'), '[]\n')
+  const anchor = scope === 'installation' ? installAnchor : join(bundleDir, 'package.json')
+  file(anchor, JSON.stringify({ ...JSON.parse(readFileSync(anchor, 'utf8')) as object,
+    optionalDependencies: { 'metadata-lib': '*', 'absent-platform': '*' },
+  }))
+  const optionalDir = join(dirname(anchor), 'node_modules', 'metadata-lib')
+  pkg(optionalDir, '1.0.0')
+  const active = await createRuntimeResolution({
+    installAnchor, home: root, profile: loadProfileDirectory('dsh', profileDir, installAnchor),
+  })
+  expect(active.entries).toContainEqual(expect.objectContaining({ name: 'metadata-lib', packageDir: optionalDir }))
+  expect(active.entries.some(entry => entry.name === 'absent-platform')).toBe(false)
 })

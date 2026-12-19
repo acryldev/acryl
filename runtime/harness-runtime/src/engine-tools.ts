@@ -16,7 +16,17 @@ export function provideAcrylTools(ctx: Context): void {
   const port: AcrylTools = {
     register: definition => ctx.tools.register(defineTool(definition as never)),
     get: name => ctx.tools.get(name) as ReturnType<AcrylTools['get']>,
-    execute: input => ctx.tools.execute(input as never) as Promise<Awaited<ReturnType<AcrylTools['execute']>>>,
+    async execute(input) {
+      const raw = typeof input.arguments === 'string' ? input.arguments : JSON.stringify(input.arguments ?? {})
+      const batch = await ctx.tools.execute({
+        calls: [{ type: 'tool-call', id: input.callId as never, name: input.name, arguments: raw }],
+        signal: input.signal,
+      } as never)
+      const result = batch.results[0]?.result
+      return result === undefined
+        ? { content: [] }
+        : { ...(result.isError ? { isError: true } : {}), content: result.content as ReadonlyArray<{ readonly type: string; readonly text?: string }> }
+    },
     policy: handler => ctx.on('tools/pre-execute', handler as never),
   }
   ctx.effect(() => {

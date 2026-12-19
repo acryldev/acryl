@@ -8,17 +8,17 @@ import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
 
 const ORIGINALS = {
-  'packages/boot/app-boot/src/profile-resolution/resolver.ts': 'cf3c2b79646cbacf2475db7841e7bf77c312c1e934f3b42ee87d18db58d806a1',
-  'packages/boot/app-boot/src/profile-resolution/service.ts': 'a6086e1d6f91118f803055fbf5a4cfa224f8793ef8ab5539678f38ea793d6ce0',
-  'packages/boot/app-boot/tests/profile-resolution.spec.ts': '2549038eb7128f9889f9ffd6a8c2715426494681a82dac5331d875211e10b604',
-  'packages/boot/app-boot/tests/profile-resolution-service.spec.ts': 'b46b4ed66f75baddad9030f28fd8254e1c2f120598ff637d48d4ae76c19e05dc',
+  'packages/boot/app-boot/src/profile-resolution/resolver.ts': 'ccc4090d48c502ad7adaee20e7010d17de46e3c171808ca23b3dfd16fb1519e2',
+  'packages/boot/app-boot/src/profile-resolution/service.ts': '83bb464e19ed9ad798b8c837d22fddb57c86d4b87b6771e0a58a162e91efab39',
+  'packages/boot/app-boot/tests/profile-resolution.spec.ts': 'f999a9eaa8070cd29ccc3e7f6532becf1f67b45b900490f48f9255ed4b9da4cc',
+  'packages/boot/app-boot/tests/profile-resolution-service.spec.ts': '3f40f33c2625551830c495d3ee8ae787da56eaffdcdd4f00016ca8d567ca9beb',
   'packages/boot/app-boot/tests/hooks-thread-stack.ts': '2e7e7859dc3bff52785caa21f69270470f642d5bd2fdc44c2804f1ccef46c1ca',
 } as const
 
 describe('profile resolution port', () => {
   it('runs against the DeepSeek Harness version it was ported from', () => {
     const manifest = createRequire(import.meta.url)('@deepseek-ai/dsh-app-boot/package.json') as { version: string }
-    expect(manifest.version).toBe('0.2.0-rc.2')
+    expect(manifest.version).toBe('0.3.0-rc.4')
   })
 
   it('matches the originals in the pinned DeepSeek Harness checkout', () => {

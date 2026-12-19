@@ -457,13 +457,13 @@ describe('/reload on the web engine', () => {
       expect(dshHomePath('plugin-data', 'acryl-example-state-host').startsWith(home)).toBe(true)
       // A real RPC round trip through connection's shared /api handler, as the page's `rpc.call('/api', ...)` sends it: the routes work
       // without `webServer`, which is what makes the example run in stock DSH too (spec 044 S11).
-      const connection = host.ctx.get('connection' as never) as unknown as { createSharedFetchHandler(channel: '/api'): { fetch(request: Request): Promise<Response> } }
+      const connection = host.ctx.get('connection' as never) as unknown as { browserPeer: unknown, createSharedFetchHandler(channel: '/api'): { fetch(request: Request, peer: unknown): Promise<Response> } }
       const api = connection.createSharedFetchHandler('/api')
       const call = async (endpoint: string, payload: unknown) => {
         const response = await api.fetch(new Request(`http://127.0.0.1/api/acryl-example-state-host/${endpoint}`, {
           method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ type: 'client-request', rpcId: `r-${endpoint}`, method: `acryl-example-state-host/${endpoint}`, payload }),
-        }))
+        }), connection.browserPeer)
         return { status: response.status, body: await response.json() as { type: string; rpcId: string; result: { ok: boolean; value?: { notes: { text: string }[] } } } }
       }
       const added = await call('add', { text: 'kept on the host' })

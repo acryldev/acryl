@@ -121,7 +121,8 @@ export async function createAcrylEngineHost(input: {
       // disposing, so the old engine's effects stop before the new one's start) and creates it again under the same stable id.
       const previous = ctx.loader.resolve(ENGINE_ENTRY_ID).fiber
       ctx.loader.remove(ENGINE_ENTRY_ID)
-      await previous?.dispose()
+      // The loader's own remove() already started disposal; a second dispose() is a no-op, so wait on the fiber's unload instead.
+      await previous?.await().catch(() => {})
       await ctx.loader.create(entryFor(next))
       // `active` names the row that exists, started or not, so a failed engine can be swapped away from.
       active = next.id

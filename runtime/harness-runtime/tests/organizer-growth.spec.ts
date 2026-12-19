@@ -41,15 +41,16 @@ async function session(host: Host, generationId: string, cwd: string) {
     execute(agent: unknown, line: string, attachments: unknown[], signal: AbortSignal): Promise<{ result: { kind: string, text?: string } } | undefined>
   }
   const tools = host.ctx.get('tools' as never) as unknown as {
-    execute(input: { callId: string, name: string, arguments: unknown, agent: unknown, signal: AbortSignal }): Promise<{ isError?: boolean, content?: { type: string, text?: string }[] }>
+    execute(input: { calls: { type: 'tool-call', id: string, name: string, arguments: string }[], agent: unknown, signal: AbortSignal }): Promise<{ results: { result: { isError?: boolean, content?: { type: string, text?: string }[] } }[] }>
   }
   let call = 0
   return {
     bridge,
     run: async (line: string) => (await commands.execute(agent, line, [], new AbortController().signal))?.result,
     tool: async (name: string, args: Record<string, unknown>) => {
-      const result = await tools.execute({ callId: `organizer-${String(++call)}`, name, arguments: args, agent, signal: new AbortController().signal })
-      return { isError: result.isError === true, text: (result.content ?? []).map(block => block.text ?? '').join('') }
+      const batch = await tools.execute({ calls: [{ type: 'tool-call', id: `organizer-${String(++call)}`, name, arguments: JSON.stringify(args ?? {}) }], agent, signal: new AbortController().signal })
+      const result = batch.results[0]?.result
+      return { isError: result?.isError === true, text: (result?.content ?? []).map(block => block.text ?? '').join('') }
     },
   }
 }

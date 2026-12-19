@@ -147,8 +147,9 @@ describe('extension pack examples on the real web engine', () => {
       const fiber = host.ctx.plugin(await load('web-page-branding') as never) as { state: number }
       await settle()
       expect(stateOf(fiber)).toBe('ACTIVE')
-      const server = host.ctx.get('webServer' as never) as { renderIndex(html: string): string }
-      const html = server.renderIndex('<!doctype html><html><head><title>DeepSeek Harness</title></head><body></body></html>')
+      const server = host.ctx.get('webServer' as never) as { renderIndex(html: string, peer: unknown): string }
+      const peer = (host.ctx.get('connection' as never) as { browserPeer: unknown }).browserPeer
+      const html = server.renderIndex('<!doctype html><html><head><title>DeepSeek Harness</title></head><body></body></html>', peer)
       expect(html).toContain('<title>My Studio</title>')
       expect(html).toContain('rel="icon"')
       expect(html).toContain('background:#1a1410')
@@ -236,7 +237,7 @@ describe('extension pack examples on the real web engine', () => {
     try {
       const tools = host.ctx.get('tools' as never) as unknown as {
         register(definition: unknown): () => void
-        execute(input: { callId: string; name: string; arguments: unknown; signal: AbortSignal }): Promise<{ isError?: boolean; kind?: string; content?: Array<{ type: string; text?: string }> } & Record<string, unknown>>
+        execute(input: { calls: { type: 'tool-call'; id: string; name: string; arguments: string }[]; signal: AbortSignal }): Promise<{ results: { result: { isError?: boolean; kind?: string; content?: Array<{ type: string; text?: string }> } & Record<string, unknown> }[] }>
       }
       const make = (toolName: string) => ({
         name: toolName,
@@ -251,8 +252,8 @@ describe('extension pack examples on the real web engine', () => {
       const fiber = host.ctx.plugin(await load('tool-policy-hook') as never, {} as never) as { state: number }
       await settle()
       expect(stateOf(fiber)).toBe('ACTIVE')
-      const allowed = await tools.execute({ callId: 'c1', name: 'example_allowed', arguments: {}, signal: new AbortController().signal })
-      const denied = await tools.execute({ callId: 'c2', name: 'example_forbidden', arguments: {}, signal: new AbortController().signal })
+      const allowed = (await tools.execute({ calls: [{ type: 'tool-call', id: 'c1', name: 'example_allowed', arguments: '{}' }], signal: new AbortController().signal })).results[0]!.result
+      const denied = (await tools.execute({ calls: [{ type: 'tool-call', id: 'c2', name: 'example_forbidden', arguments: '{}' }], signal: new AbortController().signal })).results[0]!.result
       expect(JSON.stringify(allowed)).toContain('example_allowed ran')
       expect(JSON.stringify(denied)).toContain('blocked by the ACRYL example tool policy')
       expect(JSON.stringify(denied)).not.toContain('example_forbidden ran')

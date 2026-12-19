@@ -59,10 +59,10 @@ export function startupHoldScript(path) {
  * @param ctx - the scope that owns the route, read for `connection` at request time.
  * @returns the app to route.
  */
-export function startupRoutes(settled, ctx) {
+export function startupRoutes(settled, ctx, admit = request => ctx.get('connection')?.admit(request)) {
   const app = new Acryl()
   app.get(STARTUP_PATH, async c => {
-    const admission = ctx.get('connection')?.admit({ headers: c.req.raw.headers })
+    const admission = admit({ headers: c.req.raw.headers })
     if (admission !== undefined && 'rejection' in admission) return c.body(null, admission.rejection)
     const signal = c.req.raw.signal
     let timer
@@ -112,11 +112,20 @@ export function apply(ctx) {
   // page rendered after the pass gets no script. Desktop waits before it loads its window, so its page never gets one either.
   // The route is on the framework's router: a Blueprint without the `framework-kit` row serves no route, so its page gets no script either
   // (it composes as it did before the hold existed) rather than one that asks a route that is not there.
+  let admit
+  // Connection's own methods need the caller's scope to declare the authentication service (Cordis 4.2 resolves `connection.authentication` per caller).
+  ctx.inject(['connection', 'connection.authentication'], authScope => {
+    authScope.effect(() => {
+      const connection = authScope.get('connection')
+      admit = request => connection?.admit(request)
+      return () => { admit = undefined }
+    }, 'plugin-context: startup admission')
+  })
   ctx.inject(['webServer', 'router', 'routerHttp'], scoped => {
     scoped.on('webserver/index-inject', table => {
       if (!startupDone) table.push({ kind: 'script', placement: 'head', text: startupHoldScript(STARTUP_PATH) })
     })
-    scoped.router.route('/', startupRoutes(startupSettled, scoped))
+    scoped.router.route('/', startupRoutes(startupSettled, scoped, request => admit?.(request)))
     scoped.routerHttp.mount(PLUGIN_CONTEXT_API_PREFIX)
   })
 

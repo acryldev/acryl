@@ -60,7 +60,13 @@ describe('an agent extends ACRYL through its tools (no model)', () => {
     })
     const tools = host.ctx.get('tools' as never) as unknown as Tools
     let call = 0
-    const run = async (name: string, args: unknown): Promise<string> => JSON.stringify(await tools.execute({ callId: `c${String(++call)}`, name, arguments: args, signal: new AbortController().signal }))
+    const run = async (name: string, args: unknown): Promise<string> => {
+      const batch = await tools.execute({
+        calls: [{ type: 'tool-call', id: `c${String(++call)}`, name, arguments: JSON.stringify(args ?? {}) }],
+        signal: new AbortController().signal,
+      })
+      return JSON.stringify(batch.results[0]?.result ?? batch)
+    }
     try {
       const dir = authorPlugin('v1')
 

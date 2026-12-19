@@ -1,9 +1,9 @@
 /**
- * The frame reuses a stored launch token by assigning the one field DSH's connection package reads. That is a deliberate seam on a pinned dependency, so
- * it fails loudly here when a DSH bump moves it: the test reads the installed package and asserts that (a) the browser authentication still keeps the
- * token in the instance field `launchToken`, assigned once in its constructor from `processLaunchToken`, and (b) every admission and URL path reads
- * that field - no other call site mints or compares a per-process token (the WebSocket admission admits through the cookie, so the token never enters
- * it directly). A package that moved, renamed or re-minted the token makes this test fail with the paths it reads.
+ * The frame's token auth is a deliberate seam on a pinned DSH dependency: the launcher registers a credential provider with DSH's connection
+ * authentication registry, and DSH's connection admits the owner Peer through its `webserver/authorize` bail listener. This guard reads the installed
+ * package and fails loudly when a DSH bump moves that contract (the registry service name, its register/authenticate methods, the authorize listener,
+ * the `connection.authentication` lookup in the connection constructor, or `createPeer`). The launcher's own token/cookie/rotation behavior is guarded
+ * in frame-url.test.ts and the framework's frame boots.
  */
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -32,44 +32,20 @@ function connectionPackage(): string {
   return join(store, entry, 'node_modules', '@deepseek-ai', 'dsh-client-connection')
 }
 
-describe("DSH's launch-token seam", () => {
-  it('keeps the token in the field the launcher assigns, and reads that field on every path', () => {
+describe("DSH's connection authentication seam", () => {
+  it('keeps the registry and authorization listener the launcher registers a frame token provider with', () => {
     const folder = connectionPackage()
     const manifest = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as {
       version?: string
     }
     const source = readFileSync(join(folder, 'lib', 'index.js'), 'utf8')
-    // (a) The field exists and is set once, in the constructor, from the per-process mint.
-    assert.match(
-      source,
-      /this\.launchToken = processLaunchToken\(processOwner\);/u,
-      `dsh-client-connection ${String(manifest.version)} no longer assigns browserAuth.launchToken in its constructor; the frame's reused-token seam needs a new home`,
-    )
-    // (b) The URL builder and the index admission read the field, never a fresh mint.
-    assert.match(
-      source,
-      /url\.searchParams\.set\(TOKEN_QUERY, this\.launchToken\);/u,
-      'authenticatedUrl no longer reads this.launchToken; the printed address would not carry the reused token',
-    )
-    assert.match(
-      source,
-      /tokenMatches\(tokens\.join\(""\), this\.launchToken\)/u,
-      'the index admission no longer compares against this.launchToken; a reused token would be refused at the page',
-    )
-    // No other call mints a process token: the function definition plus the constructor assignment are all.
-    const calls = [...source.matchAll(/processLaunchToken\(([^)]*)\)/gu)].map((match) => match[0])
-    assert.equal(
-      calls.length,
-      2,
-      `processLaunchToken is called in more places than the constructor (${calls.length} matches: ${calls.join(', ')}); another admission path may be reading a per-process token instead of the field`,
-    )
-    const definition = calls.filter((call) => call === 'processLaunchToken(owner)')
-    const assignment = calls.filter((call) => call === 'processLaunchToken(processOwner)')
-    assert.equal(definition.length, 1, 'the processLaunchToken definition changed shape')
-    assert.equal(
-      assignment.length,
-      1,
-      'the only processLaunchToken call is no longer the constructor assignment',
-    )
+    const version = String(manifest.version)
+    assert.match(source, /super\(ctx, "connection\.authentication"\);/u, `dsh-client-connection ${version} no longer provides the connection.authentication registry`)
+    assert.match(source, /register\(provider\) \{/u, `dsh-client-connection ${version} no longer registers authentication providers`)
+    assert.match(source, /authenticate\(request\) \{/u, `dsh-client-connection ${version} no longer authenticates requests`)
+    assert.match(source, /this\.authentication = ctx\["connection\.authentication"\];/u, `dsh-client-connection ${version} no longer reads connection.authentication in its constructor`)
+    assert.match(source, /ctx\.on\("webserver\/authorize", \(request, policy\) => \{/u, `dsh-client-connection ${version} no longer authorizes routes through webserver/authorize`)
+    assert.match(source, /const admission = this\.authentication\.authenticate\(facts\);/u, `dsh-client-connection ${version} no longer asks the authentication registry`)
+    assert.match(source, /createPeer\(options\) \{/u, `dsh-client-connection ${version} no longer creates owner Peers for the frame provider`)
   })
 })
