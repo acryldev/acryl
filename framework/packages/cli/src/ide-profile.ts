@@ -9,8 +9,13 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import release from '../../../frame/packages.json' with { type: 'json' }
-import { OMITTED_ROWS, omitOverrides } from './frame-omit.ts'
-import { PNPM_WORKSPACE_FILE, withFramePnpmSettings } from './pnpm-settings.ts'
+import { OMITTED_ROWS } from './frame-omit.ts'
+import {
+  FRAME_CORDIS_VERSION,
+  frameOverrides,
+  PNPM_WORKSPACE_FILE,
+  withFramePnpmSettings,
+} from './pnpm-settings.ts'
 
 /** One package the frame mounts, with the spec the app installs it by (a range, or `file:` for a local checkout). */
 export interface IdeProfilePackage {
@@ -920,7 +925,7 @@ export function ideProfilePlan(input: IdeProfileInput, existing?: string): IdePr
   const dependencies: Record<string, string> = {
     // DSH rides as the chat/session driver: the two bundles it is selected from, its boot glue and the generic Cordis loader; pinned exactly.
     // One Cordis for the whole composition: DSH 0.2.0-rc.2's own rows run on 4.0.5, and the framework's plugins accept it (^4.0.2).
-    '@deepseek-ai/cordis': '4.0.5',
+    '@deepseek-ai/cordis': FRAME_CORDIS_VERSION,
     '@deepseek-ai/cordis-plugin-loader': '~1.0.6',
     '@deepseek-ai/dsh-app-boot': input.dshVersion,
     '@deepseek-ai/dsh-base': input.dshVersion,
@@ -984,10 +989,10 @@ function mergeManifest(
   return {
     ...manifest,
     dependencies: { ...kept, ...sorted },
-    // npm installs an empty placeholder for what the frame omits (frame/packages.json `omit`); the app's own overrides stay.
+    // One Cordis for the whole tree and an empty placeholder for what the frame omits (frame/packages.json `omit`); the app's own overrides stay.
     overrides: {
       ...(manifest.overrides as Record<string, string> | undefined),
-      ...omitOverrides(),
+      ...frameOverrides(),
     },
     scripts,
   }

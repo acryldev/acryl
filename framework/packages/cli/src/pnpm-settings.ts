@@ -16,6 +16,14 @@ import { omitOverrides } from './frame-omit.ts'
 /** The frame's dependencies whose build scripts pnpm must run. */
 export const FRAME_ALLOW_BUILDS: readonly string[] = release.pnpm.allowBuilds
 
+/** The Cordis release DSH 0.2.0-rc.2 runs on; the app's override keeps one copy when a helper pins an older patch (session-move 4.0.4). */
+export const FRAME_CORDIS_VERSION = '4.0.5'
+
+/** What every frame app overrides on install: one Cordis, and the empty placeholder for the frame's omitted Office engines. */
+export function frameOverrides(): Record<string, string> {
+  return { '@deepseek-ai/cordis': FRAME_CORDIS_VERSION, ...omitOverrides() }
+}
+
 export const PNPM_WORKSPACE_FILE = 'pnpm-workspace.yaml'
 
 /** A top-level key line (`name:` at column 0), with or without a value after it. */
@@ -77,7 +85,7 @@ function mergeBlock(
 export function withFramePnpmSettings(
   text: string | undefined,
   builds: readonly string[] = FRAME_ALLOW_BUILDS,
-  overrides: Readonly<Record<string, string>> = omitOverrides(),
+  overrides: Readonly<Record<string, string>> = frameOverrides(),
 ): string {
   const lines = text === undefined || text === '' ? [] : text.replace(/\n$/u, '').split('\n')
   const keys = new Set(lines.map(topKey).filter((key) => key !== undefined))
