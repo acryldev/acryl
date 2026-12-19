@@ -62,7 +62,7 @@
       "path": "../plugins/plugin-admin"
     },
     "@acryldev/agent-control": {
-      "version": "0.1.2",
+      "version": "0.2.0",
       "path": "../plugins/agent-control"
     },
     "@acryldev/support": {
