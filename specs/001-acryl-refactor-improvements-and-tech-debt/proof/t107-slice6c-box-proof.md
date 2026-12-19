@@ -4,6 +4,7 @@ Branch `feat/t107-slice6c`, stacked on `feat/t107-slice6b` `7ddb4c6cf` (rebase o
 
 - `9654a3f78` - pin Antigravity and Autohand binaries; binary recipe sha512 support
 - `3c6a4fcb9` - activate Antigravity and Autohand privately
+- `3acd48d54` - disable Antigravity auto-update and explain private sign-in
 
 ## Recipes
 
@@ -35,9 +36,13 @@ Antigravity CLI 1.6.1 has no env var or flag for a config path (`GEMINI_HOME`, `
   The CLI also discovered and cached the four ACRYL tools from the server under `.gemini/antigravity-cli/mcp/acryl/` (`acryl_plugin_list`, `acryl_plugin_lookup`, `acryl_plugin_set_enabled`, `acryl_workspace_context`).
 - Antigravity reads `AGENTS.md` and `.agents/skills` natively from the workspace; no pointer or symlink is needed.
 
-Antigravity is account-bound (Google sign-in or a Gemini API key; the box model proxy is OpenAI-compatible, not a Gemini endpoint). The TUI shows `Welcome to the Antigravity CLI. You are currently not signed in. Select login method: 1. Continue with Google / 2. Use enterprise SSO`; the Settings note is `Sign in inside the box.` No model reply can be reached without an account; MCP discovery above ran without a model.
+Antigravity is account-bound (Google sign-in or a Gemini API key; the box model proxy is OpenAI-compatible, not a Gemini endpoint). The TUI shows `Welcome to the Antigravity CLI. You are currently not signed in. Select login method: 1. Continue with Google / 2. Use enterprise SSO`; the Settings note is `Sign in inside the box. Its sign-in lives in ACRYL's private home, so an existing Antigravity sign-in on this machine is not reused.` Its sign-in lives in ACRYL's private home, so a person's existing Antigravity sign-in on the same machine is not reused. No model reply can be reached without an account; MCP discovery above ran without a model.
 
-Memory in the 1 GiB box (measured first, before activation code was written, and again on the activated run): the activated TUI run peaked at 685,772,800 bytes RSS sum across its three processes (654.0 MiB: main `agy` 281,272,320 bytes, `agy --bg-updater` 209,567,744 bytes, `agy --version` 194,932,736 bytes; peak single 285,376,512 bytes), `memory.events` `oom_kill` delta 0.
+Auto-update is turned off with the shipped switch. The Antigravity CLI troubleshooting docs (`https://antigravity.google/docs/cli/troubleshooting/`) ship `AGY_CLI_DISABLE_AUTO_UPDATE=true` (only the exact lowercase `true` disables the native statically linked background self-updater; there is no `settings.json` key or `--no-update` flag). Activation sets `AGY_CLI_DISABLE_AUTO_UPDATE: "true"` with the private `HOME` on every launch, so the checksum-verified pinned `agy` 1.6.1 binary is not replaced behind ACRYL's back. Verified in a second 1 GiB box `t107s6c-0067` (deleted): installed 1.6.1 through Settings > Agents, launched `antigravity` in a PTY under the sampler; only the main `agy` process ran (peak RSS 284,119,040 bytes, 271.0 MiB; one process), no `--bg-updater` child, no `--version` child, and no `updater/` files or `last_check.timestamp` were written; `memory.events` `oom_kill` delta 0.
+
+Does the "up to date" row stay truthful after a self-update? With auto-update disabled the binary stays on pinned 1.6.1, so `1.6.1 · up to date` stays truthful. If it ever updates itself anyway (a manual `agy update`, or an older launch without the env switch) to a version newer than the recipe's pinned `latest` 1.6.1, the row would NOT stay truthful about the pinned recipe: Settings computes `outdated` only with `isNewerVersion(latest, installed)`, so a newer installed version is not marked outdated and the row would read `<newer version> · up to date` (while the hover title still says `Newest release: 1.6.1`); clicking Update would reinstall the pinned 1.6.1. Setting `AGY_CLI_DISABLE_AUTO_UPDATE=true` prevents that.
+
+Memory in the 1 GiB box (measured first, before activation code was written, and again on the activated run before auto-update was disabled): the earlier activated TUI run peaked at 685,772,800 bytes RSS sum across its three processes (654.0 MiB: main `agy` 281,272,320 bytes, `agy --bg-updater` 209,567,744 bytes, `agy --version` 194,932,736 bytes; peak single 285,376,512 bytes), `memory.events` `oom_kill` delta 0. With auto-update disabled the same TUI peaked at 284,119,040 bytes (271.0 MiB; one process).
 
 ## Autohand (sign-in required, private config under appHome)
 
