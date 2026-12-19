@@ -113,9 +113,11 @@ export function activationNote(agentId: string, env: NodeJS.ProcessEnv = {}): st
     case 'continue':
     case 'openclaw':
     case 'kimi':
-    case 'omp':
-    case 'mimo-code':
       return box ? 'Uses the box model proxy.' : 'Uses your own model settings.'
+    case 'omp':
+      return `${box ? 'Uses the box model proxy.' : 'Uses your own model settings.'} The OMP full-screen TUI is near the 1 GiB box limit; headless mode is the reliable way.`
+    case 'mimo-code':
+      return `${box ? 'Uses the box model proxy.' : 'Uses your own model settings.'} The MiMo Code full-screen TUI is near the 1 GiB box limit; headless mode is the reliable way.`
     default:
       return null
   }
