@@ -471,13 +471,18 @@ try {
   log(
     `init --desktop writes the published frame: ${String(rowNames.length)} rows by their ${scope} names, acrylblends ^${cliVersion}, DSH ${String(config.dshVersion)}`,
   )
-  const cliPack = run('pnpm', ['pack', '--pack-destination', join(scratch, 'cli')], {
+  const cliOut = join(scratch, 'cli')
+  mkdirSync(cliOut, { recursive: true })
+  const cliPack = run('pnpm', ['pack', '--pack-destination', cliOut], {
     cwd: join(root, 'packages', 'cli'),
   })
   if (cliPack.status !== 0) fail(`packing acrylblends failed:\n${cliPack.out.slice(-4000)}`)
-  const cliTarball = join(scratch, 'cli', `acrylblends-${cliVersion}.tgz`)
-  if (!existsSync(cliTarball))
-    fail(`pnpm pack wrote no ${cliTarball}:\n${cliPack.out.slice(-2000)}`)
+  const cliTarballs = readdirSync(cliOut).filter((name) => name.endsWith('.tgz'))
+  if (cliTarballs.length !== 1)
+    fail(
+      `pnpm pack wrote ${String(cliTarballs.length)} tarballs in ${cliOut}:\n${cliPack.out.slice(-2000)}`,
+    )
+  const cliTarball = join(cliOut, cliTarballs[0])
   // Every frame package as a direct tarball dependency: npm resolves a frame package's own @acryldev dependencies to these, as it will to the registry's.
   for (const entry of packed)
     manifest.dependencies[published.get(entry.folder)] = `file:${entry.tarball}`
