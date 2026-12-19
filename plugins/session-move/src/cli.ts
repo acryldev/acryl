@@ -15,10 +15,11 @@ import { parseArgs } from 'node:util'
 import { acrylRoot, personHome } from '@acryldev/instance/home'
 import { Context } from '@deepseek-ai/cordis'
 import { JsonlSessionPersistence } from '@deepseek-ai/dsh-session-persistence-jsonl'
-import { readBase, readWebBoxesToken, redactToken, WebBoxesConfigError } from './auth.ts'
+import { readBase, readWebBoxesToken, redactToken, WebBoxesConfigError, webBoxesTokenFile } from './auth.ts'
 import { DEFAULT_BACK_MODEL, DEFAULT_BASE, DEFAULT_BOX_MODEL, TOKEN_URL } from './config.ts'
 import type { PersistenceLike } from './dsh-session.ts'
 import { CONTINUE_TEXT, planMove } from './plan.ts'
+import { preflightBoxSend } from './preflight.ts'
 import { type OwnerLike, prepareMoveToBox } from './prepare.ts'
 import { sendWorkspaceForMove } from './project.ts'
 import { checkNewerCopy, newerCopyMessage, rememberMerged, sessionMoveFolder } from './released.ts'
@@ -286,11 +287,19 @@ async function send(
   values: Values,
   target: (thread: string) => SendTarget,
   base: string,
+  token: string,
+  tokenFile: string,
 ): Promise<number> {
   const thread = threadOf(id)
   const boxId = need(values.box, '--box <box-id>')
   const chosen = modelOf(values.model ?? DEFAULT_BOX_MODEL, '--model')
   const model = { provider: chosen.provider, modelId: chosen.model }
+  // Check the setup in order before any session file or workspace bundle leaves this computer.
+  const preflight = await preflightBoxSend({ base, boxId, token, tokenFile, fetch: io.fetch })
+  if (!preflight.ok) {
+    io.err(preflight.message)
+    return 1
+  }
   const root = sessionsRoot(io, values.sessions)
   io.out(`sessions: ${root}`)
   const work = mkdtempSync(join(tmpdir(), 'acryl-cloud-'))
@@ -332,13 +341,17 @@ async function send(
         keyRemovalConfirmed: prepared.findings.length > 0,
       })
       if (!sent.ok) {
-        io.err(
-          sent.reason === 'box-refused'
-            ? `The box refused it (${sent.status}): ${sent.message}`
-            : 'message' in sent
-              ? sent.message
-              : 'Nothing was sent.',
-        )
+        if (sent.reason === 'box-refused') {
+          if (sent.code === 'newer_session' || /newer ACRYL than this box runs/u.test(sent.message)) {
+            io.err(
+              "This box's engine is older than your session; update the box (Update from GitHub, or restart after the next platform deploy) and send again.",
+            )
+          } else {
+            io.err(`The box refused it (${sent.status}): ${sent.message}`)
+          }
+        } else {
+          io.err('message' in sent ? sent.message : 'Nothing was sent.')
+        }
         return 1
       }
       const { imported, resumed } = sent.answer
@@ -654,7 +667,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
       headers: { authorization: `Bearer ${token}` },
       fetch: io.fetch,
     })
-    if (command === 'send') return await send(surroundings, id, values, target, base)
+    if (command === 'send') return await send(surroundings, id, values, target, base, token, webBoxesTokenFile(surroundings.env, surroundings.platform))
     if (command === 'message') return await message(surroundings, id, text, values, target)
     if (command === 'watch') return await watch(surroundings, id, values, target)
     if (command === 'resume') return await resume(surroundings, id, values, target)

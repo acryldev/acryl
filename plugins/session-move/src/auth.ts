@@ -42,8 +42,7 @@ export function readWebBoxesToken(options: TokenOptions): string {
     // Missing or unreadable: the message below says where to put one.
   }
   throw new WebBoxesConfigError(
-    `No WebBoxes access token. Make one at ${TOKEN_URL} (write scope to send or take back, read is enough to watch),\n` +
-      `then either set WEBBOXES_TOKEN or save it in the file ${file} (chmod 600 it).`,
+    `No WebBoxes access token: make one at ${TOKEN_URL} (write scope to send or take back, read is enough to watch), then set WEBBOXES_TOKEN or save it in ${file} (chmod 600 it).`,
   )
 }
 

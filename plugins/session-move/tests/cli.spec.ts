@@ -146,6 +146,7 @@ interface Seen {
   method: string
   url: string
   authorization: string | undefined
+  tool?: string
 }
 
 /**
@@ -159,6 +160,15 @@ async function fakeBox(
     /** The lease and released-copy record the platform returns at GET /sessions/<thread>; an import or release updates it. */
     lease?: { owner?: 'box' | 'local' | null; since?: string | null; sentSha256?: string | null; releasedSha256?: string | null; releasedBytes?: number | null }
     notRepeated?: number
+    /** Preflight answers from the stand-in WebBoxes MCP route (/mcp). */
+    whoamiLevel?: 'read' | 'write' | 'full'
+    boxMissing?: boolean
+    engine?: 'standard' | 'durable'
+    modelKey?: 'this box' | 'organization' | 'none'
+    /** The import route answers the box's newer_session refusal. */
+    newerSession?: boolean
+    /** The newer_session refusal carries the code (default true); false is an older platform answer that drops it. */
+    newerSessionCode?: boolean
   } = {},
 ) {
   const folder = temp('box')
@@ -198,17 +208,89 @@ async function fakeBox(
   }
   const server: Server = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://box.test')
-    seen.push({
+    const seenEntry: Seen = {
       method: request.method ?? 'GET',
       url: `${url.pathname}${url.search}`,
       authorization: request.headers.authorization,
-    })
+    }
+    seen.push(seenEntry)
     const json = (status: number, value: unknown): void => {
       response.writeHead(status, { 'content-type': 'application/json' })
       response.end(JSON.stringify(value))
     }
     if (request.headers.authorization !== `Bearer ${TOKEN}`)
       return json(401, { error: 401, message: 'A live access token is needed.' })
+    // The existing WebBoxes MCP route: whoami, box_get and box_model_key_get drive the send preflight.
+    if (url.pathname === '/mcp' && request.method === 'POST') {
+      const call = JSON.parse((await body(request)).toString('utf8')) as {
+        id?: number
+        method: string
+        params?: { name?: string; arguments?: Record<string, unknown> }
+      }
+      if (call.method === 'notifications/initialized') {
+        response.writeHead(202)
+        response.end()
+        return
+      }
+      if (call.method === 'initialize')
+        return json(200, { jsonrpc: '2.0', id: call.id, result: { protocolVersion: '2025-03-26' } })
+      const tool = call.params?.name
+      if (tool !== undefined) seenEntry.tool = tool
+      const result = (value: unknown) =>
+        json(200, {
+          jsonrpc: '2.0',
+          id: call.id,
+          result: {
+            content: [{ type: 'text', text: JSON.stringify(value) }],
+            structuredContent: value,
+          },
+        })
+      if (tool === 'whoami')
+        return result({
+          id: 'u1',
+          name: 'Test',
+          level: options.whoamiLevel ?? 'full',
+          reach: 'all',
+        })
+      if (tool === 'box_get') {
+        if (options.boxMissing === true)
+          return json(200, {
+            jsonrpc: '2.0',
+            id: call.id,
+            result: {
+              isError: true,
+              content: [{ type: 'text', text: 'There is no such box within this token’s reach.' }],
+            },
+          })
+        return result({
+          id: BOX,
+          name: 'box',
+          title: null,
+          state: 'running',
+          url: `https://webboxes.ai/dashboard/webboxes/box`,
+          phase: 'ready',
+          ready: true,
+          engine: options.engine ?? 'durable',
+        })
+      }
+      if (tool === 'box_model_key_get')
+        return result({
+          box_id: BOX,
+          in_use: options.modelKey ?? 'organization',
+          box_key: null,
+          organization_key: {
+            name: 'DeepSeek',
+            provider: 'deepseek',
+            model: 'deepseek-flash',
+            last4: 'test',
+          },
+        })
+      return json(200, {
+        jsonrpc: '2.0',
+        id: call.id,
+        result: { isError: true, content: [{ type: 'text', text: 'unknown tool' }] },
+      })
+    }
     if (options.refuse !== undefined)
       return json(options.refuse.status, {
         error: options.refuse.status,
@@ -221,6 +303,13 @@ async function fakeBox(
       return json(200, lease)
     const data = await body(request)
     if (url.pathname === `${prefix}import`) {
+      if (options.newerSession === true)
+        return json(422, {
+          error: 422,
+          ...(options.newerSessionCode === false ? {} : { code: 'newer_session' }),
+          message:
+            'This session was made by a newer ACRYL than this box runs: update the box image (its pi.live is version 5, this box reads up to 4).',
+        })
       const declared = {
         bytes: Number(request.headers['x-session-bytes']),
         sha256: String(request.headers['x-session-sha256']),
@@ -296,6 +385,14 @@ async function fakeBox(
   return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, received }
 }
 
+/** The MCP tool calls the stand-in answered, in order. */
+const mcpTools = (box: { seen: Seen[] }): string[] =>
+  box.seen.flatMap((call) => (call.tool === undefined ? [] : [call.tool]))
+
+/** The session/box route calls (the uploads and lease), without the MCP preflight calls. */
+const sessionCalls = (box: { seen: Seen[] }): Seen[] =>
+  box.seen.filter((call) => call.url.startsWith('/api/webboxes/'))
+
 /** Everything every run printed: the token must be in none of it. */
 const printed: string[] = []
 
@@ -368,6 +465,134 @@ describe('acryl cloud (the session-move CLI)', () => {
     expect(listed.out).not.toContain('garden')
   })
 
+  test('send checks token, box, durable switch and model key in order before uploading', async () => {
+    const root = temp('sessions')
+    const home = temp('home')
+    await seed(root, 'local-1', finished())
+    const box = await fakeBox()
+    const sent = await run(box.base, home, ['send', 'local-1', '--box', BOX, '--sessions', root])
+    expect(sent.code).toBe(0)
+    expect(sent.err).toBe('')
+    expect(mcpTools(box)).toEqual(['whoami', 'box_get', 'box_model_key_get'])
+    const position = (tool: string) => box.seen.findIndex((call) => call.tool === tool)
+    const lease = box.seen.findIndex(
+      (call) => call.method === 'GET' && call.url === `/api/webboxes/${BOX}/sessions/local-1`,
+    )
+    expect(position('whoami')).toBeLessThan(position('box_get'))
+    expect(position('box_get')).toBeLessThan(position('box_model_key_get'))
+    expect(position('box_model_key_get')).toBeLessThan(lease)
+    expect(sessionCalls(box).map((call) => `${call.method} ${call.url}`)).toEqual([
+      `GET /api/webboxes/${BOX}/sessions/local-1`,
+      `POST /api/webboxes/${BOX}/sessions/import?thread=local-1`,
+    ])
+    expect(sent.out).not.toContain(TOKEN)
+    expect(sent.err).not.toContain(TOKEN)
+  })
+
+  test('send without a token stops at the first check with one sentence naming the page and where to save it', async () => {
+    const home = temp('home')
+    const box = await fakeBox()
+    const refused = await run(box.base, home, ['send', 'local-1', '--box', BOX], {
+      env: { WEBBOXES_TOKEN: '' },
+    })
+    expect(refused.code).toBe(1)
+    expect(refused.err).not.toContain('\n')
+    expect(refused.err).toContain('Access tokens')
+    expect(refused.err).toContain('WEBBOXES_TOKEN')
+    expect(refused.err).toContain(join(home, '.secure-storage', 'webboxes', 'token'))
+    expect(box.seen).toEqual([])
+  })
+
+  test('send with a refused token stops before the box check; the token is never printed', async () => {
+    const home = temp('home')
+    const box = await fakeBox()
+    const badToken = 'wbx_pat_THIS_IS_NOT_LIVE'
+    const refused = await run(box.base, home, ['send', 'local-1', '--box', BOX], {
+      env: { WEBBOXES_TOKEN: badToken },
+    })
+    expect(refused.code).toBe(1)
+    expect(refused.err).toMatch(/^The WebBoxes access token was refused: .*Access tokens.*WEBBOXES_TOKEN.*token.* and send again\.$/u)
+    expect(refused.err).not.toContain('\n')
+    expect(refused.err).not.toContain(badToken)
+    expect(mcpTools(box)).toEqual([])
+    expect(sessionCalls(box)).toEqual([])
+  })
+
+  test('send with a read-only token says where to make a write token and uploads nothing', async () => {
+    const home = temp('home')
+    const box = await fakeBox({ whoamiLevel: 'read' })
+    const refused = await run(box.base, home, ['send', 'local-1', '--box', BOX])
+    expect(refused.code).toBe(1)
+    expect(refused.err).toMatch(/^This WebBoxes token cannot write: .*Access tokens.*WEBBOXES_TOKEN.*token.* and send again\.$/u)
+    expect(refused.err).not.toContain('\n')
+    expect(mcpTools(box)).toEqual(['whoami'])
+    expect(sessionCalls(box)).toEqual([])
+  })
+
+  test('send stops when the box does not exist or the token cannot reach it', async () => {
+    const box = await fakeBox({ boxMissing: true })
+    const refused = await run(box.base, temp('home'), ['send', 'local-1', '--box', BOX])
+    expect(refused.code).toBe(1)
+    expect(refused.err).toBe(
+      `Box ${BOX} does not exist or this token cannot reach it: check the box id on webboxes.ai, or make a token that reaches it at webboxes.ai, your account Settings, Access tokens, and send again.`,
+    )
+    expect(mcpTools(box)).toEqual(['whoami', 'box_get'])
+    expect(sessionCalls(box)).toEqual([])
+  })
+
+  test('send stops when the box is not on the durable agent', async () => {
+    const box = await fakeBox({ engine: 'standard' })
+    const refused = await run(box.base, temp('home'), ['send', 'local-1', '--box', BOX])
+    expect(refused.code).toBe(1)
+    expect(refused.err).toBe(
+      `Box ${BOX} is not on the durable agent: on its box page at webboxes.ai choose Durable under Agent engine and send again.`,
+    )
+    expect(mcpTools(box)).toEqual(['whoami', 'box_get'])
+    expect(sessionCalls(box)).toEqual([])
+  })
+
+  test('send stops when the box has no model key', async () => {
+    const box = await fakeBox({ modelKey: 'none' })
+    const refused = await run(box.base, temp('home'), ['send', 'local-1', '--box', BOX])
+    expect(refused.code).toBe(1)
+    expect(refused.err).toBe(
+      `Box ${BOX} has no model key: add one on its box page or in the organization's Settings under Models at webboxes.ai and send again.`,
+    )
+    expect(mcpTools(box)).toEqual(['whoami', 'box_get', 'box_model_key_get'])
+    expect(sessionCalls(box)).toEqual([])
+  })
+
+  test("send turns the import's newer_session refusal into one plain sentence about updating the box", async () => {
+    const root = temp('sessions')
+    const home = temp('home')
+    await seed(root, 'local-1', finished())
+    const box = await fakeBox({ newerSession: true })
+    const refused = await run(box.base, home, ['send', 'local-1', '--box', BOX, '--sessions', root])
+    expect(refused.code).toBe(1)
+    expect(refused.err).toBe(
+      "This box's engine is older than your session; update the box (Update from GitHub, or restart after the next platform deploy) and send again.",
+    )
+    expect(refused.out).not.toContain('Moved session')
+    expect(sessionCalls(box).map((call) => `${call.method} ${call.url}`)).toEqual([
+      `GET /api/webboxes/${BOX}/sessions/local-1`,
+      `POST /api/webboxes/${BOX}/sessions/import?thread=local-1`,
+    ])
+    expect(box.received.session).toBeUndefined()
+    expect(box.received.workspace).toBeUndefined()
+  })
+
+  test('send turns a newer_session refusal without its code into the same sentence', async () => {
+    const root = temp('sessions')
+    const home = temp('home')
+    await seed(root, 'local-1', finished())
+    const box = await fakeBox({ newerSession: true, newerSessionCode: false })
+    const refused = await run(box.base, home, ['send', 'local-1', '--box', BOX, '--sessions', root])
+    expect(refused.code).toBe(1)
+    expect(refused.err).toBe(
+      "This box's engine is older than your session; update the box (Update from GitHub, or restart after the next platform deploy) and send again.",
+    )
+  })
+
   test('send with a key in the session is refused without confirmation: nothing reaches the box', async () => {
     const root = temp('sessions')
     const home = temp('home')
@@ -378,7 +603,7 @@ describe('acryl cloud (the session-move CLI)', () => {
     expect(sent.out).toContain('a provider API key in the message from the person in turn 1')
     expect(sent.err).toContain('--yes-remove-keys')
     expect(sent.out + sent.err).not.toContain(KEY)
-    expect(box.seen).toEqual([])
+    expect(sessionCalls(box)).toEqual([])
   })
 
   test('send --yes-remove-keys: the box receives a file that passes its import check and holds no key; the local session keeps its text', async () => {
@@ -397,7 +622,7 @@ describe('acryl cloud (the session-move CLI)', () => {
     ])
     expect(sent.err).toBe('')
     expect(sent.code).toBe(0)
-    expect(box.seen).toEqual([
+    expect(sessionCalls(box)).toEqual([
       {
         method: 'GET',
         url: `/api/webboxes/${BOX}/sessions/local-1`,
@@ -427,7 +652,7 @@ describe('acryl cloud (the session-move CLI)', () => {
       ask: async () => 'n',
     })
     expect(no.code).toBe(1)
-    expect(box.seen).toEqual([])
+    expect(sessionCalls(box)).toEqual([])
     const yes = await run(box.base, home, ['send', 'local-1', '--box', BOX, '--sessions', root], {
       tty: true,
       ask: async () => 'y',
@@ -464,7 +689,7 @@ describe('acryl cloud (the session-move CLI)', () => {
       project,
     ])
     expect(sent.code).toBe(0)
-    expect(box.seen.map((call) => call.url)).toEqual([
+    expect(sessionCalls(box).map((call) => call.url)).toEqual([
       `/api/webboxes/${BOX}/sessions/local-1`,
       `/api/webboxes/${BOX}/sessions/import?thread=local-1`,
       `/api/webboxes/${BOX}/sessions/local-1/workspace`,
@@ -651,7 +876,7 @@ describe('acryl cloud (the session-move CLI)', () => {
     const saved = /released copy is saved at (.+)$/m.exec(result.out)?.[1]
     expect(saved?.startsWith(join(home, '.acryl', 'session-move', 'local-1'))).toBe(true)
     expect(saved !== undefined && createHash('sha256').update(readFileSync(saved)).digest('hex')).toBe(sha)
-    expect(box.seen.map((call) => `${call.method} ${call.url}`)).toEqual([
+    expect(sessionCalls(box).map((call) => `${call.method} ${call.url}`)).toEqual([
       `GET /api/webboxes/${BOX}/sessions/local-1`,
     ])
     expect(JSON.parse(readFileSync(join(home, '.acryl', 'session-move', 'local-1', 'merged.json'), 'utf8'))).toEqual({ merged: [sha] })
@@ -697,7 +922,7 @@ describe('acryl cloud (the session-move CLI)', () => {
     expect(refused.err).toMatch(/newer copy of this session that is not here yet/u)
     expect(refused.err).toContain(`acryl cloud back local-1 --box ${BOX} --file`)
     expect(box.received.session).toBeUndefined()
-    expect(box.seen.map((call) => `${call.method} ${call.url}`)).toEqual([
+    expect(sessionCalls(box).map((call) => `${call.method} ${call.url}`)).toEqual([
       `GET /api/webboxes/${BOX}/sessions/local-1`,
     ])
     const back = await run(box.base, home, ['back', 'local-1', '--box', BOX, '--file', download, '--sessions', root])
@@ -733,7 +958,7 @@ describe('acryl cloud (the session-move CLI)', () => {
     expect(refused.code).toBe(1)
     expect(refused.err).toMatch(/newer copy of this session that is not here yet/u)
     expect(refused.err).toContain(`acryl cloud back local-1 --box ${BOX} --file`)
-    expect(box.seen.map((call) => `${call.method} ${call.url}`)).toEqual([
+    expect(sessionCalls(box).map((call) => `${call.method} ${call.url}`)).toEqual([
       `GET /api/webboxes/${BOX}/sessions/local-1`,
     ])
     expect(await inputsOf(root, 'local-1')).toEqual(['hi'])

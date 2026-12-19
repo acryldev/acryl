@@ -16,6 +16,7 @@ describe('the app-facing session-move exports', () => {
       api.readBase,
       api.redactToken,
       api.inspectMoveToBox,
+      api.preflightBoxSend,
       api.prepareMoveToBox,
       api.sessionWithinLimit,
       api.sendWorkspaceForMove,

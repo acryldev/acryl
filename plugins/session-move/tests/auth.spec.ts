@@ -34,8 +34,7 @@ describe('the shared WebBoxes token file', () => {
   test('a missing or blank token is refused with where to make one and where to save it', () => {
     const home = temp('session-move-home-')
     const file = webBoxesTokenFile(linux(home), 'linux')
-    const expected = `No WebBoxes access token. Make one at ${TOKEN_URL} (write scope to send or take back, read is enough to watch),\n` +
-      `then either set WEBBOXES_TOKEN or save it in the file ${file} (chmod 600 it).`
+    const expected = `No WebBoxes access token: make one at ${TOKEN_URL} (write scope to send or take back, read is enough to watch), then set WEBBOXES_TOKEN or save it in ${file} (chmod 600 it).`
     for (const prepare of [() => {}, () => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, '  \n') }]) {
       prepare()
       let thrown: unknown

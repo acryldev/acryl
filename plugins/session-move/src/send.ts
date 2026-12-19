@@ -43,7 +43,7 @@ export type Sent =
   | { readonly ok: true; readonly answer: ImportAnswer }
   | { readonly ok: false; readonly reason: 'confirm-key-removal'; readonly findings: readonly KeyFinding[] }
   | { readonly ok: false; readonly reason: 'changed' | 'bad-thread'; readonly message: string }
-  | { readonly ok: false; readonly reason: 'box-refused'; readonly status: number; readonly message: string }
+  | { readonly ok: false; readonly reason: 'box-refused'; readonly status: number; readonly message: string; readonly code?: string }
 
 /** The box's own words and refusal code from a JSON error answer `{ error, code?, message }`, else the status. */
 export async function boxAnswer(response: Response): Promise<{ readonly message: string; readonly code?: string }> {
@@ -71,7 +71,10 @@ export async function sendSessionToBox(prepared: Extract<Prepared, { ok: true }>
     headers: { ...target.headers, 'content-type': 'application/octet-stream', 'x-session-sha256': prepared.sha256, 'x-session-bytes': String(prepared.bytes) },
     body,
   })
-  if (!response.ok) return { ok: false, reason: 'box-refused', status: response.status, message: await boxSaid(response) }
+  if (!response.ok) {
+    const answer = await boxAnswer(response)
+    return { ok: false, reason: 'box-refused', status: response.status, message: answer.message, ...(answer.code === undefined ? {} : { code: answer.code }) }
+  }
   return { ok: true, answer: (await response.json()) as ImportAnswer }
 }
 
