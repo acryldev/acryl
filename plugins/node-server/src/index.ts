@@ -108,6 +108,8 @@ declare module '@deepseek-ai/cordis' {
  * restart must not be cut; a stream that never ends must not hold the stop open.
  */
 export const STOP_GRACE_MS = 2_000
+/** How long a configured port that another process is releasing gets to come free before the scan moves on. */
+export const PORT_RECLAIM_WAIT_MS = 1_000
 
 export class NodeServer extends Service {
   readonly hostname: string
@@ -427,17 +429,27 @@ export class NodeServer extends Service {
     const { port, scan, hostname } = this.config
     const last = port === 0 ? 0 : Math.min(65_535, port + scan)
     for (const candidate of portCandidates(port, scan)) {
-      try {
-        await new Promise<void>((resolve, reject) => {
-          const onError = (error: Error): void => { reject(error) }
-          this.server.once('error', onError)
-          this.server.listen(candidate, hostname, () => { this.server.off('error', onError); resolve() })
-        })
-        this.bound = (this.server.address() as AddressInfo).port
-        timed('host listening')
-        return
-      } catch (error) {
-        if (!isPortUnavailable(error)) throw error
+      // A restart (node --watch, a supervisor) can start the next process just before the old listener is released; give the configured
+      // port a short moment to come back before moving on to the next one.
+      const reclaimUntil = candidate === port && port !== 0 ? Date.now() + PORT_RECLAIM_WAIT_MS : 0
+      for (;;) {
+        try {
+          await new Promise<void>((resolve, reject) => {
+            const onError = (error: Error): void => { reject(error) }
+            this.server.once('error', onError)
+            this.server.listen(candidate, hostname, () => { this.server.off('error', onError); resolve() })
+          })
+          this.bound = (this.server.address() as AddressInfo).port
+          timed('host listening')
+          return
+        } catch (error) {
+          if (!isPortUnavailable(error)) throw error
+          if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE' && Date.now() < reclaimUntil) {
+            await new Promise(resolve => setTimeout(resolve, 25))
+            continue
+          }
+          break
+        }
       }
     }
     throw new Error(`@acryldev/node-server: no usable port from ${String(port)} to ${String(last)} on ${hostname}: each is taken, or one a browser refuses`)

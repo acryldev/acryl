@@ -140,6 +140,20 @@ describe('@acryldev/node-server', () => {
     }
   })
 
+  it('waits briefly for the configured port to be released, then binds it', async () => {
+    const taken = await occupy()
+    try {
+      const ctx = await routed()
+      const fiber = ctx.plugin(nodeServer, { port: taken.port, scan: 20 })
+      setTimeout(() => { void taken.release() }, 150)
+      await fiber
+      expect(ctx.get('nodeServer')).toBeDefined()
+      expect(ctx.nodeServer?.port).toBe(taken.port)
+    } finally {
+      await taken.release()
+    }
+  })
+
   it('moves on from a port Windows reserves (EACCES) as from a taken one, and only on Windows', () => {
     const error = (code: string) => Object.assign(new Error(code), { code })
     expect(nodeServer.isPortUnavailable(error('EADDRINUSE'), 'linux')).toBe(true)
