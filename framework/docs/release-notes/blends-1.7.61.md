@@ -26,10 +26,13 @@ Released 2026-12-19.
   generated or upgraded app overrides both `@modelcontextprotocol/server` and `@modelcontextprotocol/client` to `^2.3.0`, so
   DeepSeek Harness's pinned 2.2.0 server no longer brings its MCP server advisories; the fresh-app npm install check asserts
   every installed server copy is at least 2.3.0.
+- **T106 durable harness.** `@acryldev/durable` 0.5.0 adds the 24-turn write-volume harness test used to measure durable
+  write amplification.
 - **Tar alerts wait upstream.** The 22 npm audit alerts for `tar` remain open because the affected copy comes from
   DeepSeek Harness: ACRYL does not override `tar`, since tar 8 breaks DSH's skill extraction, so the fix waits on an
   upstream DeepSeek Harness change.
 - **Packages published with it:** `@acryldev/blends` 1.7.61, `@acryldev/create-blends` 1.7.61,
   `@acryldev/blends-frame` 0.10.0, `@acryldev/workspace` 0.8.0, `@acryldev/session-move` 0.6.0,
-  `@acryldev/cloud-sessions` 0.4.0 (its packed dependency on session-move 0.6.0) and `@acryldev/harness-runtime` 0.6.0
-  (a test recording the upstream tar adaptation ask).
+  `@acryldev/cloud-sessions` 0.4.0 (its packed dependency on session-move 0.6.0), `@acryldev/durable` 0.5.0 (the T106
+  24-turn write-volume harness test) and `@acryldev/harness-runtime` 0.6.0 (a test recording the upstream tar adaptation
+  ask).
