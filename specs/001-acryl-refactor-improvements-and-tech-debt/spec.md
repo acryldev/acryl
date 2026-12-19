@@ -154,14 +154,14 @@ work.
 
 ## T107 closeout (2026-12-19): coding agent installation and activation
 
-The catalog has 33 agents (`plugins/workspace/src/agents/known-agents.ts`): 20 have an install recipe and 16 have activation (`plugins/workspace/src/agents/activation.ts`).
+The catalog has 33 agents (`plugins/workspace/src/agents/known-agents.ts`): 20 have an install recipe and 21 have activation (`plugins/workspace/src/agents/activation.ts`).
 
-- **Activated, box model proxy (9):** Pi, OpenCode, Qwen Code, Aider, Grok, Mistral Vibe, Crush, Goose, Kilo.
-- **Activated, sign-in model (7):** Claude, Codex, GitHub Copilot, Gemini, Amp, Droid, Cursor. Cursor passes `--approve-mcps` only when `acryl` is the sole server in `~/.cursor/mcp.json`; with third-party servers it leaves approval to the person with a Settings note.
-- **Not activated yet (17):** Command Code, Auggie, Cline, Continue and OpenClaw already have install recipes; Ante, OMP, Antigravity, Kimi, Hermes, MiMo Code, Trae, Kiro, Autohand Code, Codebuff, Rovo Dev and Devin need an install recipe as well.
+- **Activated, box model proxy (13):** Pi, OpenCode, Qwen Code, Aider, Grok, Mistral Vibe, Crush, Goose, Kilo, Command Code, Cline, Continue, OpenClaw.
+- **Activated, sign-in model (8):** Claude, Codex, GitHub Copilot, Gemini, Amp, Droid, Auggie, Cursor. Cursor passes `--approve-mcps` only when `acryl` is the sole server in `~/.cursor/mcp.json`; with third-party servers it leaves approval to the person with a Settings note.
+- **Not activated yet (12):** Ante, OMP, Antigravity, Kimi, Hermes, MiMo Code, Trae, Kiro, Autohand Code, Codebuff, Rovo Dev and Devin; none has an install recipe yet.
 - **Nothing proven impossible.** Public documentation for the remaining agents describes instructions/MCP conventions or is open source; exact config paths still need verification for Continue (docs URL returned 404), Kimi, Hermes, Rovo Dev and Devin. Windows pip/binary installation remains unsupported (`install_not_possible`), and Cursor's all-or-nothing `--approve-mcps` is deliberately limited as above.
-- **Evidence:** slices 1-4 merged (`2a3f5c22e`, `46f8783b3`, `ba8a4bc7a`, `d17c349f1`, `ba88d4ee6`, `36e1f4e62`); real-box proofs under `proof/t107-*.md` (agent activation, slice 2, Goose activation, Cursor and Kilo).
-- **Next step:** slice 5 activates the five already-installable agents first, then the remaining twelve, adding recipes where documented; follow each agent's documented instruction/MCP format and use the box proxy or sign-in note by its model auth.
+- **Evidence:** slices 1-4 merged (`2a3f5c22e`, `46f8783b3`, `ba8a4bc7a`, `d17c349f1`, `ba88d4ee6`, `36e1f4e62`); slice 5 on `feat/t107-slice5-activation` (`eba8f9989`, `b9aa29675`, `536365462`); real-box proofs under `proof/t107-*.md` (agent activation, slice 2, Goose activation, Cursor/Kilo, slice 5).
+- **Next step:** slice 6 adds install recipes and activation for the remaining twelve where documented, following each agent's instruction/MCP format and using the box proxy or sign-in note by its model auth.
 
 ## Non-goals
 
