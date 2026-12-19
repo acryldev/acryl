@@ -30,9 +30,11 @@ A user `~/.cursor/mcp.json` already held another server and a setting. Starting 
 ```
 
 - The file is mode `600`, 342 bytes, has no secret literal; the token was passed only as `ACRYL_MCP_TOKEN` in the launch environment.
-- The running process command line was `... cursor-agent ... --approve-mcps`; the flag is passed for this session only, nothing persisted in Cursor's approved list.
+- The running process command line was `... cursor-agent ... --approve-mcps` (this box run used the pre-fix blanket flag; see the review note below).
 - With the launch env token supplied, `cursor-agent mcp list` printed `other: Error: Connection failed` (the unreachable personal server) and `acryl: ready`; `cursor-agent mcp list-tools acryl` printed the four tools: `acryl_plugin_list`, `acryl_plugin_lookup`, `acryl_plugin_set_enabled`, `acryl_workspace_context`. This also confirms this CLI resolves the documented `${env:ACRYL_MCP_TOKEN}` header interpolation.
 - Cursor's TUI opened at `Cursor Agent v2026.12.15-99da7c2 - Press any key to log in...`; no Cursor account was signed in, so the real-box check for Cursor covers config merge, launch args and the live MCP connection, not a model chat turn.
+
+Review note after this run: Cursor's only per-session MCP flag is `--approve-mcps`, which approves every configured server; its single-server command `cursor-agent mcp enable <identifier>` writes the persistent local approved list and applies only to project/env-scoped servers, not `~/.cursor/mcp.json`. Activation now passes `--approve-mcps` only when `acryl` is the sole server in `~/.cursor/mcp.json`; when the person has other servers in that file, Cursor receives no blanket approval and Settings > Agents notes `Approve the acryl MCP server in Cursor.`. Both cases are covered by tests in `activation.spec.ts`; this box run seeded another server, so its launch command above predates that fix. The config merge, live MCP connection and tool list are unchanged.
 
 The PTY was closed before starting Kilo.
 

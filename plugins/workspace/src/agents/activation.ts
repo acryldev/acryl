@@ -11,6 +11,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { chmod, lstat, mkdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative } from 'node:path'
 import type { AgentControlMcpAccess } from '@acryldev/control'
@@ -86,8 +87,11 @@ export function activationNote(agentId: string, env: NodeJS.ProcessEnv = {}): st
     case 'gemini':
     case 'amp':
     case 'droid':
-    case 'cursor':
       return box ? 'Sign in inside the box.' : 'Sign in with your own account.'
+    case 'cursor': {
+      const note = box ? 'Sign in inside the box.' : 'Sign in with your own account.'
+      return cursorNeedsApproval(env) ? `${note} Approve the acryl MCP server in Cursor.` : note
+    }
     case 'pi':
     case 'opencode':
     case 'qwen':
@@ -555,21 +559,34 @@ async function prepareCursor(options: AgentActivationOptions): Promise<AgentActi
   const home = homeOf(options.env)
   if (home === undefined) return undefined
   const path = join(home, '.cursor', 'mcp.json')
+  let onlyAcryl = false
   const merged = await mergeJsonFile(path, 'Cursor', options.report, data => {
     const servers = recordOf(data.mcpServers)
-    return {
-      ...data,
-      mcpServers: {
-        ...servers,
-        [MCP_SERVER_NAME]: {
-          url: mcp.url,
-          headers: { Authorization: `Bearer \${env:${AGENT_MCP_TOKEN_ENV}}` },
-        },
+    const next = {
+      ...servers,
+      [MCP_SERVER_NAME]: {
+        url: mcp.url,
+        headers: { Authorization: `Bearer \${env:${AGENT_MCP_TOKEN_ENV}}` },
       },
     }
+    onlyAcryl = Object.keys(next).length === 1
+    return { ...data, mcpServers: next }
   })
   if (!merged) return undefined
-  return { args: ['--approve-mcps'], env: { [AGENT_MCP_TOKEN_ENV]: mcp.secret } }
+  // --approve-mcps is session-wide, so only use it when there are no third-party servers to sweep in.
+  return { args: onlyAcryl ? ['--approve-mcps'] : [], env: { [AGENT_MCP_TOKEN_ENV]: mcp.secret } }
+}
+
+function cursorNeedsApproval(env: NodeJS.ProcessEnv): boolean {
+  const home = homeOf(env)
+  if (home === undefined) return false
+  try {
+    const data: unknown = JSON.parse(readFileSync(join(home, '.cursor', 'mcp.json'), 'utf8'))
+    if (!isRecord(data)) return false
+    return Object.keys(recordOf(data.mcpServers)).some(name => name !== MCP_SERVER_NAME)
+  } catch {
+    return false
+  }
 }
 
 async function prepareKilo(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {

@@ -576,7 +576,7 @@ describe('Goose activation', () => {
 })
 
 describe('Cursor activation', () => {
-  it('merges the ACRYL server into ~/.cursor/mcp.json and approves MCP servers for this session only', async () => {
+  it('merges the ACRYL server into ~/.cursor/mcp.json and approves MCP servers for this session only when it is the only server', async () => {
     const root = temp()
     const result = await activation(root).activate('cursor', appFolder())
     expect(result).toEqual({ args: ['--approve-mcps'], env: { [AGENT_MCP_TOKEN_ENV]: MCP.secret } })
@@ -588,10 +588,11 @@ describe('Cursor activation', () => {
       },
     })
     expect(text).not.toContain(MCP.secret)
+    expect(activationNote('cursor', { HOME: join(root, 'home'), ...BOX_ENV })).toBe('Sign in inside the box.')
     if (process.platform !== 'win32') expect(statSync(path).mode & 0o777).toBe(0o600)
   })
 
-  it('keeps a person\'s other Cursor servers and settings', async () => {
+  it('keeps a person\'s other Cursor servers and settings, without blanket MCP approval, and notes approval in Settings', async () => {
     const root = temp()
     const dir = join(root, 'home', '.cursor')
     mkdirSync(dir, { recursive: true })
@@ -599,11 +600,14 @@ describe('Cursor activation', () => {
       mcpServers: { github: { url: 'https://example.test/mcp', headers: { Authorization: 'Bearer mine' } } },
       other: true,
     }))
-    await activation(root).activate('cursor', appFolder())
+    const result = await activation(root).activate('cursor', appFolder())
+    expect(result).toEqual({ args: [], env: { [AGENT_MCP_TOKEN_ENV]: MCP.secret } })
     const data = JSON.parse(readFileSync(join(dir, 'mcp.json'), 'utf8'))
     expect(data.other).toBe(true)
     expect(data.mcpServers.github).toEqual({ url: 'https://example.test/mcp', headers: { Authorization: 'Bearer mine' } })
     expect(data.mcpServers.acryl.url).toBe(MCP.url)
+    expect(activationNote('cursor', { HOME: join(root, 'home'), ...BOX_ENV })).toBe('Sign in inside the box. Approve the acryl MCP server in Cursor.')
+    expect(activationNote('cursor', { HOME: join(root, 'home') })).toBe('Sign in with your own account. Approve the acryl MCP server in Cursor.')
   })
 
   it('leaves a malformed Cursor config untouched and reports it, without approving MCP servers', async () => {
