@@ -90,6 +90,7 @@ patchedDependencies:
   '@deepseek-ai/cordis-plugin-loader@1.2.1': patches/@deepseek-ai__cordis-plugin-loader@1.2.1.patch
   '@deepseek-ai/dsh-api-session-controller@0.3.0-rc.4': patches/@deepseek-ai__dsh-api-session-controller@0.3.0-rc.4.patch
   '@deepseek-ai/dsh-app-boot@0.3.0-rc.4': patches/@deepseek-ai__dsh-app-boot@0.3.0-rc.4.patch
+  '@deepseek-ai/dsh-client-ui-workspace@0.3.0-rc.4': patches/@deepseek-ai__dsh-client-ui-workspace@0.3.0-rc.4.patch
   '@deepseek-ai/dsh-cordis-host-runner@0.3.0-rc.4': patches/@deepseek-ai__dsh-cordis-host-runner@0.3.0-rc.4.patch
   '@deepseek-ai/dsh-subprocess-local@0.3.0-rc.4': patches/@deepseek-ai__dsh-subprocess-local@0.3.0-rc.4.patch
   '@deepseek-ai/dsh-web-app@0.3.0-rc.4': patches/@deepseek-ai__dsh-web-app@0.3.0-rc.4.patch
