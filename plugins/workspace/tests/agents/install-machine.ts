@@ -78,10 +78,15 @@ export function machine(over: { platform?: NodeJS.Platform; arch?: string } = {}
       }
       throw new Error(`${url} answered HTTP 404`)
     },
-    getBytes: async (url) => {
+    openDownload: async (url, signal) => {
       const bytes = state.downloads.get(url)
       if (bytes === undefined) throw new Error(`${url} answered HTTP 404`)
-      return bytes
+      return (async function* () {
+        for (let offset = 0; offset < bytes.length; offset += 64 * 1024) {
+          if (signal.aborted) throw signal.reason
+          yield bytes.subarray(offset, offset + 64 * 1024)
+        }
+      })()
     },
   }
   return Object.assign(state, { ports })

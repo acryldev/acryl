@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
-import { chmodSync, existsSync, lstatSync, readFileSync, readlinkSync, statSync, writeFileSync } from 'node:fs'
+import { once } from 'node:events'
+import { chmodSync, createReadStream, createWriteStream, existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { gzipSync } from 'node:zlib'
+import { finished } from 'node:stream/promises'
+import { createGzip, gzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 import { AgentInstallError, AgentInstaller } from '../../src/agents/install-service.ts'
 import { KNOWN_AGENTS, type KnownAgent } from '../../src/agents/known-agents.ts'
@@ -146,6 +148,14 @@ describe('AgentInstaller.install and remove', () => {
       expect(existsSync(join(m.prefix, 'bin', 'tool'))).toBe(false)
     })
 
+    it('creates the agents prefix when a fresh box does not have it yet', async () => {
+      const m = fresh()
+      rmSync(m.prefix, { recursive: true, force: true })
+      m.downloads.set(url, body)
+      await new AgentInstaller(m.ports, [tool(sha256)]).install('tool')
+      expect(readFileSync(join(m.prefix, 'bin', 'tool'), 'utf8')).toBe('#!/bin/sh\necho hi\n')
+    })
+
     it('is refused, and nothing is written, when the checksum does not match', async () => {
       const m = fresh()
       m.downloads.set(url, body)
@@ -159,23 +169,29 @@ describe('AgentInstaller.install and remove', () => {
       expect((await rejection(new AgentInstaller(m.ports, [tool(sha256)]).install('tool'))).code).toBe('install_not_possible')
     })
 
-    const tarHeader = (name: string, body: Buffer): Buffer => {
+    const tarHeaderForSize = (name: string, size: number, type = '0', linkName = ''): Buffer => {
       const header = Buffer.alloc(512)
       header.write(name, 0, 100, 'utf8')
       header.write('0000755\0', 100, 8, 'ascii')
       header.write('0000000\0', 108, 8, 'ascii')
       header.write('0000000\0', 116, 8, 'ascii')
-      header.write(`${body.length.toString(8).padStart(11, '0')}\0`, 124, 12, 'ascii')
+      header.write(`${size.toString(8).padStart(11, '0')}\0`, 124, 12, 'ascii')
       header.write('00000000000\0', 136, 12, 'ascii')
       header.fill(0x20, 148, 156)
-      header.write('0', 156, 1, 'ascii')
+      header.write(type, 156, 1, 'ascii')
+      if (linkName !== '') header.write(linkName, 157, 100, 'utf8')
       header.write('ustar\0', 257, 6, 'ascii')
       header.write('00', 263, 2, 'ascii')
       let sum = 0
       for (const byte of header) sum += byte
       header.write(`${sum.toString(8).padStart(6, '0')}\0 `, 148, 8, 'ascii')
-      return Buffer.concat([header, body, Buffer.alloc((512 - body.length % 512) % 512)])
+      return header
     }
+    const tarHeader = (name: string, body: Buffer, type = '0', linkName = ''): Buffer => Buffer.concat([
+      tarHeaderForSize(name, body.length, type, linkName),
+      body,
+      Buffer.alloc((512 - body.length % 512) % 512),
+    ])
     const tarGz = (files: Record<string, string>): Uint8Array => new Uint8Array(gzipSync(Buffer.concat([
       ...Object.entries(files).map(([name, body]) => tarHeader(name, Buffer.from(body))),
       Buffer.alloc(1024),
@@ -205,6 +221,147 @@ describe('AgentInstaller.install and remove', () => {
       expect(existsSync(join(m.prefix, 'bin', 'goose.part'))).toBe(false)
       await new AgentInstaller(m.ports, [archiveAgent(archiveBytes)]).remove('goose')
       expect(existsSync(join(m.prefix, 'bin', 'goose'))).toBe(false)
+    })
+
+    it('streams the download through a 0600 temp file in a 0700 folder and removes the folder', async () => {
+      const m = fresh()
+      m.downloads.set(url, body)
+      const base = m.ports
+      const seen: Array<{ dirMode: number; fileMode: number }> = []
+      const ports: typeof m.ports = {
+        ...base,
+        openDownload: async (downloadUrl, signal) => {
+          const chunks = await base.openDownload(downloadUrl, signal)
+          return (async function* () {
+            const dirName = readdirSync(m.prefix).find(name => name.startsWith('.install-'))
+            const dir = dirName === undefined ? undefined : join(m.prefix, dirName)
+            const file = dir === undefined ? undefined : join(dir, 'download')
+            seen.push({
+              dirMode: dir === undefined ? 0 : statSync(dir).mode,
+              fileMode: file === undefined || !existsSync(file) ? 0 : statSync(file).mode,
+            })
+            for await (const chunk of chunks) yield chunk
+          })()
+        },
+      }
+      await new AgentInstaller(ports, [tool(sha256)]).install('tool')
+      expect(seen).toHaveLength(1)
+      const first = seen[0]
+      if (first !== undefined && process.platform !== 'win32') {
+        expect(first.dirMode & 0o777).toBe(0o700)
+        expect(first.fileMode & 0o777).toBe(0o600)
+      }
+      expect(readdirSync(m.prefix).filter(name => name.startsWith('.install-'))).toEqual([])
+      expect(readFileSync(join(m.prefix, 'bin', 'tool'), 'utf8')).toBe('#!/bin/sh\necho hi\n')
+    })
+
+    it('keeps only regular files: a symlink or directory with the member name does not satisfy the archive', async () => {
+      const m = fresh()
+      const linkArchive = new Uint8Array(gzipSync(Buffer.concat([
+        tarHeader('goose', Buffer.alloc(0), '2', '/etc/passwd'),
+        tarHeader('./other', Buffer.from('not goose\n')),
+        Buffer.alloc(1024),
+      ])))
+      m.downloads.set('https://example.test/goose.tar.gz', linkArchive)
+      const linkError = await rejection(new AgentInstaller(m.ports, [archiveAgent(linkArchive)]).install('goose'))
+      expect(linkError.code).toBe('install_failed')
+      expect(linkError.message).toContain('goose')
+      expect(existsSync(join(m.prefix, 'bin', 'goose'))).toBe(false)
+
+      const dirArchive = new Uint8Array(gzipSync(Buffer.concat([
+        tarHeader('goose', Buffer.alloc(0), '5'),
+        Buffer.alloc(1024),
+      ])))
+      m.downloads.set('https://example.test/goose.tar.gz', dirArchive)
+      const dirError = await rejection(new AgentInstaller(m.ports, [archiveAgent(dirArchive)]).install('goose'))
+      expect(dirError.message).toContain('goose')
+      expect(existsSync(join(m.prefix, 'bin', 'goose'))).toBe(false)
+      expect(readdirSync(m.prefix).filter(name => name.startsWith('.install-'))).toEqual([])
+    })
+
+    it('checks the archive checksum before unpacking', async () => {
+      const m = fresh()
+      const archiveBytes = tarGz({ './goose': '#!/bin/sh\n' })
+      m.downloads.set('https://example.test/goose.tar.gz', archiveBytes)
+      // Even a member name that would fail parsing cannot be reached: the wrong checksum stops the install first.
+      const error = await rejection(new AgentInstaller(m.ports, [archiveAgent(archiveBytes, 'goose', '0'.repeat(64))]).install('goose'))
+      expect(error.message).toContain('checksum')
+      expect(existsSync(join(m.prefix, 'bin', 'goose'))).toBe(false)
+      expect(readdirSync(m.prefix).filter(name => name.startsWith('.install-'))).toEqual([])
+    })
+
+    it('streams a large archive member without holding the archive body in memory', async () => {
+      const m = fresh()
+      const bigSize = 32 * 1024 * 1024
+      const small = Buffer.from('#!/bin/sh\necho goose-1.64.0\n')
+      const archivePath = join(m.prefix, 'large.tar.gz')
+      const fileOut = createWriteStream(archivePath)
+      const gzip = createGzip({ level: 1 })
+      gzip.pipe(fileOut)
+      const write = async (chunk: Uint8Array): Promise<void> => {
+        if (!gzip.write(chunk)) await once(gzip, 'drain')
+      }
+      await write(tarHeaderForSize('big.bin', bigSize))
+      const block = Buffer.alloc(64 * 1024)
+      let state = 0x12345678
+      for (let sent = 0; sent < bigSize; sent += block.length) {
+        for (let i = 0; i < block.length; i += 4) {
+          state ^= state << 13
+          state ^= state >>> 17
+          state ^= state << 5
+          block.writeUInt32LE(state >>> 0, i)
+        }
+        const length = Math.min(block.length, bigSize - sent)
+        await write(length === block.length ? block : block.subarray(0, length))
+      }
+      const bigPadding = (512 - (bigSize % 512)) % 512
+      if (bigPadding > 0) await write(Buffer.alloc(bigPadding))
+      await write(tarHeader('goose', small))
+      await write(Buffer.alloc(1024))
+      gzip.end()
+      await finished(fileOut)
+      const archiveHash = createHash('sha256')
+      for await (const chunk of createReadStream(archivePath)) archiveHash.update(chunk as Buffer)
+      const archiveSha = archiveHash.digest('hex')
+      expect(statSync(archivePath).size).toBeGreaterThan(24 * 1024 * 1024)
+      const largeAgent: KnownAgent = {
+        id: 'goose', label: 'Goose', command: 'goose', yoloArgs: [], homepageUrl: 'https://example.test', badge: { letter: 'G', color: '#000' },
+        install: {
+          kind: 'binary',
+          version: '1.64.0',
+          files: { 'linux-x64': { url: 'https://example.test/large.tar.gz', sha256: archiveSha, archive: { format: 'tar.gz', member: 'goose' } } },
+        },
+      }
+      const base = m.ports
+      const ports: typeof m.ports = {
+        ...base,
+        openDownload: async (downloadUrl, signal) => {
+          if (downloadUrl !== 'https://example.test/large.tar.gz') throw new Error(`unexpected URL ${downloadUrl}`)
+          return (async function* () {
+            for await (const chunk of createReadStream(archivePath, { highWaterMark: 64 * 1024 })) {
+              if (signal.aborted) throw signal.reason
+              yield chunk as Buffer
+            }
+          })()
+        },
+      }
+      const before = process.memoryUsage()
+      let peakArrayBuffers = before.arrayBuffers
+      let peakRss = before.rss
+      const timer = setInterval(() => {
+        const now = process.memoryUsage()
+        if (now.arrayBuffers > peakArrayBuffers) peakArrayBuffers = now.arrayBuffers
+        if (now.rss > peakRss) peakRss = now.rss
+      }, 5)
+      try {
+        await new AgentInstaller(ports, [largeAgent]).install('goose')
+      } finally {
+        clearInterval(timer)
+      }
+      expect(readFileSync(join(m.prefix, 'bin', 'goose'), 'utf8')).toBe(small.toString())
+      // The old path held the whole 32 MB download (and its 32 MB gunzip copy) at once; streaming stays below one body.
+      expect(peakArrayBuffers - before.arrayBuffers).toBeLessThan(bigSize)
+      expect(peakRss - before.rss).toBeLessThan(128 * 1024 * 1024)
     })
 
     it('refuses an archive without the member or a wrong archive checksum, writing nothing', async () => {

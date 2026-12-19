@@ -1,6 +1,8 @@
 /** The real machine behind {@link InstallPorts}: child processes as the current user, and `fetch`. */
 
 import { execFile } from 'node:child_process'
+import { Readable } from 'node:stream'
+import type { ReadableStream as WebReadableStream } from 'node:stream/web'
 import type { InstallPorts } from './install-service.ts'
 
 const MAX_OUTPUT = 8 * 1024 * 1024
@@ -25,6 +27,10 @@ export function nodeInstallPorts(env: NodeJS.ProcessEnv = process.env): InstallP
       })
     }),
     getJson: async (url, signal) => (await get(url, signal)).json() as Promise<unknown>,
-    getBytes: async (url, signal) => new Uint8Array(await (await get(url, signal)).arrayBuffer()),
+    openDownload: async (url, signal) => {
+      const response = await get(url, signal)
+      if (response.body === null) throw new Error(`${url} answered with no body`)
+      return Readable.fromWeb(response.body as unknown as WebReadableStream<Uint8Array>)
+    },
   }
 }

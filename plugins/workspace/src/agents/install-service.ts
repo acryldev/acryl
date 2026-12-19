@@ -6,9 +6,11 @@
  * writable without administrator rights. Every process and download is cancelled through one signal when the Host disposes the service.
  */
 
-import { createHash } from 'node:crypto'
-import { constants } from 'node:fs'
-import { access, chmod, lstat, mkdir, readlink, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import { createHash, type Hash } from 'node:crypto'
+import { once } from 'node:events'
+import { constants, createWriteStream } from 'node:fs'
+import { access, chmod, lstat, mkdir, mkdtemp, readlink, rename, rm, symlink } from 'node:fs/promises'
+import { finished } from 'node:stream/promises'
 import { dirname, join } from 'node:path'
 import type { AgentInstallStatus, AgentInstallView, InstallErrorCode, InstallHost } from './install-contract.ts'
 import { unpackTarGz } from './install-archive.ts'
@@ -30,7 +32,8 @@ export interface InstallPorts {
   /** Run a program with no shell semantics for the arguments. Resolves with the exit code; rejects when it cannot start or is aborted. */
   run(file: string, args: readonly string[], signal: AbortSignal): Promise<RunResult>
   getJson(url: string, signal: AbortSignal): Promise<unknown>
-  getBytes(url: string, signal: AbortSignal): Promise<Uint8Array>
+  /** Stream a download's body chunks in order; rejects for a failed HTTP response. */
+  openDownload(url: string, signal: AbortSignal): Promise<AsyncIterable<Uint8Array>>
 }
 
 /** A refusal with a stable `code` (the route's error answer) and a sentence for the person. */
@@ -226,20 +229,60 @@ export class AgentInstaller {
   private async installBinary(agent: KnownAgent, recipe: Extract<InstallRecipe, { kind: 'binary' }>, prefix: string): Promise<void> {
     const file = recipe.files[`${this.ports.platform}-${this.ports.arch}`]
     if (file === undefined) throw new AgentInstallError('install_not_possible', `${agent.label} has no download for ${this.ports.platform} ${this.ports.arch}.`)
-    const bytes = await this.ports.getBytes(file.url, this.stop.signal)
-    if (createHash('sha256').update(bytes).digest('hex') !== file.sha256) throw new AgentInstallError('install_failed', `The ${agent.label} download does not match its published checksum, so it was not installed.`)
-    let executable = bytes
-    if (file.archive !== undefined) {
-      try {
-        executable = unpackTarGz(bytes, file.archive.member)
-      } catch (cause) {
-        throw new AgentInstallError('install_failed', `The ${agent.label} download could not be unpacked (${file.archive.member}): ${cause instanceof Error ? cause.message : String(cause)}`)
+    await mkdir(prefix, { recursive: true })
+    const tempDir = await mkdtemp(join(prefix, '.install-'))
+    try {
+      await chmod(tempDir, 0o700)
+      const downloadPath = join(tempDir, 'download')
+      const chunks = await this.ports.openDownload(file.url, this.stop.signal)
+      const hash = createHash('sha256')
+      await this.writeDownload(chunks, downloadPath, hash)
+      if (hash.digest('hex') !== file.sha256) throw new AgentInstallError('install_failed', `The ${agent.label} download does not match its published checksum, so it was not installed.`)
+      let sourcePath = downloadPath
+      if (file.archive !== undefined) {
+        const unpacked = join(tempDir, 'executable')
+        try {
+          await unpackTarGz(downloadPath, file.archive.member, unpacked)
+        } catch (cause) {
+          throw new AgentInstallError('install_failed', `The ${agent.label} download could not be unpacked (${file.archive.member}): ${cause instanceof Error ? cause.message : String(cause)}`)
+        }
+        sourcePath = unpacked
       }
+      const target = join(prefix, 'bin', agent.command)
+      const part = `${target}.part`
+      await mkdir(dirname(target), { recursive: true })
+      await rm(part, { force: true })
+      try {
+        await rename(sourcePath, part)
+        await chmod(part, 0o755)
+        await rename(part, target)
+      } catch (cause) {
+        await rm(part, { force: true }).catch(() => {})
+        throw cause
+      }
+    } finally {
+      await rm(tempDir, { recursive: true, force: true })
     }
-    const target = join(prefix, 'bin', agent.command)
-    await mkdir(dirname(target), { recursive: true })
-    await writeFile(`${target}.part`, executable, { mode: 0o755 })
-    await chmod(`${target}.part`, 0o755)
-    await rename(`${target}.part`, target)
+  }
+
+  /** Stream a download into a 0600 file while hashing it; neither the body nor the archive is held in memory. */
+  private async writeDownload(chunks: AsyncIterable<Uint8Array>, destination: string, hash: Hash): Promise<void> {
+    const output = createWriteStream(destination, { flags: 'wx', mode: 0o600 })
+    const completion = finished(output)
+    completion.catch(() => {})
+    try {
+      await once(output, 'open')
+      for await (const chunk of chunks) {
+        hash.update(chunk)
+        if (!output.write(chunk)) await once(output, 'drain')
+      }
+      output.end()
+      await completion
+      await chmod(destination, 0o600)
+    } catch (cause) {
+      output.destroy()
+      await completion.catch(() => {})
+      throw cause
+    }
   }
 }
