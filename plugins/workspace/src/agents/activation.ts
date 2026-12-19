@@ -3,16 +3,19 @@
  * its own MCP configuration reaches ACRYL's agent-control gateway, and in a box that takes a custom OpenAI-compatible address it talks to the
  * box's model proxy instead of holding a provider key. Slice 1 covers the four acceptance agents (Claude Code, Codex, Pi, OpenCode);
  * slice 2 adds the other catalog agents whose own documentation defines the format: Gemini CLI, Qwen Code, GitHub Copilot CLI, Amp, Aider,
- * Grok, Mistral Vibe, Crush and Droid; slice 3 adds Goose's OpenAI-compatible box proxy and MCP extension config.
+ * Grok, Mistral Vibe, Crush and Droid; slice 3 adds Goose's OpenAI-compatible box proxy and MCP extension config; slice 4 adds Cursor's
+ * global mcp.json and per-session MCP approval, and Kilo's JSONC config merge (MCP extension and box model provider).
  *
  * Every file written here either points at existing app content or is private to this run (0600 under the app home or the agent's own home).
  * User edits are never overwritten.
  */
 
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { chmod, lstat, mkdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative } from 'node:path'
 import type { AgentControlMcpAccess } from '@acryldev/control'
+import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isMap, parseDocument, type Document, type YAMLMap } from 'yaml'
 
 /** The environment variable carrying the agent-control gateway's bearer secret to an agent launch. */
@@ -23,7 +26,7 @@ const POINTER_TEXT = '@AGENTS.md\n'
 const READ_POINTER_TEXT = 'Read AGENTS.md in the project root.\n'
 const ACTIVATED_AGENTS: ReadonlySet<string> = new Set([
   'claude', 'codex', 'pi', 'opencode',
-  'gemini', 'qwen', 'copilot', 'amp', 'aider', 'grok', 'mistral-vibe', 'crush', 'droid', 'goose',
+  'gemini', 'qwen', 'copilot', 'amp', 'aider', 'grok', 'mistral-vibe', 'crush', 'droid', 'goose', 'cursor', 'kilo',
 ])
 const MCP_SERVER_NAME = 'acryl'
 const MARKER_START = '# >>> acryl-agent-activation >>>'
@@ -85,6 +88,10 @@ export function activationNote(agentId: string, env: NodeJS.ProcessEnv = {}): st
     case 'amp':
     case 'droid':
       return box ? 'Sign in inside the box.' : 'Sign in with your own account.'
+    case 'cursor': {
+      const note = box ? 'Sign in inside the box.' : 'Sign in with your own account.'
+      return cursorNeedsApproval(env) ? `${note} Approve the acryl MCP server in Cursor.` : note
+    }
     case 'pi':
     case 'opencode':
     case 'qwen':
@@ -93,6 +100,7 @@ export function activationNote(agentId: string, env: NodeJS.ProcessEnv = {}): st
     case 'mistral-vibe':
     case 'crush':
     case 'goose':
+    case 'kilo':
       return box ? 'Uses the box model proxy.' : 'Uses your own model settings.'
     default:
       return null
@@ -179,6 +187,12 @@ export class AgentActivation implements AgentActivationPort {
         break
       case 'goose':
         await step(() => prepareGoose(this.options))
+        break
+      case 'cursor':
+        await step(() => prepareCursor(this.options))
+        break
+      case 'kilo':
+        await step(() => prepareKilo(this.options))
         break
     }
     return args.length === 0 && Object.keys(env).length === 0 ? undefined : { args, env }
@@ -537,6 +551,114 @@ async function prepareDroid(options: AgentActivationOptions): Promise<AgentActiv
     }
   })
   return merged ? { args: [], env: {} } : undefined
+}
+
+async function prepareCursor(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  if (mcp === undefined) return undefined
+  const home = homeOf(options.env)
+  if (home === undefined) return undefined
+  const path = join(home, '.cursor', 'mcp.json')
+  let onlyAcryl = false
+  const merged = await mergeJsonFile(path, 'Cursor', options.report, data => {
+    const servers = recordOf(data.mcpServers)
+    const next = {
+      ...servers,
+      [MCP_SERVER_NAME]: {
+        url: mcp.url,
+        headers: { Authorization: `Bearer \${env:${AGENT_MCP_TOKEN_ENV}}` },
+      },
+    }
+    onlyAcryl = Object.keys(next).length === 1
+    return { ...data, mcpServers: next }
+  })
+  if (!merged) return undefined
+  // --approve-mcps is session-wide, so only use it when there are no third-party servers to sweep in.
+  return { args: onlyAcryl ? ['--approve-mcps'] : [], env: { [AGENT_MCP_TOKEN_ENV]: mcp.secret } }
+}
+
+function cursorNeedsApproval(env: NodeJS.ProcessEnv): boolean {
+  const home = homeOf(env)
+  if (home === undefined) return false
+  try {
+    const data: unknown = JSON.parse(readFileSync(join(home, '.cursor', 'mcp.json'), 'utf8'))
+    if (!isRecord(data)) return false
+    return Object.keys(recordOf(data.mcpServers)).some(name => name !== MCP_SERVER_NAME)
+  } catch {
+    return false
+  }
+}
+
+async function prepareKilo(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  const root = modelProxyRoot(options.env)
+  if (mcp === undefined && root === undefined) return undefined
+  const home = homeOf(options.env)
+  const xdg = options.env.XDG_CONFIG_HOME?.trim()
+  const kiloDir = xdg ? join(xdg, 'kilo') : home === undefined ? undefined : join(home, '.config', 'kilo')
+  if (kiloDir === undefined) return undefined
+  const jsoncPath = join(kiloDir, 'kilo.jsonc')
+  const path = await pathExists(jsoncPath) ? jsoncPath : (await pathExists(join(kiloDir, 'kilo.json'))) ? join(kiloDir, 'kilo.json') : jsoncPath
+  const raw = await readText(path)
+  let text = raw ?? ''
+  let data: Record<string, unknown> = {}
+  const stripped = text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '').trim()
+  if (stripped === '') {
+    if (text.trim() !== '') text = `${text.endsWith('\n') ? text : `${text}\n`}{}\n`
+  } else {
+    const errors: ParseError[] = []
+    const parsed: unknown = parseJsonc(text, errors, { allowTrailingComma: true })
+    if (errors.length > 0 || !isRecord(parsed)) {
+      options.report?.(new Error(`Kilo's configuration at ${path} is not a JSONC object, so ACRYL left it unchanged.`))
+      return undefined
+    }
+    data = parsed
+  }
+  if (mcp !== undefined && data.mcp !== undefined && !isRecord(data.mcp)) {
+    options.report?.(new Error(`Kilo's configuration at ${path} has a non-object "mcp" entry, so ACRYL left it unchanged.`))
+    return undefined
+  }
+  if (root !== undefined && data.provider !== undefined && !isRecord(data.provider)) {
+    options.report?.(new Error(`Kilo's configuration at ${path} has a non-object "provider" entry, so ACRYL left it unchanged.`))
+    return undefined
+  }
+  if (root !== undefined) {
+    text = setJsoncValue(text, ['provider', 'webbox'], {
+      npm: '@ai-sdk/openai-compatible',
+      env: ['DEEPSEEK_API_KEY'],
+      models: {
+        [MODEL_PROXY_ALIAS]: {
+          name: 'DeepSeek Flash',
+          tool_call: true,
+          limit: { context: 128000, output: 16384 },
+        },
+      },
+      options: { baseURL: `${root}/v1` },
+    })
+    text = setJsoncValue(text, ['model'], `webbox/${MODEL_PROXY_ALIAS}`)
+  }
+  if (mcp !== undefined) {
+    text = setJsoncValue(text, ['mcp', MCP_SERVER_NAME], {
+      type: 'remote',
+      url: mcp.url,
+      headers: { Authorization: `Bearer {env:${AGENT_MCP_TOKEN_ENV}}` },
+      oauth: false,
+      enabled: true,
+      timeout: 30000,
+    })
+  }
+  await writePrivateFile(path, text.endsWith('\n') ? text : `${text}\n`)
+  return { args: [], env: mcp === undefined ? {} : { [AGENT_MCP_TOKEN_ENV]: mcp.secret } }
+}
+
+function setJsoncValue(text: string, path: (string | number)[], value: unknown): string {
+  return applyEdits(text, modify(text, path, value, {
+    formattingOptions: { insertSpaces: true, tabSize: 2, eol: '\n' },
+  }))
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
 async function prepareGoose(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
