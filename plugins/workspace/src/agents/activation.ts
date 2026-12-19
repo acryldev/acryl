@@ -3,7 +3,7 @@
  * its own MCP configuration reaches ACRYL's agent-control gateway, and in a box that takes a custom OpenAI-compatible address it talks to the
  * box's model proxy instead of holding a provider key. Slice 1 covers the four acceptance agents (Claude Code, Codex, Pi, OpenCode);
  * slice 2 adds the other catalog agents whose own documentation defines the format: Gemini CLI, Qwen Code, GitHub Copilot CLI, Amp, Aider,
- * Grok, Mistral Vibe, Crush and Droid.
+ * Grok, Mistral Vibe, Crush and Droid; slice 3 adds Goose's OpenAI-compatible box proxy and MCP extension config.
  *
  * Every file written here either points at existing app content or is private to this run (0600 under the app home or the agent's own home).
  * User edits are never overwritten.
@@ -11,8 +11,9 @@
 
 import { randomUUID } from 'node:crypto'
 import { chmod, lstat, mkdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
-import { dirname, join, relative } from 'node:path'
+import { dirname, isAbsolute, join, relative } from 'node:path'
 import type { AgentControlMcpAccess } from '@acryldev/control'
+import { isMap, parseDocument, type Document, type YAMLMap } from 'yaml'
 
 /** The environment variable carrying the agent-control gateway's bearer secret to an agent launch. */
 export const AGENT_MCP_TOKEN_ENV = 'ACRYL_MCP_TOKEN'
@@ -22,7 +23,7 @@ const POINTER_TEXT = '@AGENTS.md\n'
 const READ_POINTER_TEXT = 'Read AGENTS.md in the project root.\n'
 const ACTIVATED_AGENTS: ReadonlySet<string> = new Set([
   'claude', 'codex', 'pi', 'opencode',
-  'gemini', 'qwen', 'copilot', 'amp', 'aider', 'grok', 'mistral-vibe', 'crush', 'droid',
+  'gemini', 'qwen', 'copilot', 'amp', 'aider', 'grok', 'mistral-vibe', 'crush', 'droid', 'goose',
 ])
 const MCP_SERVER_NAME = 'acryl'
 const MARKER_START = '# >>> acryl-agent-activation >>>'
@@ -91,6 +92,7 @@ export function activationNote(agentId: string, env: NodeJS.ProcessEnv = {}): st
     case 'grok':
     case 'mistral-vibe':
     case 'crush':
+    case 'goose':
       return box ? 'Uses the box model proxy.' : 'Uses your own model settings.'
     default:
       return null
@@ -174,6 +176,9 @@ export class AgentActivation implements AgentActivationPort {
         break
       case 'droid':
         await step(() => prepareDroid(this.options))
+        break
+      case 'goose':
+        await step(() => prepareGoose(this.options))
         break
     }
     return args.length === 0 && Object.keys(env).length === 0 ? undefined : { args, env }
@@ -532,6 +537,90 @@ async function prepareDroid(options: AgentActivationOptions): Promise<AgentActiv
     }
   })
   return merged ? { args: [], env: {} } : undefined
+}
+
+async function prepareGoose(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  const root = modelProxyRoot(options.env)
+  if (mcp === undefined && root === undefined) return undefined
+  const home = homeOf(options.env)
+  const configDir = gooseConfigDir(options.env, home)
+  if (configDir === undefined) return undefined
+  const path = join(configDir, 'config.yaml')
+  const raw = await readText(path)
+  let doc: Document
+  try {
+    doc = parseDocument(raw ?? '')
+    if (doc.errors.length > 0) throw new Error(doc.errors[0]?.message ?? 'invalid YAML')
+    if (doc.contents !== null && !isMap(doc.contents)) throw new Error('not a YAML map')
+  } catch (cause) {
+    options.report?.(new Error(`Goose's configuration at ${path} is not a YAML map (${cause instanceof Error ? cause.message : String(cause)}), so ACRYL left it unchanged.`))
+    return undefined
+  }
+  try {
+    if (root !== undefined) {
+      doc.set('active_provider', 'openai')
+      const providers = gooseMap(doc, 'providers', path)
+      const existing = providers.get('openai', true)
+      if (existing !== undefined && existing !== null && !isMap(existing)) throw new Error("providers.openai is not a map")
+      const base = isMap(existing) ? existing.toJSON() as Record<string, unknown> : {}
+      providers.set('openai', doc.createNode({ ...base, enabled: true, model: MODEL_PROXY_ALIAS, configured: true }))
+      doc.set('OPENAI_HOST', root)
+      doc.set('OPENAI_BASE_PATH', 'v1/chat/completions')
+      if (!doc.has('GOOSE_TELEMETRY_ENABLED')) doc.set('GOOSE_TELEMETRY_ENABLED', false)
+    }
+    if (mcp !== undefined) {
+      const extensions = gooseMap(doc, 'extensions', path)
+      extensions.set(MCP_SERVER_NAME, doc.createNode({
+        type: 'streamable_http',
+        name: MCP_SERVER_NAME,
+        enabled: true,
+        uri: mcp.url,
+        headers: { Authorization: `Bearer \${${AGENT_MCP_TOKEN_ENV}}` },
+        env_keys: [AGENT_MCP_TOKEN_ENV],
+        timeout: 300,
+      }))
+    }
+  } catch (cause) {
+    options.report?.(new Error(`Goose's configuration at ${path} could not be merged (${cause instanceof Error ? cause.message : String(cause)}), so ACRYL left it unchanged.`))
+    return undefined
+  }
+  const text = doc.toString()
+  await writePrivateFile(path, text.endsWith('\n') ? text : `${text}\n`)
+  const env: Record<string, string> = {}
+  if (root !== undefined) {
+    env.GOOSE_PROVIDER = 'openai'
+    env.GOOSE_MODEL = MODEL_PROXY_ALIAS
+    env.OPENAI_HOST = root
+    env.OPENAI_BASE_PATH = 'v1/chat/completions'
+    const key = options.env.DEEPSEEK_API_KEY?.trim()
+    if (key) env.OPENAI_API_KEY = key
+  }
+  if (mcp !== undefined) env[AGENT_MCP_TOKEN_ENV] = mcp.secret
+  return { args: [], env }
+}
+
+function gooseConfigDir(env: NodeJS.ProcessEnv, home: string | undefined): string | undefined {
+  const pathRoot = env.GOOSE_PATH_ROOT?.trim()
+  if (pathRoot && isAbsolute(pathRoot)) return join(pathRoot, 'config')
+  if (process.platform === 'win32') {
+    const appData = env.APPDATA?.trim()
+    return appData ? join(appData, 'Block', 'goose', 'config') : undefined
+  }
+  const xdg = env.XDG_CONFIG_HOME?.trim()
+  if (xdg) return join(xdg, 'goose')
+  return home === undefined ? undefined : join(home, '.config', 'goose')
+}
+
+function gooseMap(doc: Document, key: string, path: string): YAMLMap {
+  const existing = doc.get(key, true)
+  if (existing === undefined || existing === null) {
+    const created = doc.createNode({})
+    doc.set(key, created)
+    return created as YAMLMap
+  }
+  if (!isMap(existing)) throw new Error(`${key} in ${path} is not a map`)
+  return existing
 }
 
 function bearer(secret: string): string {

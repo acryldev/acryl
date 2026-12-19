@@ -2,6 +2,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { parse } from 'yaml'
 import {
   AGENT_MCP_TOKEN_ENV, AgentActivation, activationNote, ensureAiderInstructions, ensureClaudeInstructions, ensureCopilotInstructions,
   ensureGeminiInstructions, ensureQwenInstructions, modelProxyRoot, type AgentActivationOptions,
@@ -60,9 +61,11 @@ describe('the box model proxy note', () => {
     expect(activationNote('grok', BOX_ENV)).toBe('Uses the box model proxy.')
     expect(activationNote('mistral-vibe', BOX_ENV)).toBe('Uses the box model proxy.')
     expect(activationNote('crush', BOX_ENV)).toBe('Uses the box model proxy.')
+    expect(activationNote('goose', BOX_ENV)).toBe('Uses the box model proxy.')
     expect(activationNote('gemini', {})).toBe('Sign in with your own account.')
     expect(activationNote('qwen', {})).toBe('Uses your own model settings.')
-    expect(activationNote('goose', BOX_ENV)).toBeNull()
+    expect(activationNote('goose', {})).toBe('Uses your own model settings.')
+    expect(activationNote('kilo', BOX_ENV)).toBeNull()
   })
 
   it('shows the note on Settings > Agents rows from the Host view', async () => {
@@ -72,7 +75,8 @@ describe('the box model proxy note', () => {
     const view = await settings.view()
     expect(view.agents.find(entry => entry.id === 'claude')?.activationNote).toBe('Sign in inside the box.')
     expect(view.agents.find(entry => entry.id === 'opencode')?.activationNote).toBe('Uses the box model proxy.')
-    expect(view.agents.find(entry => entry.id === 'goose')?.activationNote).toBeNull()
+    expect(view.agents.find(entry => entry.id === 'goose')?.activationNote).toBe('Uses the box model proxy.')
+    expect(view.agents.find(entry => entry.id === 'kilo')?.activationNote).toBeNull()
   })
 })
 
@@ -195,7 +199,7 @@ describe('starting the four acceptance agents in an app folder', () => {
     expect(config.mcp).toBeUndefined()
     expect(config.model).toBe('webbox/deepseek-flash')
     expect(await noMcp.activate('claude', appFolder())).toBeUndefined()
-    expect(await noMcp.activate('goose', appFolder())).toBeUndefined()
+    expect(await noMcp.activate('cursor', appFolder())).toBeUndefined()
     expect(existsSync(join(root, 'app-home', 'agent-activation', 'claude-mcp.json'))).toBe(false)
   })
 })
@@ -424,5 +428,142 @@ describe('slice 2 agent activation', () => {
     expect(await activation(root, { report: cause => { reported.push(cause) } }).activate('droid', appFolder())).toBeUndefined()
     expect(readFileSync(path, 'utf8')).toBe('{not json')
     expect(reported).toHaveLength(1)
+  })
+})
+
+describe('Goose activation', () => {
+  type GooseConfig = {
+    active_provider?: string
+    providers?: Record<string, Record<string, unknown>>
+    extensions?: Record<string, Record<string, unknown>>
+    GOOSE_TEMPERATURE?: number
+    GOOSE_TELEMETRY_ENABLED?: boolean
+    OPENAI_HOST?: string
+    OPENAI_BASE_PATH?: string
+  }
+
+  it('creates Goose config for the box proxy and ACRYL MCP extension, with secrets only in env', async () => {
+    const root = temp()
+    const home = join(root, 'home')
+    const result = await activation(root).activate('goose', appFolder())
+    expect(result).toEqual({
+      args: [],
+      env: {
+        GOOSE_PROVIDER: 'openai',
+        GOOSE_MODEL: 'deepseek-flash',
+        OPENAI_HOST: 'https://webboxes.ai/api/boxes/model',
+        OPENAI_BASE_PATH: 'v1/chat/completions',
+        OPENAI_API_KEY: 'wbm_box_token',
+        [AGENT_MCP_TOKEN_ENV]: MCP.secret,
+      },
+    })
+    const path = join(home, '.config', 'goose', 'config.yaml')
+    const text = readFileSync(path, 'utf8')
+    const config = parse(text) as GooseConfig
+    expect(config.active_provider).toBe('openai')
+    expect(config.providers?.openai).toEqual({ enabled: true, model: 'deepseek-flash', configured: true })
+    expect(config.OPENAI_HOST).toBe('https://webboxes.ai/api/boxes/model')
+    expect(config.OPENAI_BASE_PATH).toBe('v1/chat/completions')
+    expect(config.GOOSE_TELEMETRY_ENABLED).toBe(false)
+    expect(config.extensions?.acryl).toEqual({
+      type: 'streamable_http',
+      name: 'acryl',
+      enabled: true,
+      uri: MCP.url,
+      headers: { Authorization: `Bearer \${${AGENT_MCP_TOKEN_ENV}}` },
+      env_keys: [AGENT_MCP_TOKEN_ENV],
+      timeout: 300,
+    })
+    expect(text).not.toContain(MCP.secret)
+    expect(text).not.toContain('wbm_box_token')
+    if (process.platform !== 'win32') expect(statSync(path).mode & 0o777).toBe(0o600)
+  })
+
+  it('merges into a person\'s own Goose config, keeping their settings, providers, extensions and comments', async () => {
+    const root = temp()
+    const home = join(root, 'home')
+    const dir = join(home, '.config', 'goose')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'config.yaml'), [
+      '# my goose configuration',
+      'GOOSE_TEMPERATURE: 0.7',
+      'GOOSE_TELEMETRY_ENABLED: true',
+      'providers:',
+      '  anthropic:',
+      '    enabled: true',
+      '    model: claude-sonnet-4-5',
+      '    configured: true',
+      'extensions:',
+      '  developer:',
+      '    type: builtin',
+      '    name: developer',
+      '    enabled: true',
+      '',
+    ].join('\n'))
+    await activation(root).activate('goose', appFolder())
+    const path = join(dir, 'config.yaml')
+    const text = readFileSync(path, 'utf8')
+    expect(text).toContain('# my goose configuration')
+    const config = parse(text) as GooseConfig
+    expect(config.GOOSE_TEMPERATURE).toBe(0.7)
+    expect(config.GOOSE_TELEMETRY_ENABLED).toBe(true)
+    expect(config.providers?.anthropic).toEqual({ enabled: true, model: 'claude-sonnet-4-5', configured: true })
+    expect(config.providers?.openai).toEqual({ enabled: true, model: 'deepseek-flash', configured: true })
+    expect(config.extensions?.developer).toEqual({ type: 'builtin', name: 'developer', enabled: true })
+    expect(config.extensions?.acryl).toBeDefined()
+    expect(config.active_provider).toBe('openai')
+  })
+
+  it('outside a box only adds the MCP extension, leaving the person\'s provider and model alone', async () => {
+    const root = temp()
+    const home = join(root, 'home')
+    const dir = join(home, '.config', 'goose')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'config.yaml'), 'active_provider: anthropic\nproviders:\n  anthropic:\n    enabled: true\n    model: claude-sonnet-4-5\n    configured: true\n')
+    const result = await activation(root, { env: { HOME: home } }).activate('goose', appFolder())
+    expect(result).toEqual({ args: [], env: { [AGENT_MCP_TOKEN_ENV]: MCP.secret } })
+    const config = parse(readFileSync(join(dir, 'config.yaml'), 'utf8')) as GooseConfig
+    expect(config.active_provider).toBe('anthropic')
+    expect(config.providers?.anthropic?.model).toBe('claude-sonnet-4-5')
+    expect(config.providers?.openai).toBeUndefined()
+    expect(config.OPENAI_HOST).toBeUndefined()
+    expect(config.extensions?.acryl).toBeDefined()
+  })
+
+  it('writes only the provider proxy when no MCP gateway is up, and keeps existing extensions', async () => {
+    const root = temp()
+    const home = join(root, 'home')
+    const dir = join(home, '.config', 'goose')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'config.yaml'), 'extensions:\n  developer:\n    type: builtin\n    enabled: true\n')
+    const result = await activation(root, { mcp: () => undefined }).activate('goose', appFolder())
+    expect(result?.env).toMatchObject({ GOOSE_PROVIDER: 'openai', OPENAI_HOST: 'https://webboxes.ai/api/boxes/model' })
+    expect(result?.env[AGENT_MCP_TOKEN_ENV]).toBeUndefined()
+    const config = parse(readFileSync(join(dir, 'config.yaml'), 'utf8')) as GooseConfig
+    expect(config.extensions?.developer).toBeDefined()
+    expect(config.extensions?.acryl).toBeUndefined()
+    expect(config.providers?.openai?.model).toBe('deepseek-flash')
+  })
+
+  it('leaves a malformed Goose config untouched and reports it', async () => {
+    const root = temp()
+    const home = join(root, 'home')
+    const dir = join(home, '.config', 'goose')
+    mkdirSync(dir, { recursive: true })
+    const path = join(dir, 'config.yaml')
+    writeFileSync(path, 'foo: [\n')
+    const reported: unknown[] = []
+    const result = await activation(root, { report: cause => { reported.push(cause) } }).activate('goose', appFolder())
+    expect(result).toBeUndefined()
+    expect(readFileSync(path, 'utf8')).toBe('foo: [\n')
+    expect(reported).toHaveLength(1)
+  })
+
+  it('uses GOOSE_PATH_ROOT for the config directory when set', async () => {
+    const root = temp()
+    const gooseRoot = join(root, 'goose-root')
+    const result = await activation(root, { env: { HOME: join(root, 'home'), GOOSE_PATH_ROOT: gooseRoot, ...BOX_ENV } }).activate('goose', appFolder())
+    expect(result).toBeDefined()
+    expect(existsSync(join(gooseRoot, 'config', 'config.yaml'))).toBe(true)
   })
 })

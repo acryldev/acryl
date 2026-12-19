@@ -2909,6 +2909,9 @@ importers:
       ws:
         specifier: 8.23.0
         version: 8.23.0
+      yaml:
+        specifier: 2.9.0
+        version: 2.9.0
     devDependencies:
       '@acryldev/app-shell':
         specifier: workspace:*
