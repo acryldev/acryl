@@ -295,6 +295,55 @@ describe('webServer compression', () => {
     expect(frozen.headers['content-encoding']).toBeUndefined()
     expect(frozen.body.toString('utf8')).toBe(json)
   })
+
+  it('compresses immutable /plugins resource combos and chunks, and leaves already encoded or SSE resources untouched', async () => {
+    const combo = `/* combo */\nexport const combo = ${JSON.stringify(Array.from({ length: 4000 }, (_, index) => `module-${String(index)}-abcdefghij`))}\n`
+    const chunk = `/* chunk */\nexport const chunk = ${JSON.stringify(Array.from({ length: 2000 }, (_, index) => `chunk-${String(index)}-abcdefghij`))}\n`
+    const preencoded = gzipSync(Buffer.from(chunk))
+    const ctx = await boot()
+    await owner(ctx, (inner) => {
+      inner.webServer.register({
+        kind: 'prefix',
+        path: '/plugins',
+        auth: 'anonymous',
+        resource: (request) => {
+          const pathname = new URL(request.url).pathname
+          const headers = { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=31536000, immutable' }
+          if (pathname === '/plugins/') return new Response(combo, { status: 200, headers })
+          if (pathname === '/plugins/@scope/pkg/client.Encoded.js') return new Response(preencoded, { status: 200, headers: { ...headers, 'content-encoding': 'gzip' } })
+          if (pathname === '/plugins/@scope/pkg/client.Events.js') return new Response(new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode('data: one\n\n'))
+              controller.close()
+            },
+          }), { status: 200, headers: { ...headers, 'content-type': 'text/event-stream' } })
+          return new Response(chunk, { status: 200, headers })
+        },
+      })
+    })
+    const base = ctx.nodeServer.url
+    const comboAnswer = await get(`${base}/plugins/??@scope/pkg/client.js&rev=x`, { 'accept-encoding': 'br, gzip' })
+    expect(comboAnswer.headers['content-encoding']).toBe('br')
+    expect(comboAnswer.headers.vary).toBe('Accept-Encoding')
+    expect(comboAnswer.headers['cache-control']).toContain('immutable')
+    expect(Number(comboAnswer.headers['content-length'])).toBe(comboAnswer.body.length)
+    expect(comboAnswer.body.length).toBeLessThan(Buffer.byteLength(combo))
+    expect(decoded(comboAnswer).toString('utf8')).toBe(combo)
+    const again = await get(`${base}/plugins/??@scope/pkg/client.js&rev=x`, { 'accept-encoding': 'br' })
+    expect(again.body.equals(comboAnswer.body)).toBe(true)
+
+    const chunkAnswer = await get(`${base}/plugins/@scope/pkg/client.Editor.js?rev=y`, { 'accept-encoding': 'gzip' })
+    expect(chunkAnswer.headers['content-encoding']).toBe('gzip')
+    expect(decoded(chunkAnswer).toString('utf8')).toBe(chunk)
+
+    const encoded = await get(`${base}/plugins/@scope/pkg/client.Encoded.js?rev=y`, { 'accept-encoding': 'br, gzip' })
+    expect(encoded.headers['content-encoding']).toBe('gzip')
+    expect(encoded.body.equals(preencoded)).toBe(true)
+
+    const events = await get(`${base}/plugins/@scope/pkg/client.Events.js?rev=y`, { 'accept-encoding': 'br, gzip' })
+    expect(events.headers['content-encoding']).toBeUndefined()
+    expect(events.body.toString('utf8')).toBe('data: one\n\n')
+  })
 })
 
 describe('compression helpers', () => {

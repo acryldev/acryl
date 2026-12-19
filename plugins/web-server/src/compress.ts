@@ -5,7 +5,8 @@
  * buffered and compressed once it is over the threshold; event streams, SSE, WebSocket upgrades, `flushHeaders`
  * streams and responses already carrying a Content-Encoding pass through untouched. Compressed immutable responses
  * are kept in a bounded in-memory cache by URL and encoding, so the 8 MB plugin bundle is compressed once per
- * process, not once per page load.
+ * process, not once per page load. Immutable `/plugins` Fetch resource responses are buffered and sent as one complete
+ * body so they take this same path and cache.
  */
 import type { IncomingMessage, OutgoingHttpHeaders, OutgoingHttpHeader, ServerResponse } from 'node:http'
 import { brotliCompress, constants as zlibConstants, gzip } from 'node:zlib'
@@ -166,6 +167,22 @@ function cacheDirectives(value: HeaderValue | undefined): string[] {
     .split(',')
     .map((part) => part.trim().toLowerCase())
     .filter((part) => part !== '')
+}
+
+/** Whether an immutable `/plugins` Fetch resource response should be buffered so the complete-response compressor can compress and cache it. */
+export function shouldBufferResource(
+  req: IncomingMessage,
+  pathname: string,
+  statusCode: number,
+  headers: Readonly<Record<string, string | string[] | undefined>>,
+): boolean {
+  if ((req.method ?? 'GET').toUpperCase() !== 'GET' || statusCode !== 200) return false
+  if (pathname !== '/plugins' && !pathname.startsWith('/plugins/')) return false
+  const directives = cacheDirectives(headers['cache-control'])
+  if (!directives.includes('immutable') || directives.includes('no-transform')) return false
+  if (headers['content-encoding'] !== undefined || headers['content-range'] !== undefined) return false
+  if (!compressible(headerText(headers['content-type']))) return false
+  return preferredEncoding(acceptsEncoding(req)) !== undefined
 }
 
 function encode(body: Buffer, encoding: Encoding): Promise<Buffer> {

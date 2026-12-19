@@ -14,7 +14,7 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { NodeServer, RawRoute, RawUpgradeRoute } from '@acryldev/node-server'
-import { CompressedCache, compressResponses } from './compress.ts'
+import { CompressedCache, compressResponses, shouldBufferResource } from './compress.ts'
 
 /** Stable Cordis plugin name, equal to the package name and the Loader row id. */
 export const name = 'acryl-web-server'
@@ -152,6 +152,51 @@ export function renderIndexRows(html: string, rows: readonly IndexRow[]): string
   return document
 }
 
+/** Bound on a resource body held for compression; a larger immutable stream continues raw after this many bytes. */
+const MAX_BUFFERED_RESOURCE_BYTES = 16 * 1024 * 1024
+
+type BufferedResource = { readonly body: Buffer } | { readonly stream: Readable }
+
+/** Hold a resource body up to the limit; past it, replay what was read and stream the rest without losing bytes. */
+async function bufferResourceBody(stream: Readable): Promise<BufferedResource> {
+  const iterator = stream[Symbol.asyncIterator]() as AsyncIterator<Buffer | Uint8Array | string>
+  const chunks: Buffer[] = []
+  let bytes = 0
+  const toChunk = (value: Buffer | Uint8Array | string): Buffer => Buffer.isBuffer(value) ? value : Buffer.from(value)
+  try {
+    for (;;) {
+      const next = await iterator.next()
+      if (next.done === true) return { body: Buffer.concat(chunks, bytes) }
+      const chunk = toChunk(next.value)
+      if (bytes + chunk.length > MAX_BUFFERED_RESOURCE_BYTES) {
+        const pending = [...chunks, chunk]
+        const rest = (async function* () {
+          try {
+            for (const buffered of pending) yield buffered
+            for (;;) {
+              const more = await iterator.next()
+              if (more.done === true) return
+              yield toChunk(more.value)
+            }
+          } finally {
+            try {
+              await iterator.return?.()
+            } catch {}
+          }
+        })()
+        return { stream: Readable.from(rest) }
+      }
+      chunks.push(chunk)
+      bytes += chunk.length
+    }
+  } catch (error) {
+    try {
+      await iterator.return?.()
+    } catch {}
+    throw error
+  }
+}
+
 /** The port, backed by `nodeServer`'s raw routes; every registration belongs to the plugin that made it. */
 export class WebServer extends Service implements WebServerService {
   private readonly taps: IndexTap[] = []
@@ -270,14 +315,28 @@ export class WebServer extends Service implements WebServerService {
     response.headers.forEach((value, key) => { if (key !== 'set-cookie') out[key] = value })
     const cookies = response.headers.getSetCookie()
     if (cookies.length > 0) out['set-cookie'] = cookies
-    res.writeHead(response.status, out)
     if (response.body === null || method === 'HEAD') {
+      res.writeHead(response.status, out)
       await response.body?.cancel()
       res.end()
       return
     }
+    let readable = Readable.fromWeb(response.body as import('node:stream/web').ReadableStream)
+    if (shouldBufferResource(req, url.pathname, response.status, out)) {
+      // DSH 0.3's client-modules `/plugins` route returns a Fetch Response stream. Buffer its immutable bodies so they are sent as one complete
+      // body through compressResponses' existing complete-response path and compressed cache; streams that are not immutable, already encoded,
+      // SSE, `no-transform` or too large keep the streaming path.
+      const buffered = await bufferResourceBody(readable)
+      if ('body' in buffered) {
+        res.writeHead(response.status, out)
+        res.end(buffered.body)
+        return
+      }
+      readable = buffered.stream
+    }
+    res.writeHead(response.status, out)
     try {
-      await pipeline(Readable.fromWeb(response.body as import('node:stream/web').ReadableStream), res)
+      await pipeline(readable, res)
     } catch {
       if (!res.writableEnded) res.destroy()
     }
