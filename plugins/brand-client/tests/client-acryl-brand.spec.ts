@@ -15,9 +15,9 @@ describe('ACRYL brand plugin', () => {
     expect(mark.match(/data:image\/png;base64,/gu)).toHaveLength(2)
     expect(renderToStaticMarkup(AcrylBrandName())).toBe('<span>ACRYL</span>')
 
-    const hero = renderToStaticMarkup(AcrylHeroBrandMark({ size: 34, className: 'fish' }))
+    const hero = renderToStaticMarkup(AcrylHeroBrandMark({ size: 34 }))
     expect(hero).toContain('width:34px')
-    expect(hero).toContain('class="acrylBrandMark fish"')
+    expect(hero).toContain('class="acrylBrandMark"')
     expect(hero.match(/data:image\/png;base64,/gu)).toHaveLength(2)
   })
 

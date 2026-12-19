@@ -142,9 +142,8 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { provideCmdline } from '@deepseek-ai/dsh-cmdline'
+import { DEFAULT_PROFILE_BUNDLES, PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
 import {
-  DEFAULT_PROFILE_BUNDLES,
-  PROFILE_TEMPLATES,
   boot,
   composeEntries,
   initProfile,

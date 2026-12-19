@@ -19,8 +19,9 @@ const GearIcon = () => (
 
 export function SettingsLauncher({ settingsOpen, openSettings, settingsShortcut }: PropsRuntime<'settings.launcher'>) {
   useEffect(() => {
-    window.addEventListener(OPEN_SETTINGS_EVENT, openSettings)
-    return () => { window.removeEventListener(OPEN_SETTINGS_EVENT, openSettings) }
+    const listener = (): void => { openSettings() }
+    window.addEventListener(OPEN_SETTINGS_EVENT, listener)
+    return () => { window.removeEventListener(OPEN_SETTINGS_EVENT, listener) }
   }, [openSettings])
   return (
     <button
@@ -31,7 +32,7 @@ export function SettingsLauncher({ settingsOpen, openSettings, settingsShortcut 
       aria-haspopup="dialog"
       aria-expanded={settingsOpen}
       aria-keyshortcuts={settingsShortcut?.aria}
-      onClick={openSettings}
+      onClick={() => { openSettings() }}
     >
       <GearIcon />
     </button>

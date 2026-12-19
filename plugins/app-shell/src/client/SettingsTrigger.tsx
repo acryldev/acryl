@@ -17,7 +17,7 @@ export function SettingsTrigger({ settingsOpen, openSettings }: PropsRuntime<'se
       aria-haspopup="dialog"
       aria-expanded={settingsOpen}
       tabIndex={-1}
-      onClick={openSettings}
+      onClick={() => { openSettings() }}
     />
   )
 }

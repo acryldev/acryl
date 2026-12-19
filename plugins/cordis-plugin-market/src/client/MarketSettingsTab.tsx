@@ -164,7 +164,7 @@ function PluginIcon({ item, large = false }: { item: MarketItem; large?: boolean
   )
 }
 
-export type MarketSettingsTabProps = PropsRuntime<'settings.plugins.tab'>
+export type MarketSettingsTabProps = PropsRuntime<'settings.section'>
   & PropsLocale<'community-market'>
   & {
     readLocale: () => string
@@ -327,16 +327,16 @@ export function MarketSurface({ initialView = 'installable', readLocale, t, show
   const [operationPending, setOperationPending] = useState(false)
   const [desktopActionError, setDesktopActionError] = useState<string>()
   const [desktopActionPending, setDesktopActionPending] = useState(false)
-  const readRequest = useRef<AbortController>()
-  const pageRequest = useRef<AbortController>()
-  const mutationRequest = useRef<AbortController>()
-  const installableRequest = useRef<AbortController>()
-  const installationsRequest = useRef<AbortController>()
-  const operationRequest = useRef<AbortController>()
-  const operationStage = useRef<'preview' | 'execute'>()
-  const operationBundleId = useRef<string>()
-  const desktopActionRequest = useRef<AbortController>()
-  const selectedKeyRef = useRef<string>()
+  const readRequest = useRef<AbortController | undefined>(undefined)
+  const pageRequest = useRef<AbortController | undefined>(undefined)
+  const mutationRequest = useRef<AbortController | undefined>(undefined)
+  const installableRequest = useRef<AbortController | undefined>(undefined)
+  const installationsRequest = useRef<AbortController | undefined>(undefined)
+  const operationRequest = useRef<AbortController | undefined>(undefined)
+  const operationStage = useRef<'preview' | 'execute' | undefined>(undefined)
+  const operationBundleId = useRef<string | undefined>(undefined)
+  const desktopActionRequest = useRef<AbortController | undefined>(undefined)
+  const selectedKeyRef = useRef<string | undefined>(undefined)
   const viewRef = useRef<MarketView>(initialView)
 
   const rememberCategories = useCallback((next: MarketCatalogResponse) => {

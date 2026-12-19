@@ -8,7 +8,7 @@ and Web from one implementation (spec 040 "Surface sharing").
   - `/api/acryl-plugin-admin/lifecycle[/enable|/disable|/reload]` is a dependency-gated child plugin: it mounts when a
     surface has published `ctx.acrPluginLifecycle` (Desktop and Web both do), unmounts without failing the parent when it
     goes away, and returns when it comes back.
-- **Client plugin** (`src/client`): the Architecture and Lifecycle tabs, contributed to the `settings.plugins.tab` slot, with
+- **Client plugin** (`src/client`): the Architecture and Lifecycle settings pages, contributed to the `settings.section` slot, with
   their own dictionaries and styles, each owned by one effect.
 - **`PluginLifecycleView`** (`src/lifecycle/view.ts`): the renderer-facing projection over the shared lifecycle authority
   (client-graph membership, the composed Blend when a surface has one, "reload the page" receipts). Desktop's plugin

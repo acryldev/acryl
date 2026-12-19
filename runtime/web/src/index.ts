@@ -21,7 +21,9 @@ export function apply(ctx: Context): void {
         return ctx.webServer.host
       },
       get port() {
-        return ctx.webServer.port
+        const port = ctx.webServer.port
+        if (port === undefined) throw new Error('@acryldev/web: webServer has not bound its port yet')
+        return port
       },
     }
     const dispose = ctx.reflect.provide('acrylWeb', port)

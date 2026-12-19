@@ -40,6 +40,11 @@ describe('community market launcher', () => {
       useSessionStatus: (() => undefined) as unknown as MarketLauncherProps['useSessionStatus'],
       useSessionRetainInfo: (() => undefined) as unknown as MarketLauncherProps['useSessionRetainInfo'],
       useWorkspaces: (() => undefined) as MarketLauncherProps['useWorkspaces'],
+      useRemoteAccess: (() => false) as MarketLauncherProps['useRemoteAccess'],
+      useSessionAccess: (() => false) as MarketLauncherProps['useSessionAccess'],
+      useWorkspaceAccess: (() => false) as MarketLauncherProps['useWorkspaceAccess'],
+      useDocumentPortal: (() => undefined) as unknown as MarketLauncherProps['useDocumentPortal'],
+      useDocumentViewport: (() => undefined) as unknown as MarketLauncherProps['useDocumentViewport'],
     } satisfies MarketLauncherProps
 
     const { rerender } = render(<MarketLauncher {...props} />)

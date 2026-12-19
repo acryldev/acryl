@@ -13,7 +13,7 @@ export interface PluginLifecycleSettingsTabInjected {
 }
 
 export type PluginLifecycleSettingsTabProps =
-  PropsRuntime<'settings.plugins.tab'>
+  PropsRuntime<'settings.section'>
   & PropsLocale<'acryl.pluginAdmin'>
   & InjectFace<PluginLifecycleSettingsTabInjected>
 

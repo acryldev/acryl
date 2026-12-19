@@ -128,13 +128,13 @@ describe('community market browser plugin', () => {
 
   it('registers one shared Market surface in official settings and sidebar slots without fetching', () => {
     const b = bench()
-    for (const name of ['settings.plugins.tab', 'sidebar.footer.action', 'shell.overlay']) b.declare(name)
+    for (const name of ['settings.section', 'sidebar.footer.action', 'shell.overlay']) b.declare(name)
     const fetch = vi.spyOn(globalThis, 'fetch')
 
     b.apply()
 
     expect(inject).toEqual(['slots', 'locale'])
-    const settings = b.entries('settings.plugins.tab')
+    const settings = b.entries('settings.section')
     const launcher = b.entries('sidebar.footer.action')
     const overlay = b.entries('shell.overlay')
     expect(settings).toHaveLength(1)
@@ -143,7 +143,7 @@ describe('community market browser plugin', () => {
     expect(settings[0]?.component).toBe(MarketSettingsTab)
     expect(launcher[0]?.component).toBe(MarketLauncher)
     expect(overlay[0]?.component).toBe(MarketOverlay)
-    expect(settings[0]?.options).toMatchObject({ id: 'community-market', order: 20 })
+    expect(settings[0]?.options).toMatchObject({ id: 'community-market', order: 30 })
     expect(launcher[0]?.options).toMatchObject({ id: 'community-market', order: 10 })
     expect(overlay[0]?.options).toMatchObject({ id: 'community-market', order: 10 })
     expect(launcher[0]?.options.store).toBe(overlay[0]?.options.store)
@@ -164,7 +164,7 @@ describe('community market browser plugin', () => {
     expect(settingsInject.readLocale()).toBe('en')
 
     b.dispose()
-    expect(b.entries('settings.plugins.tab')).toHaveLength(0)
+    expect(b.entries('settings.section')).toHaveLength(0)
     expect(b.entries('sidebar.footer.action')).toHaveLength(0)
     expect(b.entries('shell.overlay')).toHaveLength(0)
     expect(document.querySelector('style[data-plugin="cordis-plugin-market/styles"]')).toBeNull()
@@ -173,7 +173,7 @@ describe('community market browser plugin', () => {
   it('follows late declaration and declaration reload for all three entries', () => {
     const b = bench()
     b.apply()
-    const names = ['settings.plugins.tab', 'sidebar.footer.action', 'shell.overlay'] as const
+    const names = ['settings.section', 'sidebar.footer.action', 'shell.overlay'] as const
     for (const name of names) expect(b.entries(name)).toHaveLength(0)
 
     const stops = names.map(name => b.declare(name))
@@ -182,7 +182,7 @@ describe('community market browser plugin', () => {
     for (const name of names) expect(b.entries(name)).toHaveLength(0)
 
     for (const name of names) b.declare(name)
-    expect(b.entries('settings.plugins.tab')[0]?.component).toBe(MarketSettingsTab)
+    expect(b.entries('settings.section')[0]?.component).toBe(MarketSettingsTab)
     expect(b.entries('sidebar.footer.action')[0]?.component).toBe(MarketLauncher)
     expect(b.entries('shell.overlay')[0]?.component).toBe(MarketOverlay)
 

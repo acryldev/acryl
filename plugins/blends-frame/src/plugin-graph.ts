@@ -7,7 +7,7 @@
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import type { Context } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
 import type { GraphEvent, GraphEventsAnswer, GraphSource, GraphView } from './graph-contract.ts'
 import { clamp, inspectCordisContext, PHASE, type SourceOf } from './graph-inspect.ts'
 
@@ -71,7 +71,7 @@ export class GraphRecorder {
 
 /** Record every fiber of `ctx`'s tree changing: created, removed, or moved to another phase. Returns the stop. */
 export function recordFibers(ctx: Context, recorder: GraphRecorder): () => void {
-  const root = ctx.root
+  const root = ctx[Context.root]
   const offPlugin = root.on('internal/plugin', (fiber: FiberLike) => {
     try {
       recorder.record({ uid: fiber.uid ?? 0, name: clamp(fiber.name), kind: fiber.uid === null ? 'removed' : 'created' })

@@ -4,7 +4,7 @@
  * Loader API, with a `source` on each node added. It imports nothing from Node, so the Host reads its own context with it and the browser reads the
  * client's (the two planes).
  */
-import type { Context, Fiber } from '@deepseek-ai/cordis'
+import { Context, type Fiber } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import type { EdgeKind, GraphEdge, GraphNode, GraphSnapshot, GraphSource, NodePhase } from './graph-contract.ts'
 
@@ -13,6 +13,7 @@ const MAX_LABEL = 400
 export const PHASE: Record<number, NodePhase> = { 0: 'pending', 1: 'loading', 2: 'active', 3: 'failed', 4: 'disposed', 5: 'unloading' }
 
 interface ImplLike { readonly name: string; readonly fiber: Fiber }
+interface StoreImpl { readonly name: string; readonly ctx: Context }
 interface LoaderLike {
   locate?: (fiber: Fiber) => string | undefined
   entries?: () => Iterable<{
@@ -31,8 +32,9 @@ const phaseOf = (fiber: Fiber): NodePhase => PHASE[fiber.state] ?? 'pending'
 
 /** Every live fiber reachable from the context root, root first, uid-ascending. */
 function collectFibers(ctx: Context): Fiber[] {
-  const found = new Set<Fiber>([ctx.root.fiber])
-  for (const runtime of ctx.root.registry.values()) {
+  const root = ctx[Context.root]
+  const found = new Set<Fiber>([root.fiber])
+  for (const runtime of root.registry.values()) {
     for (const fiber of runtime.fibers) {
       if (fiber.uid !== null) found.add(fiber)
     }
@@ -44,10 +46,12 @@ function collectFibers(ctx: Context): Fiber[] {
 
 /** Live service implementations in the root reflect store, keyed off `impl.fiber.uid`, so a wrapped fiber never mis-attributes a provider. */
 function liveServices(ctx: Context): ImplLike[] {
-  const store = ctx.root.reflect.store as Record<string | symbol, ImplLike | undefined>
+  const root = ctx[Context.root]
+  const store = root.reflect.store as unknown as Record<string | symbol, StoreImpl | undefined>
   return Reflect.ownKeys(store)
     .map(key => store[key])
-    .filter((impl): impl is ImplLike => impl != null && typeof impl.name === 'string' && impl.fiber != null && impl.fiber.uid != null)
+    .filter((impl): impl is StoreImpl => impl != null && typeof impl.name === 'string' && impl.ctx?.fiber != null && impl.ctx.fiber.uid != null)
+    .map(impl => ({ name: impl.name, fiber: impl.ctx.fiber }))
 }
 
 /** The current Cordis graph of `ctx`: every fiber, the disabled Loader rows, and the three kinds of relation. */
@@ -92,8 +96,8 @@ export function inspectCordisContext(ctx: Context, plane: string, sourceOf: Sour
     })
     if (parentUid !== null && known.has(parentUid)) edges.push({ kind: 'nesting', from: uid, to: parentUid })
     for (const service of Object.keys(fiber.inject).sort()) {
-      const impl = fiber.store?.[service] as { fiber?: { uid: number | null } } | undefined
-      const providerUid = impl?.fiber?.uid ?? null
+      const impl = fiber.committed?.[service]
+      const providerUid = impl?.ctx.fiber.uid ?? null
       const resolved = providerUid !== null && known.has(providerUid)
       edges.push({ kind: 'inject', from: uid, to: resolved ? providerUid : uid, service, resolved })
       if (resolved && providerUid !== uid) edges.push({ kind: 'provider', from: providerUid, to: uid, service })

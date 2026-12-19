@@ -626,7 +626,7 @@ function hostScriptOf(profile: string, frameGeneration: string): string {
     '  cwd: appRoot,',
     '  home,',
     '  startedBundles: [],',
-    '  overlays: [],',
+    '  overlayPaths: [],',
     '  telemetryDisabledEnv: process.env.DSH_TELEMETRY_DISABLED,',
     '}',
     'const layers = [compositionLayer, settingsLayer]',

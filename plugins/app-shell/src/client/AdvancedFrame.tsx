@@ -107,7 +107,7 @@ export function AdvancedFrame({ layout, platform, ownsSettingsSeat, wrapMain, wr
           {renderSlot('desktop.sidebar', {
             collapsed,
             width: sidebarOwnerWidth,
-            renderUpstream: () => renderSlot('sidebar', { collapsed, width: sidebarOwnerWidth }),
+            renderUpstream: () => renderSlot('sidebar', { collapsed, width: sidebarOwnerWidth, drawer: false, animating: false }),
             onToggleCollapse: () => { layout.toggleSidebar() },
           })}
           {ownsSettingsSeat ? <div className="dshDesktopSettingsHost">{renderSlot('sidebar.settings', { wide: false })}</div> : null}

@@ -1,7 +1,7 @@
 /**
- * Cordis Client plugin: Settings > Plugins > Architecture and Lifecycle tabs, for every surface.
+ * Cordis Client plugin: Settings > Architecture and Lifecycle sections, for every surface.
  *
- * It contributes two `settings.plugins.tab` entries and owns their dictionaries and styles, each inside one
+ * It contributes two `settings.section` entries and owns their dictionaries and styles, each inside one
  * effect. It talks to its Host half over the private same-origin routes and never assumes a surface.
  */
 

@@ -36,10 +36,7 @@ export function AcrylBrandName() {
   return <span>ACRYL</span>
 }
 
-/**
- * Render the ACRYL mark for the conversation-hero slot, preserving the host
- * class the hero passes for its hover-swim geometry (`css.fish` upstream).
- */
-export function AcrylHeroBrandMark({ size, className }: HeroBrandMarkOwnerProps) {
-  return <AcrylMark size={size} className={className} />
+/** Render the ACRYL mark for the conversation-hero slot. */
+export function AcrylHeroBrandMark({ size }: HeroBrandMarkOwnerProps) {
+  return <AcrylMark size={size} />
 }

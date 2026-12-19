@@ -3,7 +3,7 @@
  * output, dependencies) are left out of both, as in the mockup.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import type { FileEntry, WorkspaceFilesApi } from '@acryldev/workspace/ui'
 import { displayMatch, fuzzySearch } from './fuzzy.ts'
 
@@ -95,7 +95,7 @@ export function FilesView({ files, root, current, openFile }: FilesViewProps) {
     })
   }
 
-  const rows = (dir: string, depth: number): JSX.Element[] => (dirs.get(dir) ?? []).flatMap((entry) => {
+  const rows = (dir: string, depth: number): ReactElement[] => (dirs.get(dir) ?? []).flatMap((entry) => {
     const path = join(dir, entry.name)
     const indent = { paddingLeft: `${String(8 + depth * 16)}px` }
     if (entry.kind === 'dir') {

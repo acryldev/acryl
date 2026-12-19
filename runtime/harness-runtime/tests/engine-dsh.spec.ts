@@ -1,3 +1,4 @@
+import { DEFAULT_PROFILE_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 /**
  * Real Loader activation of the extracted `dsh` engine (spec 028): the
  * pinned Harness `acryl` profile, mounted through `createAcrylEngineHost`
@@ -12,7 +13,6 @@ import { createRequire, findPackageJSON } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
-  DEFAULT_PROFILE_BUNDLES,
   initProfile,
   loadProfile,
   resolveProfileDir,

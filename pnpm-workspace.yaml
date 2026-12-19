@@ -57,6 +57,10 @@ packageExtensions:
     dependencies:
       '@types/react': ~19.3.2
       '@types/mdast': ^4.0.4
+      '@deepseek-ai/dsh-util-file-drag': 0.3.0-rc.4
+      '@deepseek-ai/dsh-util-code-language': 0.3.0-rc.4
+      '@deepseek-ai/dsh-client-store': 0.3.0-rc.4
+      '@shikijs/langs': 4.4.3
   '@deepseek-ai/dsh-client-ui-slots@0.3.0-rc.4':
     dependencies:
       '@types/react': ~19.3.2
@@ -76,11 +80,15 @@ packageExtensions:
   '@deepseek-ai/dsh-client-ui-conversation@0.3.0-rc.4':
     dependencies:
       lexical: ^0.49.0
-  # The types of dsh-client-modules import these two packages without declaring them (R24).
+  # The types of dsh-client-modules import these packages without declaring them (R24).
   '@deepseek-ai/dsh-client-modules@0.3.0-rc.4':
     dependencies:
       '@deepseek-ai/dsh-package-manifest': 0.3.0-rc.4
       '@deepseek-ai/dsh-host-webserver': 0.3.0-rc.4
+      '@deepseek-ai/dsh-client-config': 0.3.0-rc.4
+      '@deepseek-ai/dsh-client-script-realm': 0.3.0-rc.4
+      '@deepseek-ai/dsh-client-store': 0.3.0-rc.4
+      '@deepseek-ai/dsh-typert-protocol': 0.3.0-rc.4
   # pi-ai 1.x's "Sign in with ChatGPT" needs a stable installation id; the patched adapter passes this harness home's anonymous id.
   '@deepseek-ai/dsh-llm-pi-ai@0.3.0-rc.4':
     dependencies:

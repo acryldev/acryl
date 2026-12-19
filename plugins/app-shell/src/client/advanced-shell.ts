@@ -1,4 +1,4 @@
-import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import { Context, type Context as ClientContext } from '@deepseek-ai/cordis'
 // Pulls `ctx.slots` and the `root` SlotMap key augmentation into this module (and, as a plain import rather
 // than `import type {}`, into every program that imports this package's types - see `client/index.ts`'s own
 // copy of this note).
@@ -169,13 +169,13 @@ export function applyAdvancedShell(ctx: ClientContext, environment: ShellEnviron
       const settled = () => {
         void inner.loader.await().then(decide, () => {})
       }
-      const offFiber = inner.root.on('internal/plugin', fiber => {
+      const offFiber = inner[Context.root].on('internal/plugin', fiber => {
         if (fiber.entry?.options.name !== DSH_SIDEBAR_ENTRY) return
         if (fiber.uid !== null) decide()
         else settled()
       })
       // A group's own update (the sidebar disabled through its parent group) patches its context; its children's fibers report themselves.
-      const offUpdate = inner.root.on('loader/partial-dispose', entry => {
+      const offUpdate = inner[Context.root].on('loader/partial-dispose', entry => {
         if (entry.options.name === DSH_SIDEBAR_ENTRY || entry.options.group) settled()
       })
       decide()

@@ -1,6 +1,6 @@
 /** Bounded projection of native Cordis Fibers, services, injects, and effects. */
 
-import type { Context, EffectMeta, Fiber, FiberState } from '@deepseek-ai/cordis'
+import { Context, type EffectMeta, type Fiber, type FiberState } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import type {
   CordisDependencyView,
@@ -48,15 +48,18 @@ function effectView(meta: EffectMeta, depth: number, budget: { remaining: number
 }
 
 function liveServices(ctx: Context): Array<{ name: string; fiber: Fiber }> {
-  const store = ctx.root.reflect.store
+  const root = ctx[Context.root]
+  const store = root.reflect.store as unknown as Record<symbol, { readonly name: string; readonly ctx: Context } | undefined>
   return Object.getOwnPropertySymbols(store)
     .map(key => store[key])
-    .filter((impl): impl is NonNullable<typeof impl> => impl !== undefined && impl.fiber.uid !== null)
+    .filter((impl): impl is NonNullable<typeof impl> => impl !== undefined && impl.ctx.fiber.uid !== null)
+    .map(impl => ({ name: impl.name, fiber: impl.ctx.fiber }))
 }
 
 function fibers(ctx: Context): Fiber[] {
-  const found = new Set<Fiber>([ctx.root.fiber])
-  for (const runtime of ctx.root.registry.values()) {
+  const root = ctx[Context.root]
+  const found = new Set<Fiber>([root.fiber])
+  for (const runtime of root.registry.values()) {
     for (const fiber of runtime.fibers) {
       if (fiber.uid !== null) found.add(fiber)
     }
@@ -67,9 +70,9 @@ function fibers(ctx: Context): Fiber[] {
 }
 
 function dependencyView(fiber: Fiber, name: string): CordisDependencyView {
-  const resolved = fiber.store?.[name]
-  if (resolved !== undefined && resolved.fiber.uid !== null) {
-    return Object.freeze({ name, status: 'resolved', providerFiberUid: resolved.fiber.uid })
+  const resolved = fiber.committed?.[name]
+  if (resolved !== undefined && resolved.ctx.fiber.uid !== null) {
+    return Object.freeze({ name, status: 'resolved', providerFiberUid: resolved.ctx.fiber.uid })
   }
   return Object.freeze({
     name,

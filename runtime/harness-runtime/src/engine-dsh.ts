@@ -27,11 +27,9 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import { createRequire, findPackageJSON } from 'node:module'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import type { Context } from '@deepseek-ai/cordis'
-import type { PatchOptions } from '@deepseek-ai/cordis-plugin-include'
+import { Context } from '@deepseek-ai/cordis'
+import { stringifyEntryYaml, type PatchOptions } from '@deepseek-ai/cordis-plugin-include'
 import {
-  DEFAULT_PROFILE_BUNDLES,
-  PROFILE_TEMPLATES,
   composeEntries,
   createRuntimeResolution,
   initProfile,
@@ -45,6 +43,7 @@ import {
   type RuntimeResolution,
 } from '@deepseek-ai/dsh-app-boot'
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
+import { DEFAULT_PROFILE_BUNDLES, PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
 import { homePluginsDir } from '@acryldev/plugin-hub-core'
 import { provideAcrylTools } from './engine-tools.ts'
 import * as acrylWebService from '@acryldev/web'
@@ -143,9 +142,10 @@ export interface CodingCapabilities {
 
 /**
  * ACRYL's own patches out of a composed list laid out as `[bundle layers..., ACRYL additions..., profile's own patches..., later ACRYL
- * additions...]`. DSH 0.2's live configuration (`config-editor`, `hmr`) rebuilds the Loader from stock sources (bundle layers, the
- * profile file, the home file) plus `ProfileContext.overlays`; ACRYL's capability rows, blueprint rows, presets and plugin-lifecycle
- * toggles exist only in memory, so they must be handed over as overlays or the first edit would reload them away and be rolled back.
+ * additions...]`. DSH's live configuration (`config-editor`, `hmr`) rebuilds the Loader from stock sources (bundle layers, the
+ * profile file, the home file) plus the overlay files in `ProfileContext.overlayPaths`; ACRYL's capability rows, blueprint rows, presets
+ * and plugin-lifecycle toggles exist only in memory, so they are written to a generated overlay file and handed over there or the first
+ * edit would reload them away and be rolled back.
  */
 function acrylAdditions(
   patches: readonly PatchOptions[],
@@ -194,6 +194,9 @@ export function createProfileContext(
     readonly instance?: AppInstance
   },
 ): ProfileContext {
+  const overlayPath = join(profile.dir, 'acryl-overlay.yml')
+  const overlays = [...(options.overlays ?? []), HMR_OFF, ...UPSTREAM_PRODUCT_ANALYTICS_OFF, ...instancePatches(options.instance)]
+  writeFileSync(overlayPath, stringifyEntryYaml(overlays))
   return {
     name: profile.name,
     ...(options.packageManager === undefined ? {} : { packageManager: options.packageManager }),
@@ -203,7 +206,7 @@ export function createProfileContext(
     cwd: process.cwd(),
     home: options.home,
     startedBundles: profile.layers.map(layer => layer.packageName),
-    overlays: [...(options.overlays ?? []), HMR_OFF, ...UPSTREAM_PRODUCT_ANALYTICS_OFF, ...instancePatches(options.instance)],
+    overlayPaths: [overlayPath],
     telemetryDisabledEnv: process.env.DSH_TELEMETRY_DISABLED,
   }
 }
@@ -244,25 +247,25 @@ async function mountDshEngine(ctx: Context, composition: DshEngineComposition): 
   // entry in the shared host Loader tree, not a descendant of it (the same
   // fact behind the disposal fix above) - ctx.provide() on this plugin's own
   // forked ctx would not be an ancestor of that sibling's consumers.
-  // ctx.root is the one scope every entry in the tree shares. dshHomePath is
+  // ctx[Context.root] is the one scope every entry in the tree shares. dshHomePath is
   // a static, engine-agnostic value (home-path resolution helpers, not
   // per-engine state), so it is provided once and left on the host's root
   // rather than disposed per engine swap - re-providing it on a later
   // re-mount of `dsh` would otherwise throw "service already registered".
-  if (ctx.root.get('dshHomePath') === undefined) ctx.root.provide('dshHomePath', dshHomePath)
+  if (ctx[Context.root].get('dshHomePath') === undefined) ctx[Context.root].provide('dshHomePath', dshHomePath)
   // The app's resource family (instance/): plugins read where their app keeps things from here, never from the environment or the OS home.
-  const provided = ctx.root.get('appInstance' as never) as AppInstance | undefined
+  const provided = ctx[Context.root].get('appInstance' as never) as AppInstance | undefined
   const instance = provided ?? composition.instance ?? selectInstance()
-  if (provided === undefined) ctx.root.provide('appInstance', instance)
-  if (composition.installPackageUrl !== undefined && ctx.root.get('acrylFrameworkPackages' as never) === undefined) {
-    ctx.root.provide('acrylFrameworkPackages', createAcrylFrameworkPackages(ctx, composition.installPackageUrl))
+  if (provided === undefined) ctx[Context.root].provide('appInstance', instance)
+  if (composition.installPackageUrl !== undefined && ctx[Context.root].get('acrylFrameworkPackages' as never) === undefined) {
+    ctx[Context.root].provide('acrylFrameworkPackages', createAcrylFrameworkPackages(ctx, composition.installPackageUrl))
   }
   // Owned by this engine's fiber (not the root), so an engine swap releases the interception with the profile it served.
   if (composition.runtimeResolution !== undefined) await ctx.plugin(ProfilePluginPackages, { resolution: composition.runtimeResolution })
-  if (composition.profileContext !== undefined && ctx.root.get('profileContext' as never) === undefined) ctx.root.provide('profileContext', composition.profileContext)
+  if (composition.profileContext !== undefined && ctx[Context.root].get('profileContext' as never) === undefined) ctx[Context.root].provide('profileContext', composition.profileContext)
   // The include is recorded under the context it is mounted on, and DSH's profile reload (`config-editor`, `hmr`) looks it up on the
   // root context, so mount it there: a reload then finds "the root Include entry" and an edit can be applied and kept.
-  const entry = await mountRootInclude(ctx.root, composition.rootConfig, patches, composition.bareModuleBaseUrl)
+  const entry = await mountRootInclude(ctx[Context.root], composition.rootConfig, patches, composition.bareModuleBaseUrl)
   // mountRootInclude creates its Include row at the Loader's own top level -
   // it has no `parent` parameter and is not scoped to this plugin's own
   // fiber the way ctx.effect() resources are. Without this, an engine swap
@@ -275,7 +278,7 @@ async function mountDshEngine(ctx: Context, composition: DshEngineComposition): 
       ctx.loader.remove(entry.options.id)
       // On a swap the root stays up and the caller must see the profile gone; when the whole root is disposing, the include goes with it
       // and waiting on it here would wait on the very disposal that is running this effect.
-      if (ctx.root.fiber.state === 2) await fiber?.dispose()
+      if (ctx[Context.root].fiber.state === 2) await fiber?.dispose()
     })
   }
   // Do not call ctx.loader.await() here: this function is itself running as
@@ -354,9 +357,9 @@ async function mountDshEngine(ctx: Context, composition: DshEngineComposition): 
     // Desktop's own each mount it separately, so this is the first time Web
     // gets one. Guarded like dshHomePath above: an engine swap away from and
     // back to `dsh` must not re-provide an already-registered service.
-    if (ctx.root.get('desktopPlugins') === undefined) {
+    if (ctx[Context.root].get('desktopPlugins') === undefined) {
       const profileDir = dirname(composition.rootConfig)
-      provideWebMarketPlugins(ctx.root, {
+      provideWebMarketPlugins(ctx[Context.root], {
         profileName: 'web',
         profileDir,
         statePath: resolvePluginLifecycleStatePath(),
@@ -379,8 +382,8 @@ async function mountDshEngine(ctx: Context, composition: DshEngineComposition): 
     // Both are stateless besides this one profile's own fixed name/directory,
     // so - also like dshHomePath - never disposed; there is nothing to
     // invalidate by leaving them registered for the process's whole life.
-    if (ctx.root.get('desktopProfiles') === undefined) {
-      provideWebMarketInstall(ctx.root, dirname(composition.rootConfig))
+    if (ctx[Context.root].get('desktopProfiles') === undefined) {
+      provideWebMarketInstall(ctx[Context.root], dirname(composition.rootConfig))
     }
   }
   // CLI/TUI's own desktopPlugins/livePluginActivation + desktopProfiles/
@@ -394,8 +397,8 @@ async function mountDshEngine(ctx: Context, composition: DshEngineComposition): 
   if (composition.surface === 'tui') {
     const profileDir = dirname(composition.rootConfig)
     const profileName = basename(profileDir)
-    if (ctx.root.get('desktopPlugins') === undefined) {
-      provideCliMarketPlugins(ctx.root, {
+    if (ctx[Context.root].get('desktopPlugins') === undefined) {
+      provideCliMarketPlugins(ctx[Context.root], {
         profileName,
         profileDir,
         statePath: resolvePluginLifecycleStatePath(),
@@ -406,8 +409,8 @@ async function mountDshEngine(ctx: Context, composition: DshEngineComposition): 
         resolvePackageJson: specifier => createRequire(pathToFileURL(join(profileDir, 'package.json'))).resolve(specifier),
       })
     }
-    if (ctx.root.get('desktopProfiles') === undefined) {
-      provideCliMarketInstall(ctx.root, { name: profileName, dir: profileDir })
+    if (ctx[Context.root].get('desktopProfiles') === undefined) {
+      provideCliMarketInstall(ctx[Context.root], { name: profileName, dir: profileDir })
     }
   }
 }
@@ -620,7 +623,7 @@ function createAcrylFrameworkPackages(ctx: Context, installPackageUrl: string): 
     describe: (name) => {
       const module = currentModule(name)
       // Read at call time: the service outlives an engine swap, and the live tree is what a plugin will run against.
-      const mounted = [...ctx.root.loader.entries()].some(entry => entry.options.name === module && entry.options.disabled !== true)
+      const mounted = [...ctx[Context.root].loader.entries()].some(entry => entry.options.name === module && entry.options.disabled !== true)
       return { module, packageName: packageOfModule(module), mounted }
     },
   }

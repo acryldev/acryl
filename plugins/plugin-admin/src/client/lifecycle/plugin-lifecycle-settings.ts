@@ -1,4 +1,4 @@
-/** Lifecycle and Architecture tabs contribution for the Plugins Settings section. */
+/** Lifecycle and Architecture settings sections. */
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@acryldev/ui/frame'
@@ -17,7 +17,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 
-/** Register the lifecycle page between configurable settings and read-only inventory. */
+/** Register the Architecture and Lifecycle pages as settings sections. */
 export function applyPluginLifecycleSettings(ctx: ClientContext): void {
   const architectureApi = createPluginArchitectureApi(ctx)
   const lifecycleApi = createPluginLifecycleApi(ctx.loader)
@@ -30,18 +30,18 @@ export function applyPluginLifecycleSettings(ctx: ClientContext): void {
     () => installPluginLifecycleStyles(),
     '@acryldev/plugin-admin: plugin lifecycle styles',
   )
-  ctx.slots.inject('settings.plugins.tab', () => ctx.slots.register({
-    name: 'settings.plugins.tab',
+  ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section',
     id: 'architecture',
-    order: 4,
+    order: 40,
     label: () => t('architectureTab'),
     locale: PLUGIN_LIFECYCLE_LOCALE_NAMESPACE,
     inject: () => ({ api: architectureApi }),
   }, PluginArchitectureSettingsTab))
-  ctx.slots.inject('settings.plugins.tab', () => ctx.slots.register({
-    name: 'settings.plugins.tab',
+  ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section',
     id: 'lifecycle',
-    order: 5,
+    order: 41,
     label: () => t('tab'),
     locale: PLUGIN_LIFECYCLE_LOCALE_NAMESPACE,
     inject: () => ({ api: lifecycleApi }),

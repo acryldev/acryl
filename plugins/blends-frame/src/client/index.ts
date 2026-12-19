@@ -7,7 +7,7 @@
 // Pulls `ctx.slots` and the `root` SlotMap key augmentation into this module.
 import '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@acryldev/ui/frame'
-import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import { Context, type Context as ClientContext } from '@deepseek-ai/cordis'
 // The conversation slot maps (the composer overlay the chip sits in, loaded by this import's augmentations) and the scoped input events the send
 // hook writes through.
 import type { SessionInput } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -423,8 +423,8 @@ export function apply(ctx: ClientContext): void {
       subscribe: (listener) => {
         const phase = ['pending', 'loading', 'active', 'failed', 'disposed', 'unloading'] as const
         const named = (fiber: { readonly name: string }): string => fiber.name
-        const offPlugin = ctx.root.on('internal/plugin', (fiber) => { listener({ uid: fiber.uid ?? 0, name: named(fiber), kind: fiber.uid === null ? 'removed' : 'created' }) })
-        const offStatus = ctx.root.on('internal/status', (fiber, before) => {
+        const offPlugin = ctx[Context.root].on('internal/plugin', (fiber) => { listener({ uid: fiber.uid ?? 0, name: named(fiber), kind: fiber.uid === null ? 'removed' : 'created' }) })
+        const offStatus = ctx[Context.root].on('internal/status', (fiber, before) => {
           listener({ uid: fiber.uid ?? 0, name: named(fiber), kind: 'status', from: phase[before] ?? 'pending', to: phase[fiber.state] ?? 'pending' })
         })
         return () => { offPlugin(); offStatus() }

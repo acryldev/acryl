@@ -10,7 +10,7 @@
  * @module @acryldev/control/plugin/controller
  */
 
-import { type Context, type Fiber, type FiberState } from '@deepseek-ai/cordis'
+import { Context, type Fiber, type FiberState } from '@deepseek-ai/cordis'
 import type { Entry, EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
 import {
   PROTECTED_PLUGIN_ENTRY_REASON,
@@ -427,15 +427,14 @@ export class AcrPluginLifecycleController {
 
   /** Service names whose live provider is `fiber`. */
   private servicesProvidedBy(fiber: Fiber): ReadonlySet<string> {
-    const store = (this.ctx.root as {
-      reflect?: { store?: Record<symbol, { name: string, fiber: Fiber } | undefined> }
-    }).reflect?.store
+    const root = this.ctx[Context.root]
+    const store = root.reflect?.store as unknown as Record<symbol, { name: string; ctx: Context } | undefined> | undefined
     const names = new Set<string>()
     if (store === undefined) return names
     const target = bareFiber(fiber)
     for (const key of Object.getOwnPropertySymbols(store)) {
       const impl = store[key]
-      if (impl !== undefined && bareFiber(impl.fiber) === target) names.add(impl.name)
+      if (impl !== undefined && bareFiber(impl.ctx.fiber) === target) names.add(impl.name)
     }
     return names
   }
@@ -457,12 +456,13 @@ export class AcrPluginLifecycleController {
       for (const other of byId.values()) {
         if (other === entry || found.has(other.id) || other.options.group) continue
         if (other.fiber === undefined || !this.isMutable(other)) continue
-        const inject = (other.fiber as { inject?: Record<string, unknown> }).inject ?? {}
-        const store = (other.fiber as { store?: Record<string, { fiber?: Fiber } | undefined> }).store ?? {}
+        const otherBare = bareFiber(other.fiber)
+        const inject = (otherBare as { inject?: Record<string, unknown> }).inject ?? {}
+        const committed = (otherBare as { committed?: Record<string, { ctx?: { fiber?: Fiber } } | undefined> }).committed ?? {}
         const target = bareFiber(currentFiber)
         const dependsOnCurrent = Object.keys(inject).some((name) => {
-          const impl = store[name]
-          return provided.has(name) && impl?.fiber !== undefined && bareFiber(impl.fiber) === target
+          const impl = committed[name]
+          return provided.has(name) && impl?.ctx?.fiber !== undefined && bareFiber(impl.ctx.fiber) === target
         })
         if (dependsOnCurrent) {
           found.set(other.id, other)

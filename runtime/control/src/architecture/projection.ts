@@ -1,6 +1,6 @@
 /** Bounded, host-neutral projection of native Cordis runtime state. */
 
-import type { Context, EffectMeta, Fiber } from '@deepseek-ai/cordis'
+import { Context, type EffectMeta, type Fiber } from '@deepseek-ai/cordis'
 
 const MAX_FIBERS = 2_048
 const MAX_SERVICES = 4_096
@@ -103,18 +103,20 @@ function effectView(
 }
 
 function liveServices(ctx: Context): StoreImpl[] {
-  const store = ctx.root.reflect.store as unknown as Record<symbol, StoreImpl | undefined>
+  const root = ctx[Context.root]
+  const store = root.reflect.store as unknown as Record<symbol, { readonly name: string; readonly ctx: Context } | undefined>
   const services: StoreImpl[] = []
   for (const key of Object.getOwnPropertySymbols(store)) {
     const impl = store[key]
-    if (impl !== undefined && impl.fiber.uid !== null) services.push(impl)
+    if (impl !== undefined && impl.ctx.fiber.uid !== null) services.push({ name: impl.name, fiber: impl.ctx.fiber })
   }
   return services
 }
 
 function fibers(ctx: Context): Fiber[] {
-  const found = new Set<Fiber>([ctx.root.fiber])
-  for (const runtime of ctx.root.registry.values()) {
+  const root = ctx[Context.root]
+  const found = new Set<Fiber>([root.fiber])
+  for (const runtime of root.registry.values()) {
     for (const fiber of runtime.fibers) {
       if (fiber.uid !== null) found.add(fiber)
     }
@@ -125,12 +127,12 @@ function fibers(ctx: Context): Fiber[] {
 }
 
 function dependencyView(fiber: Fiber, name: string): ArchitectureDependencyView {
-  const resolved = fiber.store?.[name]
-  if (resolved !== undefined && resolved.fiber.uid !== null) {
+  const resolved = fiber.committed?.[name]
+  if (resolved !== undefined && resolved.ctx.fiber.uid !== null) {
     return Object.freeze({
       name,
       status: 'resolved' as const,
-      providerFiberUid: resolved.fiber.uid,
+      providerFiberUid: resolved.ctx.fiber.uid,
     })
   }
   const status: ArchitectureDependencyStatus = fiber.ctx.get(name) === undefined ? 'missing' : 'available'
