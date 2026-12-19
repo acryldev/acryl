@@ -28,7 +28,7 @@ if (!workspace.packageManager?.match(/^pnpm@12\.\d+\.\d+$/)) {
 }
 if (workspace.workspaces !== undefined) fail('workspace membership belongs only in pnpm-workspace.yaml')
 if (!npmrc.includes('node-linker=isolated\n')) fail('the product workspace must use the documented PNPM isolated linker')
-if (!npmrc.includes('TUI owns its independent React 19 graph.')) {
+if (!npmrc.includes('the web client plugins and the TUI both run React 19.')) {
   fail('the PNPM linker policy must record the separate React peer graphs')
 }
 // Checked as a prefix, not full-file equality: pnpm appends its own
@@ -84,8 +84,8 @@ overrides:
   fflate: ^0.8.3
 
 # Published DSH client packages declare React types in generated public APIs but
-# omit the type package from their manifests. Their web surface is React 18;
-# the terminal agent (acryldev/acryl-terminal) separately owns its React 19 types.
+# omit the type package from their manifests. The web client plugins and the
+# terminal agent (acryldev/acryl-terminal) both run React 19.
 packageExtensions:
   # 2026-12-17 Dependabot: @google/genai's optional peer @modelcontextprotocol/sdk auto-installed 1.30.0; install the fixed line.
   '@google/genai@2.21.0':
@@ -93,14 +93,14 @@ packageExtensions:
       '@modelcontextprotocol/sdk': ^1.32.0
   '@deepseek-ai/dsh-client-ui-primitives@${upstream.runtimePackageVersion}':
     dependencies:
-      '@types/react': 18.3.31
+      '@types/react': ~19.3.2
       '@types/mdast': ^4.0.4
   '@deepseek-ai/dsh-client-ui-slots@${upstream.runtimePackageVersion}':
     dependencies:
-      '@types/react': 18.3.31
+      '@types/react': ~19.3.2
   'lucide-react@1.34.0':
     dependencies:
-      '@types/react': 18.3.31
+      '@types/react': ~19.3.2
   # ${upstream.runtimePackageVersion} types import this package but the manifest does not declare it (found 2026-10-02, spec 001 R24).
   '@deepseek-ai/dsh-session@${upstream.runtimePackageVersion}':
     dependencies:

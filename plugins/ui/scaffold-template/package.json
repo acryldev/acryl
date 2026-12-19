@@ -19,23 +19,27 @@
       "patch": "./cordis.patch.yml"
     },
     "client": {
-      "inject": ["@deepseek-ai/dsh-client-ui-primitives"],
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-primitives"
+      ],
       "platform": "web"
     }
   },
   "acryl": {
     "apiVersion": 1,
-    "permissions": ["ui"]
+    "permissions": [
+      "ui"
+    ]
   },
   "devDependencies": {
     "@deepseek-ai/dsh-client-ui-primitives": "0.3.0-rc.4",
     "@types/node": "^22.20.0",
-    "@types/react": "^18",
-    "@types/react-dom": "^18",
+    "@types/react": "~19.3.2",
+    "@types/react-dom": "~19.3.0",
     "clsx": "2.1.1",
     "lightningcss": "1.32.0",
-    "react": "18.3.1",
-    "react-dom": "18.3.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "tsdown": "0.22.2",
     "typescript": "6.0.3"
   }

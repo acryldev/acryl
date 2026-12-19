@@ -50,6 +50,6 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",
-    "@types/react": "18.3.31"
+    "@types/react": "~19.3.2"
   }
 }

@@ -46,8 +46,8 @@ overrides:
   fflate: ^0.8.3
 
 # Published DSH client packages declare React types in generated public APIs but
-# omit the type package from their manifests. Their web surface is React 18;
-# the terminal agent (acryldev/acryl-terminal) separately owns its React 19 types.
+# omit the type package from their manifests. The web client plugins and the
+# terminal agent (acryldev/acryl-terminal) both run React 19.
 packageExtensions:
   # 2026-12-17 Dependabot: @google/genai's optional peer @modelcontextprotocol/sdk auto-installed 1.30.0; install the fixed line.
   '@google/genai@2.21.0':
@@ -55,15 +55,15 @@ packageExtensions:
       '@modelcontextprotocol/sdk': ^1.32.0
   '@deepseek-ai/dsh-client-ui-primitives@0.3.0-rc.4':
     dependencies:
-      '@types/react': 18.3.31
+      '@types/react': ~19.3.2
       '@types/mdast': ^4.0.4
   '@deepseek-ai/dsh-client-ui-slots@0.3.0-rc.4':
     dependencies:
-      '@types/react': 18.3.31
+      '@types/react': ~19.3.2
   'lucide-react@1.34.0':
     dependencies:
-      '@types/react': 18.3.31
-  # 0.2.0-rc.2 types import this package but the manifest does not declare it (found 2026-10-02, spec 001 R24).
+      '@types/react': ~19.3.2
+  # DSH types import this package but the manifest does not declare it (found 2026-10-02, spec 001 R24).
   '@deepseek-ai/dsh-session@0.3.0-rc.4':
     dependencies:
       '@deepseek-ai/dsh-typert-protocol': 0.3.0-rc.4
