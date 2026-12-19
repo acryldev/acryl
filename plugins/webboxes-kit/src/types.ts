@@ -1,4 +1,13 @@
-/** The kit's public vocabulary: the four calls, what a Blend receives, and the one error type. */
+/** The kit's public vocabulary: the calls, what a Blend receives, and the one error type. */
+
+/** The built-in permissions the platform knows today; unknown names are answered false by the platform. */
+export const PERMISSIONS = ['box.view', 'box.edit', 'box.deploy', 'box.admin'] as const
+
+/** A built-in permission name, or any other permission name the platform may know later. */
+export type Permission = (typeof PERMISSIONS)[number] | (string & {})
+
+/** What `permissions.may` reads the proof from: a fetch Request's `webboxes-person-proof` header, or the header value itself. */
+export type PermissionSource = Request | string | null | undefined
 
 export type KitErrorCode =
   /** The platform's rules say no (no rule, not offered, a role too low). */
@@ -84,6 +93,15 @@ export type Kit = {
   readonly agents: {
     /** Sends a message to another box's agent and waits for its answer. */
     ask(box: string, message: string, options?: AskOptions): Promise<AgentReply>
+  }
+  readonly permissions: {
+    /**
+     * Asks the platform whether the person behind this request (or proof header value) may do `permission`: `box.view`,
+     * `box.edit`, `box.deploy`, `box.admin`. Fails closed: false on no proof, any non-200, a bad body, a network error or the
+     * short timeout. Locally, the one local user may do everything (true). Never cache the answer beyond the platform's
+     * immediate revocation rule.
+     */
+    may(source: PermissionSource, permission: Permission): Promise<boolean>
   }
   /** The routes this box serves for the platform: operations, event deliveries (and locally, the agent). Resolves null for any other request. */
   handle(request: Request): Promise<Response | null>

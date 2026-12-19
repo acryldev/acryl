@@ -28,6 +28,26 @@
     "./ui": {
       "types": "./lib/types/client/ui.d.ts",
       "default": "./lib/ui.js"
+    },
+    "./ui/core": {
+      "types": "./lib/types/client/ui-core.d.ts",
+      "default": "./lib/ui-core.js"
+    },
+    "./ui/terminal": {
+      "types": "./lib/types/client/ui-terminal.d.ts",
+      "default": "./lib/ui-terminal.js"
+    },
+    "./ui/settings": {
+      "types": "./lib/types/client/ui-settings.d.ts",
+      "default": "./lib/ui-settings.js"
+    },
+    "./ui/files": {
+      "types": "./lib/types/client/ui-files.d.ts",
+      "default": "./lib/ui-files.js"
+    },
+    "./ui/git": {
+      "types": "./lib/types/client/ui-git.d.ts",
+      "default": "./lib/ui-git.js"
     }
   },
   "dsh": {
@@ -80,7 +100,8 @@
     "@xterm/xterm": "5.5.0",
     "codemirror": "6.0.2",
     "node-pty": "1.2.0-beta.15",
-    "ws": "8.23.0"
+    "ws": "8.23.0",
+    "yaml": "2.9.0"
   },
   "peerDependencies": {
     "@acryldev/blends": "^1.0.0",

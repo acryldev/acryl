@@ -56,7 +56,32 @@ export const KNOWN_AGENTS = [
   agent('gemini', 'Gemini', 'gemini', 'https://github.com/google-gemini/gemini-cli', '#4285f4', ['--yolo'], undefined, { kind: 'npm', name: '@google/gemini-cli' }),
   agent('antigravity', 'Antigravity', 'agy', 'https://antigravity.google/docs/cli-overview', '#4285f4', ['--dangerously-skip-permissions']),
   agent('aider', 'Aider', 'aider', 'https://aider.chat/docs/', '#34d399', ['--yes-always'], undefined, { kind: 'pip', name: 'aider-chat', entry: 'aider' }),
-  agent('goose', 'Goose', 'goose', 'https://block.github.io/goose/docs/quickstart/', '#f59e0b', [], { GOOSE_MODE: 'auto' }),
+  agent('goose', 'Goose', 'goose', 'https://block.github.io/goose/docs/quickstart/', '#f59e0b', [], { GOOSE_MODE: 'auto' }, {
+    kind: 'binary',
+    version: '1.64.0',
+    files: {
+      'darwin-arm64': {
+        url: 'https://github.com/aaif-goose/goose/releases/download/v1.64.0/goose-aarch64-apple-darwin.tar.gz',
+        sha256: 'ac65eeffd92a30e0efe35bcf49455ca62335d3e3b4c0e599ed985c4ee1889568',
+        archive: { format: 'tar.gz', member: 'goose' },
+      },
+      'darwin-x64': {
+        url: 'https://github.com/aaif-goose/goose/releases/download/v1.64.0/goose-x86_64-apple-darwin.tar.gz',
+        sha256: '431ab2fd814a02ea1d238618689edf884691c5e781766d627e5695f0f7bb8312',
+        archive: { format: 'tar.gz', member: 'goose' },
+      },
+      'linux-arm64': {
+        url: 'https://github.com/aaif-goose/goose/releases/download/v1.64.0/goose-aarch64-unknown-linux-gnu.tar.gz',
+        sha256: 'a07eded07570c758fa02942dadbdb86a2496c9361fad800a51eeae352fe657e3',
+        archive: { format: 'tar.gz', member: 'goose' },
+      },
+      'linux-x64': {
+        url: 'https://github.com/aaif-goose/goose/releases/download/v1.64.0/goose-x86_64-unknown-linux-gnu.tar.gz',
+        sha256: 'a0a1f491f9adf74ed78ba81c0b75465aac3d7ff41dade4ff38c818336ad36b00',
+        archive: { format: 'tar.gz', member: 'goose' },
+      },
+    },
+  }),
   agent('amp', 'Amp', 'amp', 'https://ampcode.com/manual#install', '#ef4444', ['--dangerously-allow-all'], undefined, { kind: 'npm', name: '@ampcode/cli' }),
   agent('kilo', 'Kilocode', 'kilo', 'https://kilo.ai/docs/cli', '#f59e0b', [], undefined, { kind: 'npm', name: '@kilocode/cli' }),
   agent('crush', 'Charm', 'crush', 'https://github.com/charmbracelet/crush', '#a78bfa', ['--yolo'], undefined, { kind: 'npm', name: '@charmland/crush' }),

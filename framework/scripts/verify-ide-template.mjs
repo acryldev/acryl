@@ -1675,7 +1675,21 @@ async function checkTileInBrowser(url, origin, jar, output, mock, restartHost) {
           nativeVirtualKeyCode: 27,
         })
       await sleep(300)
-      // The frame's Settings gear (the top bar's launcher for DSH's own Settings modal) opens the dialog.
+      // The frame's Settings gear (the top bar's launcher for DSH's own Settings modal) opens the dialog. Settings > Agents and its styles are a
+      // lazy chunk requested when Settings first opens, never on the first page.
+      const agentsSettingsChunkPath = '/plugins/@acryldev/blends-frame/client.AgentsSettings.js'
+      const agentsSettingsChunkRequested = () =>
+        cdp
+          .events()
+          .filter(
+            (message) =>
+              message.method === 'Network.requestWillBeSent' &&
+              String(message.params?.request?.url ?? '').includes(agentsSettingsChunkPath),
+          )
+      if (agentsSettingsChunkRequested().length > 0)
+        fail(
+          `the page fetched the Settings > Agents chunk before Settings opened: ${String(agentsSettingsChunkRequested()[0].params.request.url)}`,
+        )
       const settingsOpen = await until(
         async () =>
           await evaluate(`(() => {
@@ -1692,6 +1706,43 @@ async function checkTileInBrowser(url, origin, jar, output, mock, restartHost) {
         const detail = await evaluate(`document.body.innerText.slice(0, 400)`)
         fail(`Settings did not open a dialog: ${JSON.stringify(detail)}`)
       }
+      const agentsSettingsResponse = await until(async () => {
+        if (agentsSettingsChunkRequested().length > 1)
+          fail(
+            `the Settings > Agents chunk was fetched ${String(agentsSettingsChunkRequested().length)} times`,
+          )
+        return cdp
+          .events()
+          .find(
+            (message) =>
+              message.method === 'Network.responseReceived' &&
+              String(message.params?.response?.url ?? '').includes(agentsSettingsChunkPath),
+          )
+      }, 10_000)
+      if (agentsSettingsChunkRequested().length !== 1 || agentsSettingsResponse === undefined)
+        fail(
+          `the Settings > Agents chunk was fetched ${String(agentsSettingsChunkRequested().length)} times (response: ${String(agentsSettingsResponse?.params?.response?.status ?? 'none')})`,
+        )
+      if (Number(agentsSettingsResponse.params.response.status) !== 200)
+        fail(
+          `the host served the Settings > Agents chunk ${String(agentsSettingsResponse.params.response.status)}`,
+        )
+      const agentsSection = await until(
+        async () =>
+          (await evaluate(`(() => {
+            const names = ['Agents', '智能体']
+            return [...document.querySelectorAll('[role=dialog] nav button')].some((candidate) => {
+              const label = (candidate.getAttribute('aria-label') ?? '').trim()
+              const text = (candidate.textContent ?? '').replace(/\\s+/g, ' ').trim()
+              return names.includes(label === '' ? text : label)
+            })
+          })()`)) === true
+            ? true
+            : undefined,
+        10_000,
+      )
+      if (agentsSection !== true) fail('Settings has no Agents section after opening')
+      log(`Settings opened and loaded ${agentsSettingsChunkPath} on demand with the Agents section`)
       // The dialog remembers a section (a runner's agent home opened it on General); the Models page is chosen the way the product's own
       // openSettingsSection does it: a button in the dialog's nav, by its accessible name in either shipped language.
       const modelsSection = await until(
@@ -1831,6 +1882,19 @@ async function checkTileInBrowser(url, origin, jar, output, mock, restartHost) {
           item.click()
           return true
         })()`)
+      const toolsChunkPath = '/plugins/@acryldev/blends-frame/client.ToolViews.js'
+      const toolsChunkRequested = () =>
+        cdp
+          .events()
+          .filter(
+            (message) =>
+              message.method === 'Network.requestWillBeSent' &&
+              String(message.params?.request?.url ?? '').includes(toolsChunkPath),
+          )
+      if (toolsChunkRequested().length > 0)
+        fail(
+          `the page fetched the Files/Git chunk before either tab opened: ${String(toolsChunkRequested()[0].params.request.url)}`,
+        )
       const tools = await until(async () => {
         if ((await openPlus()) !== true) return undefined
         const items = await evaluate(
@@ -1853,6 +1917,25 @@ async function checkTileInBrowser(url, origin, jar, output, mock, restartHost) {
         return snapshot?.search === true ? snapshot : undefined
       }, 20_000)
       if (files === undefined) fail('the Files tab did not open with its search')
+      const toolsChunkResponse = await until(async () => {
+        if (toolsChunkRequested().length > 1)
+          fail(`the Files/Git chunk was fetched ${String(toolsChunkRequested().length)} times`)
+        return cdp
+          .events()
+          .find(
+            (message) =>
+              message.method === 'Network.responseReceived' &&
+              String(message.params?.response?.url ?? '').includes(toolsChunkPath),
+          )
+      }, 10_000)
+      if (toolsChunkRequested().length !== 1 || toolsChunkResponse === undefined)
+        fail(
+          `the Files/Git chunk was fetched ${String(toolsChunkRequested().length)} times (response: ${String(toolsChunkResponse?.params?.response?.status ?? 'none')})`,
+        )
+      if (Number(toolsChunkResponse.params.response.status) !== 200)
+        fail(
+          `the host served the Files/Git chunk ${String(toolsChunkResponse.params.response.status)}`,
+        )
       // The search reads the app's own folder: package.json is in every template.
       await evaluate(setInputValue('input[aria-label="Search files"]', 'package.json'))
       const found = await until(async () => {
@@ -1864,7 +1947,9 @@ async function checkTileInBrowser(url, origin, jar, output, mock, restartHost) {
           : undefined
       }, 15_000)
       if (found === undefined) fail('the Files search did not find package.json in the app')
-      log(`the Files tab searches the app's own files (${found.slice(0, 3).join(', ')})`)
+      log(
+        `the Files tab searches the app's own files (${found.slice(0, 3).join(', ')}) and loaded ${toolsChunkPath} on demand`,
+      )
       if ((await openPlus()) !== true) fail('the + menu did not open again')
       if ((await pick('Git')) !== true) fail('the + menu has no Git item')
       const git = await until(async () => {
@@ -1882,10 +1967,27 @@ async function checkTileInBrowser(url, origin, jar, output, mock, restartHost) {
         }))()`)
         fail(`the Git tab did not open with its history: ${JSON.stringify(detail)}`)
       }
+      if (toolsChunkRequested().length !== 1)
+        fail(
+          `the Files/Git chunk was fetched ${String(toolsChunkRequested().length)} times after the Git tab`,
+        )
       log("the Git tab shows the app's changes and versions")
 
       // A terminal tab runs a real PTY in the right panel (mockup scenario 3's tool half; starting Claude itself is the trust-prompt case the driver
-      // gate covers, and this gate never drives an account).
+      // gate covers, and this gate never drives an account). The terminal layer (xterm) is a package-local chunk loaded only when that tab opens.
+      const terminalChunkPath = '/plugins/@acryldev/blends-frame/client.TerminalRuntime.js'
+      const terminalChunkRequested = () =>
+        cdp
+          .events()
+          .filter(
+            (message) =>
+              message.method === 'Network.requestWillBeSent' &&
+              String(message.params?.request?.url ?? '').includes(terminalChunkPath),
+          )
+      if (terminalChunkRequested().length > 0)
+        fail(
+          `the page fetched the terminal chunk before a terminal tab opened: ${String(terminalChunkRequested()[0].params.request.url)}`,
+        )
       if ((await openPlus()) !== true) fail('the + menu did not open for the terminal')
       if ((await pick('Terminal')) !== true) fail('the + menu has no Terminal item')
       const terminal = await until(async () => {
@@ -1896,7 +1998,28 @@ async function checkTileInBrowser(url, origin, jar, output, mock, restartHost) {
         return snapshot
       }, 20_000)
       if (terminal === undefined) fail('a terminal tab did not open its PTY view')
-      log(`a terminal tab opened its PTY view (${terminal.tabs.join(' | ')})`)
+      const terminalResponse = await until(async () => {
+        if (terminalChunkRequested().length > 1)
+          fail(`the terminal chunk was fetched ${String(terminalChunkRequested().length)} times`)
+        return cdp
+          .events()
+          .find(
+            (message) =>
+              message.method === 'Network.responseReceived' &&
+              String(message.params?.response?.url ?? '').includes(terminalChunkPath),
+          )
+      }, 10_000)
+      if (terminalChunkRequested().length !== 1 || terminalResponse === undefined)
+        fail(
+          `the terminal chunk was fetched ${String(terminalChunkRequested().length)} times (response: ${String(terminalResponse?.params?.response?.status ?? 'none')})`,
+        )
+      if (Number(terminalResponse.params.response.status) !== 200)
+        fail(
+          `the host served the terminal chunk ${String(terminalResponse.params.response.status)}: ${String(terminalChunkRequested()[0].params.request.url)}`,
+        )
+      log(
+        `a terminal tab opened its PTY view (${terminal.tabs.join(' | ')}) and loaded ${terminalChunkPath} on demand`,
+      )
 
       // Mockup scenario 5 (chat history): the chat's History lists the branch's chats, and the button closes it again.
       await evaluate(`(() => {

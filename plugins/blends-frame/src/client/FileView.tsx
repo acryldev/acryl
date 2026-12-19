@@ -1,7 +1,7 @@
 /** A file tab: the file as text, with line numbers and syntax colours. Read when the tab is shown. */
 
 import { useEffect, useState } from 'react'
-import type { FileContentView, WorkspaceFilesApi } from '@acryldev/workspace/ui'
+import type { FileContentView, WorkspaceFilesApi } from '@acryldev/workspace/ui/files'
 import { highlightLine, languageOf } from './highlight.ts'
 
 type FileLoad =

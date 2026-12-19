@@ -10,6 +10,7 @@ describe('install recipe validation', () => {
     { kind: 'npm', name: '@openai/codex' },
     { kind: 'pip', name: 'aider-chat', entry: 'aider' },
     { kind: 'binary', version: '1.2.3', files: { 'linux-x64': { url: 'https://example.test/agent', sha256: sha } } },
+    { kind: 'binary', version: '1.2.3', files: { 'linux-x64': { url: 'https://example.test/agent.tar.gz', sha256: sha, archive: { format: 'tar.gz', member: 'bin/agent' } } } },
   ])('accepts %j', (recipe) => { expect(() => { assertInstallRecipe(recipe) }).not.toThrow() })
 
   it.each<[string, InstallRecipe]>([
@@ -22,6 +23,10 @@ describe('install recipe validation', () => {
     ['a binary over plain http', { kind: 'binary', version: '1', files: { 'linux-x64': { url: 'http://example.test/a', sha256: sha } } }],
     ['a binary for no platform', { kind: 'binary', version: '1', files: {} }],
     ['a binary for an unknown platform', { kind: 'binary', version: '1', files: { 'plan9-x64': { url: 'https://example.test/a', sha256: sha } } }],
+    ['a binary archive of an unknown format', { kind: 'binary', version: '1', files: { 'linux-x64': { url: 'https://example.test/a.zip', sha256: sha, archive: { format: 'zip' as 'tar.gz', member: 'a' } } } }],
+    ['a binary archive member with ..', { kind: 'binary', version: '1', files: { 'linux-x64': { url: 'https://example.test/a.tar.gz', sha256: sha, archive: { format: 'tar.gz', member: '../a' } } } }],
+    ['a binary archive member with an absolute path', { kind: 'binary', version: '1', files: { 'linux-x64': { url: 'https://example.test/a.tar.gz', sha256: sha, archive: { format: 'tar.gz', member: '/a' } } } }],
+    ['a binary archive with an empty member', { kind: 'binary', version: '1', files: { 'linux-x64': { url: 'https://example.test/a.tar.gz', sha256: sha, archive: { format: 'tar.gz', member: '' } } } }],
   ])('refuses %s', (_label, recipe) => { expect(() => { assertInstallRecipe(recipe) }).toThrow() })
 })
 
@@ -46,5 +51,20 @@ describe('the catalog recipes', () => {
   it('say in one line how to install by hand', () => {
     expect(describeInstall({ kind: 'npm', name: '@openai/codex' })).toBe('npm install -g @openai/codex')
     expect(describeInstall({ kind: 'pip', name: 'aider-chat', entry: 'aider' })).toBe('pip install aider-chat')
+    expect(describeInstall({ kind: 'binary', version: '1.64.0', files: {} })).toBe('download the 1.64.0 release')
+  })
+
+  it('gives Goose a pinned release archive with published checksums for all four platforms', () => {
+    const goose = KNOWN_AGENTS.find(agent => agent.id === 'goose')
+    expect(goose?.install).toBeDefined()
+    const install = goose?.install
+    expect(install).toMatchObject({ kind: 'binary', version: '1.64.0' })
+    if (install?.kind !== 'binary') return
+    for (const platform of ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64']) {
+      expect(install.files[platform], platform).toMatchObject({
+        archive: { format: 'tar.gz', member: 'goose' },
+      })
+      expect(install.files[platform]?.url, platform).toContain('/goose/releases/download/v1.64.0/')
+    }
   })
 })

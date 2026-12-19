@@ -2,7 +2,7 @@
 /** The page's end of the channel: heartbeat, reconnect with the same window id, and answers posted for each call. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PageChannel, type ChannelSource } from '../../src/page/channel.ts'
+import { PageChannel, SOCKET_OPEN_TIMEOUT_MS, type ChannelSource } from '../../src/page/channel.ts'
 import { type SocketLike, socketSource } from '../../src/page/socket-source.ts'
 import { UiDriver } from '../../src/page/driver/driver.ts'
 
@@ -253,14 +253,40 @@ describe('PageChannel', () => {
       page.dispose()
     })
 
+    it('falls back to the event stream when the socket handshake hangs without failing, and stays on a socket that opens in time', () => {
+      const hung = socketChannel()
+      hung.connect()
+      expect(sockets).toHaveLength(1)
+      expect(sources).toHaveLength(0)
+      vi.advanceTimersByTime(SOCKET_OPEN_TIMEOUT_MS)
+      expect(sources).toHaveLength(1)
+      expect(sources[0]?.url).toBe('/api/acryl-door/channel?window=w-1&focused=1')
+      expect(warnings).toHaveLength(1)
+      expect(warnings[0]).toMatch(/could not open a WebSocket.*server-sent events/u)
+      hung.dispose()
+
+      sockets = []
+      sources = []
+      warnings = []
+      const opened = socketChannel()
+      opened.connect()
+      sockets[0]?.frame('ready')
+      vi.advanceTimersByTime(SOCKET_OPEN_TIMEOUT_MS * 10)
+      expect(sources).toHaveLength(0)
+      expect(sockets).toHaveLength(1)
+      opened.dispose()
+    })
+
     it('reopens a socket that was working and died (a restarted server) as a socket, with the same window id, and does not fall back', () => {
       const page = socketChannel()
       page.connect()
       sockets[0]?.frame('ready')
       sockets[0]?.fail()
-      vi.advanceTimersByTime(5_000)
+      vi.advanceTimersByTime(1_000)
       expect(sockets).toHaveLength(2)
       expect(sockets[1]?.url).toMatch(/window=w-1/u)
+      sockets[1]?.frame('ready')
+      vi.advanceTimersByTime(5_000)
       expect(sources).toHaveLength(0)
       expect(warnings).toEqual([])
       page.dispose()

@@ -1,4 +1,4 @@
-/** `acrylblends own` builds a copy of the package from its published files: that build must emit the graph chunk too. */
+/** `acrylblends own` builds a copy of the package from its published files: that build must emit the graph and terminal chunks too. */
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -46,10 +46,25 @@ it('builds the published files and emits the graph chunk beside the entry', () =
   expect(built.status, built.stdout + built.stderr).toBe(0)
   const entry = join(copy, 'lib', 'client.js')
   const chunk = join(copy, 'lib', 'client.GraphView.js')
+  const terminalChunk = join(copy, 'lib', 'client.TerminalRuntime.js')
+  const settingsChunk = join(copy, 'lib', 'client.AgentsSettings.js')
+  const toolChunk = join(copy, 'lib', 'client.ToolViews.js')
   expect(existsSync(entry)).toBe(true)
   expect(existsSync(chunk)).toBe(true)
+  expect(existsSync(terminalChunk)).toBe(true)
+  expect(existsSync(settingsChunk)).toBe(true)
+  expect(existsSync(toolChunk)).toBe(true)
   const entrySource = readFileSync(entry, 'utf8')
   expect(entrySource).toMatch(/require\.async\([`"']\.\/client\.GraphView\.js[`"']\)/u)
+  expect(entrySource).toMatch(/require\.async\([`"']\.\/client\.TerminalRuntime\.js[`"']\)/u)
+  expect(entrySource).toMatch(/require\.async\([`"']\.\/client\.AgentsSettings\.js[`"']\)/u)
+  expect(entrySource).toMatch(/require\.async\([`"']\.\/client\.ToolViews\.js[`"']\)/u)
   expect(entrySource).not.toContain('cytoscape')
+  expect(entrySource).not.toContain('dshWorkspaceXtermScreen')
+  expect(entrySource).not.toContain('dshAgentsSection')
+  expect(entrySource).not.toContain('Search files')
   expect(readFileSync(chunk, 'utf8')).toMatch(/chunk:\s*[`"']client\.GraphView\.js[`"']/u)
+  expect(readFileSync(terminalChunk, 'utf8')).toMatch(/chunk:\s*[`"']client\.TerminalRuntime\.js[`"']/u)
+  expect(readFileSync(settingsChunk, 'utf8')).toMatch(/chunk:\s*[`"']client\.AgentsSettings\.js[`"']/u)
+  expect(readFileSync(toolChunk, 'utf8')).toMatch(/chunk:\s*[`"']client\.ToolViews\.js[`"']/u)
 }, 60_000)

@@ -1,9 +1,16 @@
 import { exchange, jsonOf, sleep } from './http.ts'
+import { platformMay } from './permissions.ts'
 import { addHandler, createReceiver, verifiesDelivery } from './serve.ts'
 import { type AgentReply, type AskOptions, type CallOptions, type Kit, KitError } from './types.ts'
 
 /** What a box on webboxes.ai is given: the broker's address, its own credential, and the secret the platform signs event deliveries to it with. */
-export type PlatformEnv = { brokerUrl: string; boxToken: string; webhookSecret?: string | undefined }
+export type PlatformEnv = {
+  brokerUrl: string
+  boxToken: string
+  /** WEBBOX_ID: the box's id; when absent, the id carried by its box credential is used. */
+  boxId?: string | undefined
+  webhookSecret?: string | undefined
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const NAMES_TTL_MS = 60_000
@@ -39,8 +46,9 @@ function failure(status: number, text: string, what: string): KitError {
 
 export function platformKit(env: PlatformEnv, fetchImpl: typeof fetch = fetch): Kit {
   const broker = env.brokerUrl.replace(/\/+$/, '')
-  const ownId = /^wbx_box_([0-9a-f-]{36})_/.exec(env.boxToken)?.[1]
-  if (!ownId) throw new KitError('unauthorized', 'WEBBOXES_BOX_TOKEN is not a box credential. A box is given one when it is made.')
+  const tokenId = /^wbx_box_([0-9a-f-]{36})_/.exec(env.boxToken)?.[1]
+  if (!tokenId) throw new KitError('unauthorized', 'WEBBOXES_BOX_TOKEN is not a box credential. A box is given one when it is made.')
+  const ownId = env.boxId ?? tokenId
 
   const secret = Buffer.from(env.webhookSecret ?? '', 'base64')
   const receiver = createReceiver({
@@ -166,6 +174,9 @@ export function platformKit(env: PlatformEnv, fetchImpl: typeof fetch = fetch): 
       on: (type, handler) => addHandler(receiver.events, type, handler),
     },
     agents: { ask },
+    permissions: {
+      may: (source, permission) => platformMay(fetchImpl, broker, ownId, env.boxToken, source, permission),
+    },
     handle: receiver.handle,
     close: async () => {},
   }

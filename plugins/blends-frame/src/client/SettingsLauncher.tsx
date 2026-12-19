@@ -17,7 +17,15 @@ const GearIcon = () => (
   </svg>
 )
 
-export function SettingsLauncher({ settingsOpen, openSettings, settingsShortcut }: PropsRuntime<'settings.launcher'>) {
+export interface SettingsLauncherProps extends PropsRuntime<'settings.launcher'> {
+  /** Called once Settings is open, so the launcher's owner can load Settings-only sections (Settings > Agents). */
+  readonly onOpen?: () => void
+}
+
+export function SettingsLauncher({ settingsOpen, openSettings, settingsShortcut, onOpen }: SettingsLauncherProps) {
+  useEffect(() => {
+    if (settingsOpen === true) onOpen?.()
+  }, [settingsOpen, onOpen])
   useEffect(() => {
     const listener = (): void => { openSettings() }
     window.addEventListener(OPEN_SETTINGS_EVENT, listener)
@@ -37,4 +45,11 @@ export function SettingsLauncher({ settingsOpen, openSettings, settingsShortcut 
       <GearIcon />
     </button>
   )
+}
+
+/** The slot component the frame registers: {@link SettingsLauncher} plus notifying `onOpen` when Settings opens. */
+export function createSettingsLauncher(onOpen: () => void) {
+  return function BlendsSettingsLauncher(props: PropsRuntime<'settings.launcher'>) {
+    return <SettingsLauncher {...props} onOpen={onOpen} />
+  }
 }

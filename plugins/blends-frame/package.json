@@ -116,7 +116,10 @@
       "plugins": [
         "./lib/index.js",
         "./lib/client.js",
-        "./lib/client.GraphView.js"
+        "./lib/client.GraphView.js",
+        "./lib/client.TerminalRuntime.js",
+        "./lib/client.AgentsSettings.js",
+        "./lib/client.ToolViews.js"
       ]
     },
     "surfaces": [

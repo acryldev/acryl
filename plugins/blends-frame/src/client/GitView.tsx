@@ -3,13 +3,11 @@
  * again whenever the frame sees a new head or count; the remote is asked (a fetch) when the tab opens and by each push or pull.
  */
 
-import { useEffect, useState } from 'react'
-import type { GitStatusView, WorkspaceGitApi } from '@acryldev/workspace/ui'
+import { useEffect, useState, type ReactNode } from 'react'
+import type { GitStatusView, WorkspaceGitApi } from '@acryldev/workspace/ui/git'
 import type { VersionsLogView } from '@acryldev/versions'
 import { formatRelativeTime } from '@acryldev/versions/client'
-import type { GitSyncPort } from './git-sync.ts'
-import { RemoteSync } from './RemoteSync.tsx'
-import { versionNumber, type VersionsPort } from './versions.ts'
+import type { VersionsPort } from './versions.ts'
 
 type GitLoad =
   | { readonly status: 'loading' }
@@ -19,7 +17,8 @@ type GitLoad =
 export interface GitViewProps {
   readonly git: WorkspaceGitApi
   readonly versions: VersionsPort
-  readonly sync: GitSyncPort
+  /** The remote's Push/Pull section, built by the frame (it shares the RemoteSync component with the left panel). */
+  readonly remote: ReactNode
   readonly root: string
   /** Changes when the worktree does (the frame state's head and unsaved count): the tab reads again. */
   readonly revision: string
@@ -28,7 +27,7 @@ export interface GitViewProps {
 /** The letter a change shows: git's own, with an untracked file as U (new), as editors show it. */
 export const changeLetter = (code: string): string => (code === '?' ? 'U' : code)
 
-export function GitView({ git, versions, sync, root, revision }: GitViewProps) {
+export function GitView({ git, versions, remote, root, revision }: GitViewProps) {
   const [load, setLoad] = useState<GitLoad>({ status: 'loading' })
 
   useEffect(() => {
@@ -41,7 +40,7 @@ export function GitView({ git, versions, sync, root, revision }: GitViewProps) {
   }, [git, versions, root, revision])
 
   // The first read asks the remote (a fetch); later ones, on a new head or count, read the local refs only.
-  const remoteSection = <RemoteSync sync={sync} root={root} revision={revision} />
+  const remoteSection = remote
   if (load.status === 'loading') return <div className="acrylBlendsGit">{remoteSection}</div>
   if (load.status === 'error') return <div className="acrylBlendsGit">{remoteSection}<p className="acrylBlendsNote" data-error>{load.message}</p></div>
   const { changes, log } = load
@@ -64,7 +63,7 @@ export function GitView({ git, versions, sync, root, revision }: GitViewProps) {
       {log.entries.length === 0 && <p className="acrylBlendsNote">No versions yet.</p>}
       {log.entries.map((entry, index) => (
         <div key={entry.hash} className="acrylBlendsFrow" title={`${entry.short} · ${entry.author}`}>
-          <span className="acrylBlendsFrowName">{entry.subject} (v{String(versionNumber(log.entries, index))})</span>
+          <span className="acrylBlendsFrowName">{entry.subject} (v{String(log.entries.length - index)})</span>
           <span className="acrylBlendsMeta">{formatRelativeTime(entry.at)}</span>
         </div>
       ))}

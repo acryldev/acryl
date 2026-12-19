@@ -597,6 +597,25 @@ try {
   // owned folder: the shared install's chunk is set aside so only the owned copy can answer the request.
   const installedCli = join(app, 'node_modules', '@acryldev', 'blends', 'bin', 'acrylblends.js')
   if (!existsSync(installedCli)) fail(`the installed CLI is missing at ${installedCli}`)
+  // The owned copy installs its own build tools; npm there does not inherit the app's tarball specs, and a staged release's versions may not be on
+  // the registry yet, so point the installed package's frame dependencies at the same staged tarballs before `own` copies it.
+  const tarballFor = new Map(packed.map((entry) => [published.get(entry.folder), entry.tarball]))
+  tarballFor.set('@acryldev/blends', cliTarball)
+  const installedFrameManifestFile = join(
+    app,
+    'node_modules',
+    '@acryldev',
+    'blends-frame',
+    'package.json',
+  )
+  const installedFrameManifest = JSON.parse(readFileSync(installedFrameManifestFile, 'utf8'))
+  for (const field of ['dependencies', 'devDependencies', 'optionalDependencies'])
+    for (const [name, spec] of Object.entries(installedFrameManifest[field] ?? {})) {
+      const tarball = tarballFor.get(name)
+      if (typeof spec === 'string' && tarball !== undefined)
+        installedFrameManifest[field][name] = `file:${tarball}`
+    }
+  writeFileSync(installedFrameManifestFile, `${JSON.stringify(installedFrameManifest, null, 2)}\n`)
   const own = run(process.execPath, [installedCli, 'own', 'blends-frame'], {
     cwd: app,
     env: { ...process.env, ...frameEnv },
@@ -604,30 +623,40 @@ try {
   if (own.status !== 0) fail(`acrylblends own blends-frame failed:\n${own.out.slice(-4000)}`)
   const owned = join(app, 'plugins', 'blends-frame')
   const ownedEntry = join(owned, 'lib', 'client.js')
-  const ownedChunk = join(owned, 'lib', 'client.GraphView.js')
-  if (!existsSync(ownedEntry) || !existsSync(ownedChunk))
+  const ownedChunks = [
+    'client.GraphView.js',
+    'client.TerminalRuntime.js',
+    'client.AgentsSettings.js',
+    'client.ToolViews.js',
+  ]
+  if (!existsSync(ownedEntry) || ownedChunks.some((name) => !existsSync(join(owned, 'lib', name))))
     fail(
-      `the owned build did not emit client.js and client.GraphView.js: ${readdirSync(join(owned, 'lib')).join(', ')}`,
+      `the owned build did not emit client.js and its chunks: ${readdirSync(join(owned, 'lib')).join(', ')}`,
     )
   const ownedEntrySource = readFileSync(ownedEntry, 'utf8')
-  if (!/require\.async\([`"']\.\/client\.GraphView\.js[`"']\)/u.test(ownedEntrySource))
-    fail('the owned build entry does not load the graph chunk')
+  for (const name of ownedChunks)
+    if (
+      !ownedEntrySource.includes(`require.async(\`./${name}\`)`) &&
+      !ownedEntrySource.includes(`require.async("./${name}")`)
+    )
+      fail(`the owned build entry does not load ${name}`)
   if (ownedEntrySource.includes('cytoscape')) fail('the owned build entry still carries cytoscape')
+  if (ownedEntrySource.includes('dshWorkspaceXtermScreen'))
+    fail('the owned build entry still carries xterm')
+  if (ownedEntrySource.includes('dshAgentsSection'))
+    fail('the owned build entry still carries the Settings > Agents section')
+  if (ownedEntrySource.includes('Search files'))
+    fail('the owned build entry still carries the Files and Git tools')
   if (
     !readFileSync(join(app, 'cordis.patch.yml'), 'utf8').includes(
       './plugins/blends-frame/lib/index.js',
     )
   )
     fail('owning blends-frame did not point its profile row at the owned build')
-  const sharedChunk = join(
-    app,
-    'node_modules',
-    '@acryldev',
-    'blends-frame',
-    'lib',
-    'client.GraphView.js',
-  )
-  renameSync(sharedChunk, `${sharedChunk}.shared`)
+  for (const name of ownedChunks) {
+    const sharedChunk = join(app, 'node_modules', '@acryldev', 'blends-frame', 'lib', name)
+    renameSync(sharedChunk, `${sharedChunk}.shared`)
+  }
   devStopped = false
   booted = await bootHost('from the owned build')
   url = booted.url
@@ -643,41 +672,48 @@ try {
     fail('the boot graph has no @acryldev/blends-frame entry')
   const headersFile = join(scratch, 'chunk-headers.txt')
   const bodyFile = join(scratch, 'chunk-body.js')
-  const chunkUrl = `/plugins/@acryldev/blends-frame/client.GraphView.js?rev=${encodeURIComponent(frameEntry.rev)}`
-  const chunk = spawnSync('curl', [
-    '-s',
-    '-D',
-    headersFile,
-    '-o',
-    bodyFile,
-    '-H',
-    'Accept-Encoding: br',
-    '-b',
-    jar,
-    '-c',
-    jar,
-    `${origin}${chunkUrl}`,
-  ])
-  if (chunk.status !== 0) fail(`fetching the owned graph chunk failed: ${String(chunk.stderr)}`)
-  const headers = readFileSync(headersFile, 'utf8')
-  if (!/^HTTP\/\S+ 200\b/u.test(headers))
-    fail(
-      `the host did not serve the owned graph chunk: ${headers.split('\r\n')[0] ?? headers.split('\n')[0]}`,
-    )
-  if (!/cache-control:[^\r\n]*immutable/iu.test(headers))
-    fail(`the owned graph chunk is not immutable: ${headers.slice(0, 600)}`)
-  if (!/content-encoding:\s*br\b/iu.test(headers))
-    fail(`the host did not brotli-compress the owned graph chunk: ${headers.slice(0, 600)}`)
-  const chunkSource = brotliDecompressSync(readFileSync(bodyFile)).toString('utf8')
-  if (
-    !chunkSource.includes('cytoscape') ||
-    !/chunk:\s*[`"']client\.GraphView\.js[`"']/u.test(chunkSource)
-  )
-    fail('the served owned chunk is not the graph chunk')
+  for (const name of ownedChunks) {
+    const chunkUrl = `/plugins/@acryldev/blends-frame/${name}?rev=${encodeURIComponent(frameEntry.rev)}`
+    const chunk = spawnSync('curl', [
+      '-s',
+      '-D',
+      headersFile,
+      '-o',
+      bodyFile,
+      '-H',
+      'Accept-Encoding: br',
+      '-b',
+      jar,
+      '-c',
+      jar,
+      `${origin}${chunkUrl}`,
+    ])
+    if (chunk.status !== 0) fail(`fetching the owned ${name} chunk failed: ${String(chunk.stderr)}`)
+    const headers = readFileSync(headersFile, 'utf8')
+    if (!/^HTTP\/\S+ 200\b/u.test(headers))
+      fail(
+        `the host did not serve the owned ${name} chunk: ${headers.split('\r\n')[0] ?? headers.split('\n')[0]}`,
+      )
+    if (!/cache-control:[^\r\n]*immutable/iu.test(headers))
+      fail(`the owned ${name} chunk is not immutable: ${headers.slice(0, 600)}`)
+    if (!/content-encoding:\s*br\b/iu.test(headers))
+      fail(`the host did not brotli-compress the owned ${name} chunk: ${headers.slice(0, 600)}`)
+    const chunkSource = brotliDecompressSync(readFileSync(bodyFile)).toString('utf8')
+    const expected =
+      name === 'client.GraphView.js'
+        ? 'cytoscape'
+        : name === 'client.TerminalRuntime.js'
+          ? 'dshWorkspaceXtermScreen'
+          : name === 'client.AgentsSettings.js'
+            ? 'dshAgentsSection'
+            : 'Search files'
+    if (!chunkSource.includes(expected) || !chunkSource.includes(`chunk:\`${name}\``))
+      fail(`the served owned chunk ${name} is not the expected chunk`)
+  }
   if ((await stop(booted.child, port)) !== true)
     fail(`port ${String(port)} did not free after the owned frame was stopped`)
   devStopped = true
-  log('own blends-frame emits the graph chunk and the host serves it from the app copy')
+  log('own blends-frame emits its client chunks and the host serves them from the app copy')
   log(
     `all ${String(packed.length)} packages packed; the npm org ${scope.slice(1)} must exist before the owner publishes`,
   )

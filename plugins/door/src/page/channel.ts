@@ -24,6 +24,8 @@ export const SILENCE_MS = 45_000
 const CLOSED = 2
 const BACKOFF_START_MS = 500
 const BACKOFF_MAX_MS = 10_000
+/** How long a WebSocket handshake may stay silent before the page falls back to the event stream. */
+export const SOCKET_OPEN_TIMEOUT_MS = 3_000
 
 export interface PageChannelOptions {
   readonly windowId: string
@@ -53,6 +55,7 @@ export class PageChannel {
   private source: ChannelSource | undefined
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
   private watchdog: ReturnType<typeof setInterval> | undefined
+  private socketOpenTimer: ReturnType<typeof setTimeout> | undefined
   private backoff = BACKOFF_START_MS
   /** The WebSocket form is tried first; once it fails to open (a proxy that cannot upgrade, no `ws` on the server) the page keeps to the event stream. */
   private socketAllowed: boolean
@@ -81,6 +84,12 @@ export class PageChannel {
       ? (this.options.createSocket ?? ((url: string): SocketSource => socketSource(new WebSocket(url) as unknown as SocketLike)))(`${socketBase(this.options.base)}/channel/ws?${query}`)
       : (this.options.createSource ?? ((url: string): ChannelSource => new EventSource(url) as unknown as ChannelSource))(`${this.options.base}/channel?${query}`)
     this.source = source
+    if (viaSocket) {
+      this.socketOpenTimer = setTimeout(() => {
+        this.socketOpenTimer = undefined
+        if (this.source === source && !this.socketReady && source.readyState !== 1) this.fallBack(source)
+      }, SOCKET_OPEN_TIMEOUT_MS)
+    }
     this.lastHeard = this.now()
     const heard = (): void => {
       this.lastHeard = this.now()
@@ -88,6 +97,7 @@ export class PageChannel {
     }
     source.addEventListener('ready', () => {
       this.socketReady = true
+      this.clearSocketOpenTimer()
       heard()
     })
     source.addEventListener('ping', heard)
@@ -188,7 +198,14 @@ export class PageChannel {
     this.backoff = Math.min(this.backoff * 2, BACKOFF_MAX_MS)
   }
 
+  private clearSocketOpenTimer(): void {
+    if (this.socketOpenTimer === undefined) return
+    clearTimeout(this.socketOpenTimer)
+    this.socketOpenTimer = undefined
+  }
+
   private stop(): void {
+    this.clearSocketOpenTimer()
     if (this.watchdog !== undefined) clearInterval(this.watchdog)
     this.watchdog = undefined
     const source = this.source

@@ -3,6 +3,28 @@ import { xtermCssPlugin } from './scripts/xterm-css-plugin.mjs'
 
 const PACKAGE_NAME = '@acryldev/workspace'
 
+/** One plain browser module another root owner's client bundles (the full `ui` barrel or one of its subpaths). */
+const browserLayer = (layer: string, entry: string, plugins: ReturnType<typeof xtermCssPlugin>[] = []) => ({
+  // The reusable client layers (`src/client/ui.ts` and its subpaths) on their own: one file each, with no shared chunk to resolve.
+  name: `${PACKAGE_NAME}/${layer}`,
+  entry: { [layer]: entry },
+  tsconfig: 'tsconfig.client.json',
+  outDir: 'lib',
+  format: 'esm' as const,
+  platform: 'browser' as const,
+  // Keep the loader factory's require/module/exports names (the __ModuleLoader__ contract).
+  minify: { mangle: { reserved: ['require', 'module', 'exports'] } },
+  target: 'es2022',
+  fixedExtension: false,
+  dts: false,
+  clean: false,
+  sourcemap: true,
+  plugins,
+  // React and the DSH packages stay the importer's own (one React per page, the shared Module Loader for DSH); the rest is bundled in.
+  external: ['react', 'react/jsx-runtime', 'react-dom'],
+  noExternal: (id: string) => id === 'react' || id.startsWith('react/') || id === 'react-dom' || id.startsWith('@deepseek-ai/') ? undefined : true,
+})
+
 export default defineConfig([
   {
     name: PACKAGE_NAME,
@@ -16,26 +38,12 @@ export default defineConfig([
     clean: false,
     sourcemap: true,
   },
-  {
-    // The reusable client layers (`src/client/ui.ts`) as a plain browser module, bundled into another root owner's client.
-    name: `${PACKAGE_NAME}/ui`,
-    entry: { ui: 'src/client/ui.ts' },
-    tsconfig: 'tsconfig.client.json',
-    outDir: 'lib',
-    format: 'esm',
-    platform: 'browser',
-    // Keep the loader factory's require/module/exports names (the __ModuleLoader__ contract).
-    minify: { mangle: { reserved: ['require', 'module', 'exports'] } },
-    target: 'es2022',
-    fixedExtension: false,
-    dts: false,
-    clean: false,
-    sourcemap: true,
-    plugins: [xtermCssPlugin()],
-    // React and the DSH packages stay the importer's own (one React per page, the shared Module Loader for DSH); the rest is bundled in.
-    external: ['react', 'react/jsx-runtime', 'react-dom'],
-    noExternal: (id: string) => id === 'react' || id.startsWith('react/') || id === 'react-dom' || id.startsWith('@deepseek-ai/') ? undefined : true,
-  },
+  browserLayer('ui', 'src/client/ui.ts', [xtermCssPlugin()]),
+  browserLayer('ui-core', 'src/client/ui-core.ts'),
+  browserLayer('ui-terminal', 'src/client/ui-terminal.ts', [xtermCssPlugin()]),
+  browserLayer('ui-settings', 'src/client/ui-settings.ts'),
+  browserLayer('ui-files', 'src/client/ui-files.ts'),
+  browserLayer('ui-git', 'src/client/ui-git.ts'),
   {
     name: `${PACKAGE_NAME}/client`,
     entry: { client: 'src/client/index.ts' },

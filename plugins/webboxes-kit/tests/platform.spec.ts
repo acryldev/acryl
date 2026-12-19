@@ -238,8 +238,45 @@ describe('boxes.offer', () => {
     }
   })
 
-  it('leaves every other path to the Blend', async () => {
+  it('accepts a signed call under the mount prefix the app runs under, and one whose signature names the unprefixed path', async () => {
+    kit.boxes.offer('crm.deals.list', (input, caller) => ({ input, caller }))
+    for (const mount of ['/app', '/some/nested/mount']) {
+      const path = `${mount}${PATH_}`
+      const answer = await kit.handle(new Request(`http://box${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...signedCall(path, TEXT, ENVELOPE) },
+        body: TEXT,
+      }))
+      expect(answer?.status, path).toBe(200)
+      expect(await answer?.json()).toEqual({ input: { a: 1 }, caller: { org: 'org1', box: OTHER, person: 'u1', rule: 'r1' } })
+    }
+    const mounted = await kit.handle(new Request(`http://box/app${PATH_}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...signedCall(PATH_, TEXT, ENVELOPE) },
+      body: TEXT,
+    }))
+    expect(mounted?.status).toBe(200)
+    const wrong = await kit.handle(new Request(`http://box/app${PATH_}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...signedCall('/app/operations/crm.deals.other', TEXT, ENVELOPE) },
+      body: TEXT,
+    }))
+    expect(wrong?.status).toBe(401)
+  })
+
+  it('accepts signed event deliveries under a mount prefix too', async () => {
+    const got: unknown[] = []
+    kit.events.on('bill.arrived', (event) => void got.push(event))
+    const body = JSON.stringify({ specversion: '1.0', id: 'evt_m', type: 'bill.arrived', source: OTHER, time: 'now', data: { n: 2 } })
+    const answer = await kit.handle(new Request('http://box/app/webboxes/events', { method: 'POST', body, headers: { 'content-type': 'application/json', ...signed(body) } }))
+    expect(answer?.status).toBe(200)
+    expect(got).toHaveLength(1)
+  })
+
+  it('leaves every other path to the Blend, including non-kit paths under a mount prefix', async () => {
     expect(await kit.handle(new Request('http://box/api/notes'))).toBeNull()
+    expect(await kit.handle(new Request('http://box/app/api/notes'))).toBeNull()
+    expect(await kit.handle(new Request('http://box/app/notkit'))).toBeNull()
   })
 })
 

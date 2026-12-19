@@ -79,7 +79,7 @@ describe('agent install routes', () => {
   })
 
   it('refuses an unknown id, and an agent without a recipe, with unknown_agent (400)', async () => {
-    for (const id of ['nope', 'goose', 'my-custom-agent']) {
+    for (const id of ['nope', 'cursor', 'my-custom-agent']) {
       const { status, json } = await call(WORKSPACE_AGENT_INSTALL_PATH, 'POST', { id })
       expect(status, id).toBe(400)
       expect(json.code).toBe('unknown_agent')

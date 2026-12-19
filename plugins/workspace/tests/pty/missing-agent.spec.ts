@@ -29,9 +29,13 @@ describe('a PTY agent that is not installed', () => {
     await expect(registry().start('aider')).rejects.toThrow('command not found in PATH: aider - install it with: pip install aider-chat')
   })
 
+  it('a binary agent names its release download', async () => {
+    await expect(registry().start('goose')).rejects.toThrow('command not found in PATH: goose - install it with: download the 1.64.0 release')
+  })
+
   it('an agent without an install recipe keeps the plain message', async () => {
-    const failure = registry().start('goose')
-    await expect(failure).rejects.toThrow('command not found in PATH: goose')
+    const failure = registry().start('cursor')
+    await expect(failure).rejects.toThrow('command not found in PATH: cursor-agent')
     await expect(failure).rejects.not.toThrow('install it with')
   })
 })
