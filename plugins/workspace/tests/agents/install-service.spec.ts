@@ -156,6 +156,22 @@ describe('AgentInstaller.install and remove', () => {
       expect(readFileSync(join(m.prefix, 'bin', 'tool'), 'utf8')).toBe('#!/bin/sh\necho hi\n')
     })
 
+    it('checks a sha512 binary recipe when the manifest publishes sha512', async () => {
+      const m = fresh()
+      const sha512 = createHash('sha512').update(body).digest('hex')
+      const tool512: KnownAgent = {
+        id: 'tool', label: 'Tool', command: 'tool', yoloArgs: [], homepageUrl: 'https://example.test', badge: { letter: 'T', color: '#000' },
+        install: { kind: 'binary', version: '1.0.0', files: { 'linux-x64': { url, sha512 } } },
+      }
+      m.downloads.set(url, body)
+      await new AgentInstaller(m.ports, [tool512]).install('tool')
+      expect(readFileSync(join(m.prefix, 'bin', 'tool'), 'utf8')).toBe('#!/bin/sh\necho hi\n')
+      const wrong = '0'.repeat(128)
+      m.downloads.set(url, body)
+      const wrongTool: KnownAgent = { ...tool512, install: { kind: 'binary', version: '1.0.0', files: { 'linux-x64': { url, sha512: wrong } } } }
+      expect((await rejection(new AgentInstaller(m.ports, [wrongTool]).install('tool'))).message).toContain('checksum')
+    })
+
     it('is refused, and nothing is written, when the checksum does not match', async () => {
       const m = fresh()
       m.downloads.set(url, body)

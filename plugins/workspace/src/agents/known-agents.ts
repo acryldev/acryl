@@ -65,7 +65,16 @@ export const KNOWN_AGENTS = [
   agent('pi', 'Pi', 'pi', 'https://pi.dev', '#a78bfa', [], undefined, { kind: 'npm', name: '@earendil-works/pi-coding-agent' }),
   agent('omp', 'OMP', 'omp', 'https://omp.sh', '#a78bfa', [], undefined, { kind: 'npm', name: '@oh-my-pi/pi-coding-agent', version: '19.8.4', runtimes: [{ name: 'bun', version: '1.5.0' }] }),
   agent('gemini', 'Gemini', 'gemini', 'https://github.com/google-gemini/gemini-cli', '#4285f4', ['--yolo'], undefined, { kind: 'npm', name: '@google/gemini-cli' }),
-  agent('antigravity', 'Antigravity', 'agy', 'https://antigravity.google/docs/cli-overview', '#4285f4', ['--dangerously-skip-permissions']),
+  agent('antigravity', 'Antigravity', 'agy', 'https://antigravity.google/docs/cli-overview', '#4285f4', ['--dangerously-skip-permissions'], undefined, {
+    kind: 'binary',
+    version: '1.6.1',
+    files: {
+      'darwin-arm64': { url: 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.1-5833254750781440/darwin-arm/cli_mac_arm64.tar.gz', sha512: 'd520f3b82986213f36b05220ce6fd4b249b4d41a5ac6b18de3db81631d79bbb6cf996550ebe74e7c46c638e11e9e01a3af05a9d95c375df4be956aac4c961e78', archive: { format: 'tar.gz', member: 'antigravity' } },
+      'darwin-x64': { url: 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.1-5833254750781440/darwin-x64/cli_mac_x64.tar.gz', sha512: '9c1679e9c8bee175a1bfea011b31df1621e3078a9f60e5d4b83a065f64af80f08617b9d40d98d50574a8d09345b6c1cb2ccf62a5f292ca009386ca8d7cb7215e', archive: { format: 'tar.gz', member: 'antigravity' } },
+      'linux-arm64': { url: 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.1-5833254750781440/linux-arm/cli_linux_arm64.tar.gz', sha512: '285b61051acd1d6ff45caf837e7ec8c967fd19ebaae3f9f497f1e1518d90c7eed0cff59a5d210d59f52488655868e405f4fef4cd3d9c9908cd7288edf75cd474', archive: { format: 'tar.gz', member: 'antigravity' } },
+      'linux-x64': { url: 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.1-5833254750781440/linux-x64/cli_linux_x64.tar.gz', sha512: '30b9f46b8d3574f6b264ea4599d98ef026e32b46e0bcb1605221d8e2796968adf7ab5e5fafefde73719bca5fc3cc481fdc2716061d0463c76961533e3ebcf2c0', archive: { format: 'tar.gz', member: 'antigravity' } },
+    },
+  }),
   agent('aider', 'Aider', 'aider', 'https://aider.chat/docs/', '#34d399', ['--yes-always'], undefined, { kind: 'pip', name: 'aider-chat', entry: 'aider' }),
   agent('goose', 'Goose', 'goose', 'https://block.github.io/goose/docs/quickstart/', '#f59e0b', [], { GOOSE_MODE: 'auto' }, {
     kind: 'binary',
@@ -116,7 +125,16 @@ export const KNOWN_AGENTS = [
     },
   }),
   agent('aug', 'Auggie', 'auggie', 'https://docs.augmentcode.com/cli/overview', '#94a3b8', [], undefined, { kind: 'npm', name: '@augmentcode/auggie' }),
-  agent('autohand', 'Autohand Code', 'autohand', 'https://github.com/autohandai/code-cli', '#94a3b8', ['--unrestricted']),
+  agent('autohand', 'Autohand Code', 'autohand', 'https://github.com/autohandai/code-cli', '#94a3b8', ['--unrestricted'], undefined, {
+    kind: 'binary',
+    version: '0.9.15',
+    files: {
+      'darwin-arm64': { url: 'https://github.com/autohandai/code-cli/releases/download/v0.9.15/autohand-macos-arm64.tar.gz', sha256: '4332b6812230bfbd685e6e746928848388a0605eb1bbf6ad99b7fa9013ec25e5', archive: { format: 'tar.gz', member: 'autohand' } },
+      'darwin-x64': { url: 'https://github.com/autohandai/code-cli/releases/download/v0.9.15/autohand-macos-x64.tar.gz', sha256: 'cb761100f30cfbb3c8b2fea5c221beb51c4db915932869ff1defade1982493a5', archive: { format: 'tar.gz', member: 'autohand' } },
+      'linux-arm64': { url: 'https://github.com/autohandai/code-cli/releases/download/v0.9.15/autohand-linux-arm64.tar.gz', sha256: '23d2153d7ce12a042eef7b3edd0fe5642f165842d6ebf91c1c02db06747aaffe', archive: { format: 'tar.gz', member: 'autohand' } },
+      'linux-x64': { url: 'https://github.com/autohandai/code-cli/releases/download/v0.9.15/autohand-linux-x64.tar.gz', sha256: 'f65e584db8caf5ef1701d9e95779a6c424f6a5218bf5d822e208723d060cfc6b', archive: { format: 'tar.gz', member: 'autohand' } },
+    },
+  }),
   agent('cline', 'Cline', 'cline', 'https://docs.cline.bot/cline-cli/overview', '#94a3b8', ['--auto-approve', 'true'], undefined, { kind: 'npm', name: 'cline' }),
   { ...agent('codebuff', 'Codebuff', 'codebuff', 'https://www.codebuff.com/docs/help/quick-start', '#94a3b8'), deprecated: 'Service shut down on 2026-12-01.' },
   agent('continue', 'Continue', 'cn', 'https://docs.continue.dev/guides/cli', '#94a3b8', ['--allow', '*'], undefined, { kind: 'npm', name: '@continuedev/cli' }),

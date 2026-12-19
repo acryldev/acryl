@@ -235,9 +235,11 @@ export class AgentInstaller {
       await chmod(tempDir, 0o700)
       const downloadPath = join(tempDir, 'download')
       const chunks = await this.ports.openDownload(file.url, this.stop.signal)
-      const hash = createHash('sha256')
+      const algorithm = file.sha512 !== undefined ? 'sha512' : 'sha256'
+      const expected = file.sha512 ?? file.sha256 ?? ''
+      const hash = createHash(algorithm)
       await this.writeDownload(chunks, downloadPath, hash)
-      if (hash.digest('hex') !== file.sha256) throw new AgentInstallError('install_failed', `The ${agent.label} download does not match its published checksum, so it was not installed.`)
+      if (hash.digest('hex') !== expected) throw new AgentInstallError('install_failed', `The ${agent.label} download does not match its published checksum, so it was not installed.`)
       let sourcePath = downloadPath
       if (file.archive !== undefined) {
         const unpacked = join(tempDir, 'executable')

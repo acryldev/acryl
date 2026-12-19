@@ -29,7 +29,9 @@ export interface BinaryArchive {
 export interface BinaryFile {
   readonly url: string
   /** Lower-case hex sha256 of the downloaded file, as the project publishes it. */
-  readonly sha256: string
+  readonly sha256?: string
+  /** Lower-case hex sha512 of the downloaded file, when the release publishes SHA-512 instead of SHA-256. */
+  readonly sha512?: string
   /** When the download is an archive (the checksum is of the archive bytes), the executable member to unpack from it. */
   readonly archive?: BinaryArchive
 }
@@ -43,6 +45,7 @@ const NPM_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z][0-9A-Za-z.-]*)?(?:\+[0-9A-Za-
 const PIP_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const ENTRY_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const SHA256 = /^[0-9a-f]{64}$/
+const SHA512 = /^[0-9a-f]{128}$/
 const ARCHIVE_MEMBER = /^(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+$/
 
 function validArchiveMember(member: string): boolean {
@@ -69,7 +72,10 @@ export function assertInstallRecipe(recipe: InstallRecipe): void {
       const file = recipe.files[platform]
       if (!(BINARY_PLATFORMS as readonly string[]).includes(platform)) throw new Error(`unknown binary platform: ${platform}`)
       if (file === undefined || !file.url.startsWith('https://')) throw new Error(`a binary download must be an https URL (${platform})`)
-      if (!SHA256.test(file.sha256)) throw new Error(`a binary recipe needs the published sha256 (${platform})`)
+      const digests = (file.sha256 === undefined ? 0 : 1) + (file.sha512 === undefined ? 0 : 1)
+      if (digests !== 1) throw new Error(`a binary recipe needs exactly one published sha256 or sha512 (${platform})`)
+      if (file.sha256 !== undefined && !SHA256.test(file.sha256)) throw new Error(`a binary recipe needs the published sha256 (${platform})`)
+      if (file.sha512 !== undefined && !SHA512.test(file.sha512)) throw new Error(`a binary recipe needs the published sha512 (${platform})`)
       if (file.archive !== undefined) {
         if (file.archive.format !== 'tar.gz') throw new Error(`unknown binary archive format: ${String(file.archive.format)} (${platform})`)
         if (!validArchiveMember(file.archive.member)) throw new Error(`invalid binary archive member: ${file.archive.member} (${platform})`)

@@ -12,6 +12,7 @@ describe('install recipe validation', () => {
     { kind: 'npm', name: '@oh-my-pi/pi-coding-agent', version: '19.8.4', runtimes: [{ name: 'bun', version: '1.5.0' }] },
     { kind: 'pip', name: 'aider-chat', entry: 'aider' },
     { kind: 'binary', version: '1.2.3', files: { 'linux-x64': { url: 'https://example.test/agent', sha256: sha } } },
+    { kind: 'binary', version: '1.2.3', files: { 'linux-x64': { url: 'https://example.test/agent', sha512: 'b'.repeat(128) } } },
     { kind: 'binary', version: '1.2.3', files: { 'linux-x64': { url: 'https://example.test/agent.tar.gz', sha256: sha, archive: { format: 'tar.gz', member: 'bin/agent' } } } },
   ])('accepts %j', (recipe) => { expect(() => { assertInstallRecipe(recipe) }).not.toThrow() })
 
@@ -28,6 +29,8 @@ describe('install recipe validation', () => {
     ['a pip name with a path', { kind: 'pip', name: '../evil', entry: 'x' }],
     ['a pip entry with a slash', { kind: 'pip', name: 'aider-chat', entry: 'bin/aider' }],
     ['a binary without a checksum', { kind: 'binary', version: '1', files: { 'linux-x64': { url: 'https://example.test/a', sha256: '' } } }],
+    ['a binary with both checksums', { kind: 'binary', version: '1', files: { 'linux-x64': { url: 'https://example.test/a', sha256: sha, sha512: 'b'.repeat(128) } } }],
+    ['a binary with a short sha512', { kind: 'binary', version: '1', files: { 'linux-x64': { url: 'https://example.test/a', sha512: 'abc' } } }],
     ['a binary over plain http', { kind: 'binary', version: '1', files: { 'linux-x64': { url: 'http://example.test/a', sha256: sha } } }],
     ['a binary for no platform', { kind: 'binary', version: '1', files: {} }],
     ['a binary for an unknown platform', { kind: 'binary', version: '1', files: { 'plan9-x64': { url: 'https://example.test/a', sha256: sha } } }],
@@ -84,6 +87,27 @@ describe('the catalog recipes', () => {
     expect(KNOWN_AGENTS.find(agent => agent.id === 'kiro')?.install).toMatchObject({ files: { 'linux-x64': { url: 'https://prod.download.cli.kiro.dev/stable/3.13.0/kirocli-x86_64-linux.tar.gz', archive: { member: 'kirocli/bin/kiro-cli' } } } })
     expect(KNOWN_AGENTS.find(agent => agent.id === 'ante')?.install).toMatchObject({ files: { 'linux-x64': { url: 'https://download.ante.run/releases/v0.4.11/ante-v0.4.11-linux-x86_64-musl.tar.gz', archive: { member: 'ante' } } } })
     expect(KNOWN_AGENTS.find(agent => agent.id === 'devin')?.install).toMatchObject({ files: { 'linux-x64': { url: 'https://static.devin.ai/cli/3000.17.20/devin-3000.17.20-x86_64-unknown-linux.tar.gz', archive: { member: 'bin/devin' } } } })
+  })
+
+  it('pins Antigravity with its manifest sha512 and Autohand at an exact npm version', () => {
+    const antigravity = KNOWN_AGENTS.find(agent => agent.id === 'antigravity')?.install
+    expect(antigravity).toMatchObject({ kind: 'binary', version: '1.6.1' })
+    if (antigravity?.kind !== 'binary') return
+    for (const platform of ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64']) {
+      expect(antigravity.files[platform]?.url, platform).toContain('/antigravity-cli/1.6.1-5833254750781440/')
+      expect(antigravity.files[platform]?.sha512, platform).toMatch(/^[0-9a-f]{128}$/)
+      expect(antigravity.files[platform]?.sha256, platform).toBeUndefined()
+      expect(antigravity.files[platform]?.archive, platform).toEqual({ format: 'tar.gz', member: 'antigravity' })
+    }
+    const autohand = KNOWN_AGENTS.find(agent => agent.id === 'autohand')?.install
+    expect(autohand).toMatchObject({ kind: 'binary', version: '0.9.15' })
+    if (autohand?.kind === 'binary') {
+      for (const platform of ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64']) {
+        expect(autohand.files[platform]?.url, platform).toContain('/code-cli/releases/download/v0.9.15/')
+        expect(autohand.files[platform]?.sha256, platform).toMatch(/^[0-9a-f]{64}$/)
+        expect(autohand.files[platform]?.archive, platform).toEqual({ format: 'tar.gz', member: 'autohand' })
+      }
+    }
   })
 
   it('gives Goose a pinned release archive with published checksums for all four platforms', () => {
