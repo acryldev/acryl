@@ -279,13 +279,14 @@ export async function probeDoor(app, env, { tags = false } = {}) {
     }
     if (!step('headless Chrome opens', cdp !== undefined)) return { ok: false, steps }
     await cdp.send('Network.enable')
-    await cdp.send('Network.setCookie', {
+    const sessionCookie = {
       name: 'sid',
       value: cookie.slice(4),
       url: base,
       httpOnly: true,
-    })
+    }
     const go = async (path) => {
+      await cdp.send('Network.setCookie', sessionCookie)
       await cdp.send('Page.enable')
       await cdp.send('Page.navigate', { url: `${base}${path}` })
     }
@@ -293,15 +294,22 @@ export async function probeDoor(app, env, { tags = false } = {}) {
       const r = spawnSync(command, ['look'], { cwd: app, encoding: 'utf8', env })
       return r.status === 0 ? r.stdout : ''
     }
+    const readPage = (timeoutMs) =>
+      until(
+        async () => {
+          const text = look()
+          return text.includes('Door tagged note') ? text : undefined
+        },
+        timeoutMs,
+        800,
+      )
     await go('/notes')
-    const seen = await until(
-      async () => {
-        const text = look()
-        return text.includes('Door tagged note') ? text : undefined
-      },
-      30_000,
-      800,
-    )
+    // A cold Chrome on a busy runner occasionally stays on the first navigation; a fresh cookie and navigation recovers it.
+    let seen = await readPage(30_000)
+    for (let attempt = 0; attempt < 2 && seen === undefined; attempt += 1) {
+      await go('/notes')
+      seen = await readPage(20_000)
+    }
     if (
       !step(
         '`.acryl/bin/acryl look` shows the signed-in page of the running app',
