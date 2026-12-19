@@ -116,6 +116,34 @@ test('the driver rows carry no DSH web surface: our node server and page serve t
   assert.doesNotMatch(ideProfilePlan(input).overlay, /- id: webserver/u)
 })
 
+test('the client rows load the script realm and the immediate React and UI module rows before the renderer', () => {
+  const ids = CLIENT_ROWS.map((row) => row.id)
+  for (const id of [
+    'script-realm',
+    'script-realm-iframe',
+    'ui-react',
+    'ui-slots',
+    'ui-primitives',
+    'ui-dockkit',
+    'ui-renderer',
+  ])
+    assert.ok(ids.includes(id), `${id} is a client row`)
+  assert.ok(ids.indexOf('script-realm') < ids.indexOf('script-realm-iframe'))
+  const ordered = ['ui-react', 'ui-slots', 'ui-primitives', 'ui-dockkit', 'ui-renderer']
+  for (let i = 1; i < ordered.length; i += 1)
+    assert.ok(
+      ids.indexOf(ordered[i - 1]!) < ids.indexOf(ordered[i]!),
+      `${ordered[i]} mounts after ${ordered[i - 1]}`,
+    )
+  const names = new Map(CLIENT_ROWS.map((row) => [row.id, row.name]))
+  assert.equal(names.get('ui-react'), '@deepseek-ai/dsh-client-ui-react')
+  assert.equal(names.get('ui-slots'), '@deepseek-ai/dsh-client-ui-slots')
+  assert.equal(names.get('ui-primitives'), '@deepseek-ai/dsh-client-ui-primitives')
+  assert.equal(names.get('ui-dockkit'), '@deepseek-ai/dsh-client-ui-dockkit')
+  assert.equal(names.get('script-realm'), '@deepseek-ai/dsh-client-script-realm')
+  assert.equal(names.get('script-realm-iframe'), '@deepseek-ai/dsh-client-script-realm-iframe')
+})
+
 test("the frame draws the left panel, so DSH's left sidebar is not mounted, its right sidebar is, and the chat starts dark like the frame", () => {
   const ids = CLIENT_ROWS.map((row) => row.id)
   assert.ok(!ids.includes('ui-sidebar'))

@@ -334,8 +334,11 @@ export const AGENT_PRESET_ROWS: readonly {
 ]
 
 /**
- * The client rows the frame and the chat load: the client-module serving row plus exactly the client packages the frame's and the chat's
- * `dsh.client` inject lists name, as installed in the app, and the two services those rows wait for (`client-resources`, `ui-input-trigger`).
+ * The client rows the frame and the chat load: the module host (`client-modules`), the Script Realm registry and its iframe provider (loaded as
+ * ordinary rows, waited for at cold boot only when a bundle is script-isolated), the four `immediately` rows whose provided modules form the
+ * shared browser module table (`ui-react` provides React, React DOM and TanStack Virtual; `ui-slots`, `ui-primitives` and `ui-dockkit` supply
+ * the UI module table), then the client packages the frame's and the chat's `dsh.client` inject lists name, as installed in the app, and the two
+ * services those rows wait for (`client-resources`, `ui-input-trigger`).
  * DSH's `ui-layout` client row is deliberately absent: the ACRYL frame registers the `layout` service itself (DSH's row would register it twice,
  * the failure the old overlay avoided by disabling the row); the only layout client row mounted is `@acryldev/app-shell`, so the document renders
  * the ACRYL frame.
@@ -349,11 +352,20 @@ export interface ClientRow {
 
 export const CLIENT_ROWS: readonly ClientRow[] = [
   { id: 'client-modules', name: '@deepseek-ai/dsh-client-modules' },
+  // Script Realm registry and its iframe provider (DSH 0.3): the module graph waits for both at cold boot when any bundle is script-isolated.
+  { id: 'script-realm', name: '@deepseek-ai/dsh-client-script-realm' },
+  { id: 'script-realm-iframe', name: '@deepseek-ai/dsh-client-script-realm-iframe' },
   // DSH's live channel (/plugins/events): an open page takes a changed module list without a reload, so a pulled plugin's Settings page appears
   // at once; without the row the page's EventSource answers 404.
   { id: 'client-hmr', name: '@deepseek-ai/dsh-client-hmr' },
   { id: 'client-locale', name: '@deepseek-ai/dsh-client-locale' },
   { id: 'client-shortcuts', name: '@deepseek-ai/dsh-client-shortcuts' },
+  // The immediate module rows (DSH 0.3): React/React DOM/virtual (`ui-react`) and the shared UI module table, mounted before the renderer and
+  // every bundle that requires them.
+  { id: 'ui-react', name: '@deepseek-ai/dsh-client-ui-react' },
+  { id: 'ui-slots', name: '@deepseek-ai/dsh-client-ui-slots' },
+  { id: 'ui-primitives', name: '@deepseek-ai/dsh-client-ui-primitives' },
+  { id: 'ui-dockkit', name: '@deepseek-ai/dsh-client-ui-dockkit' },
   { id: 'ui-renderer', name: '@deepseek-ai/dsh-client-ui-renderer' },
   // Dark by default, as the Blends frame is drawn (docs/design/blends-frame-mockup.html); a Settings Appearance change still wins over it.
   { id: 'ui-theme', name: '@deepseek-ai/dsh-client-ui-theme', config: { preference: 'dark' } },
