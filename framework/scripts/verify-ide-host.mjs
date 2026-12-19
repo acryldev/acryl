@@ -6,10 +6,11 @@
 //
 //   node --import ./scripts/workspace-source.mjs scripts/verify-ide-host.mjs [--keep]
 import './lib/scratch-home.mjs'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { devtools, startChrome, stopChrome } from './lib/door-probe.mjs'
 import { frameSpecsEnv } from './lib/ide-specs.mjs'
 
 const root = resolve(import.meta.dirname, '..')
@@ -65,6 +66,68 @@ try {
   run('npm', ['test'])
   run('npm', ['run', 'check'])
   log("the app's own tests and typecheck pass")
+
+  // Client boot: a server row can be ACTIVE while the browser half's required client entries stay PENDING (DSH 0.3 plugin rows waiting
+  // for a service no mounted row provides), which --check cannot see. Boot the same host and page in headless Chrome and fail on the
+  // pending-entries banner, so a missing client provider row cannot reach a release.
+  const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
+  const hostEnv = { ...process.env, ACRYLBLENDS_HOME: home, ACRYLBLENDS_PORT: '0' }
+  const host = spawn(
+    process.execPath,
+    ['--import', './plugins/node-server/src/register.ts', 'scripts/ide-host.mjs'],
+    { cwd: app, env: hostEnv, stdio: ['ignore', 'pipe', 'pipe'] },
+  )
+  let hostOutput = ''
+  host.stdout.on('data', (chunk) => { hostOutput += chunk })
+  host.stderr.on('data', (chunk) => { hostOutput += chunk })
+  const chromeProfile = mkdtempSync(join(tmpdir(), 'verify-ide-host-chrome-'))
+  let chrome
+  let session
+  try {
+    const url = await (async () => {
+      const deadline = Date.now() + 60_000
+      while (Date.now() < deadline) {
+        const found = /acrylblends host: (http:\/\/\S+)/u.exec(hostOutput)
+        if (found !== null) return found[1]
+        if (host.exitCode !== null) fail(`the client boot host exited (${String(host.exitCode)}):\n${hostOutput.slice(-2500)}`)
+        await sleep(100)
+      }
+      fail(`the client boot host printed no address:\n${hostOutput.slice(-2500)}`)
+    })()
+    chrome = await startChrome(chromeProfile)
+    session = await devtools(chrome.port)
+    await session.send('Page.enable')
+    await session.send('Network.enable')
+    await session.send('Page.navigate', { url })
+    let booted = false
+    let pageText = ''
+    const deadline = Date.now() + 30_000
+    while (Date.now() < deadline) {
+      await sleep(250)
+      const answer = await session.send('Runtime.evaluate', {
+        expression: `({ text: document.body?.innerText ?? '', right: document.querySelector('.acrylBlendsRight') !== null })`,
+        returnByValue: true,
+      })
+      pageText = answer.result?.result?.value?.text ?? ''
+      const right = answer.result?.result?.value?.right === true
+      if (/Failed to load plugins|web boot:|did not activate|pending \(waiting/iu.test(pageText))
+        fail(`the client boot failed in the browser:\n${pageText.slice(0, 2500)}`)
+      if (right && pageText.includes('DeepSeek')) { booted = true; break }
+    }
+    if (!booted) fail(`the client page did not render the frame in 30 s:\n${pageText.slice(0, 2500)}`)
+    log('the client page boots in headless Chrome with no required client entry pending')
+  } finally {
+    session?.close()
+    if (chrome !== undefined) await stopChrome(chrome.child)
+    if (host.exitCode === null) {
+      host.kill('SIGTERM')
+      await Promise.race([
+        new Promise((done) => host.once('exit', done)),
+        sleep(5_000).then(() => { host.kill('SIGKILL') }),
+      ])
+    }
+    rmSync(chromeProfile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  }
   log('OK')
 } finally {
   if (keep) console.error(`verify-ide-host: kept ${scratch}`)
