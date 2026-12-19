@@ -1,9 +1,7 @@
 /**
- * Mounting a plugin after startup from inside a Service method (what an Extensions service does). Inside a service method `this.ctx` is Cordis's
- * "shadow" context, which resolves services as the SERVICE'S OWN fiber; a child plugin mounted with it inherits that shadow, so its `ctx.router`
- * is looked up in the installer's fiber (which never injected it) and throws "cannot get property router without inject", even though the child's
- * own `fiber.inject` and `ctx.get('router')` are fine. The context captured in the constructor is not shadowed and mounts a plugin that behaves
- * exactly like one mounted at startup.
+ * Mounting a plugin after startup from inside a Service method (what an Extensions service does). Cordis 4.2 passes the caller's context to a
+ * service method, so both `this.ctx.plugin(...)` and the context captured in the constructor mount a child that behaves like one mounted at
+ * startup; the earlier Cordis shadow behavior (which threw "cannot get property router without inject" for `this.ctx`) no longer applies.
  */
 import { Context, Service } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -27,7 +25,7 @@ class Installer extends Service {
     await this.owner.plugin(module as { apply(ctx: Context): void })
   }
 
-  /** Wrong: `this.ctx` inside a method is the shadow context. */
+  /** `this.ctx` inside a method resolves as the caller's context under Cordis 4.2. */
   async installFromShadow(module: object): Promise<void> {
     await this.ctx.plugin(module as { apply(ctx: Context): void })
   }
@@ -57,8 +55,9 @@ describe('live install from a service method', () => {
     expect(await (await root.router.request('/live')).json()).toEqual({ ok: true })
   })
 
-  it('fails from this.ctx, which is Cordis behavior the framework docs warn about', async () => {
+  it('works from this.ctx as well under Cordis 4.2', async () => {
     const root = await system()
-    await expect(root.installer.installFromShadow(extension())).rejects.toThrow(/cannot get property "router" without inject/u)
+    await root.installer.installFromShadow(extension())
+    expect(await (await root.router.request('/live')).json()).toEqual({ ok: true })
   })
 })
