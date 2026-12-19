@@ -27,6 +27,7 @@
     "/upgrade-hub": "src/upgrade-hub.ts",
     "/register": "src/register.ts",
     "/serve-static": "src/adapter/serve-static.ts",
-    "/test-websocket": "src/test-websocket.ts"
+    "/test-websocket": "src/test-websocket.ts",
+    "/person": "src/person.ts"
   }
 }
