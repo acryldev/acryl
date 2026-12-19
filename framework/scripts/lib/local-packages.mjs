@@ -40,7 +40,15 @@ function workspacePackages(repoRoot) {
 
 /** The dependency fields of a published package at `name@version`, for comparing with the checkout's manifest; undefined when npm cannot read it. */
 function npmManifest(name, version) {
-  const found = run('npm', ['view', `${name}@${version}`, 'dependencies', 'peerDependencies', 'optionalDependencies', 'peerDependenciesMeta', '--json'])
+  const found = run('npm', [
+    'view',
+    `${name}@${version}`,
+    'dependencies',
+    'peerDependencies',
+    'optionalDependencies',
+    'peerDependenciesMeta',
+    '--json',
+  ])
   if (found.status !== 0) return undefined
   try {
     const parsed = JSON.parse(found.stdout.trim() || '{}')
@@ -52,7 +60,12 @@ function npmManifest(name, version) {
 
 /** The manifest fields that decide whether a published package resolves with the rest of an app; sorted for comparison. */
 function manifestShape(manifest) {
-  const fields = ['dependencies', 'peerDependencies', 'optionalDependencies', 'peerDependenciesMeta']
+  const fields = [
+    'dependencies',
+    'peerDependencies',
+    'optionalDependencies',
+    'peerDependenciesMeta',
+  ]
   const shape = {}
   for (const field of fields) {
     const value = manifest?.[field] ?? {}
