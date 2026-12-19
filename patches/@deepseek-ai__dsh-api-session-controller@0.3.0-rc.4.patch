@@ -1,0 +1,211 @@
+diff --git a/README.md b/README.md
+index be99ee699b439a226b90f4675fa93e74131a1ef4..155ba3fca2db08e2b46ed701db70f32502f7caaf 100644
+--- a/README.md
++++ b/README.md
+@@ -49,6 +49,8 @@ Host list generation yields between complete rows only when its configured work
+ 
+ Client list rows and resident Sessions use the current `sessionListMetadata` projection to reject stale blank-session hints; recency is the later of the summary timestamp and the projected last user prompt. When SessionManager creates an instance before its list row arrives, it reconciles blankness with metadata already retained for that Session. An opened conversation is therefore not reused by New Session even when an older list response still marks it blank.
+ 
++`sessionController.close(sessionId)` waits for any in-flight activation, disposes the Agent handle this controller resumed or created for that ordinary Session, and releases its writer lock; a cold or already-closed Session is a no-op, and a Session owned by subagent routing is refused. Disposal emits `api-session/removed`; a later `api-session/added` from a new activation clears the Client's removed flag.
++
+ `session.create` returns a Session for a new conversation, and its response names the Session actually used. A named `sessionId` is reused while it is blank (no turn has started), belongs to the requested directory, is an unarchived member of the requested Workspace, and is not written by another owner; a live Session is reused in place, and a persisted one is resumed while retaining its writer lock. The reused Session runs the requested `agentPreset`, or the configured default when the request names none: its recorded preset is not resolved, and a change is logged as `agent-preset/selected` before the Agent is published. A named Session that has started, fails the Workspace placement, or is written by another owner stays unchanged, and a new Session is created instead. A `sessionId` with no stored Session becomes the new Session's identity. A named Session in another directory fails with `session/conflict`, and one owned by subagent routing with `session/agent-busy`; both checks precede preset resolution. A symlinked spelling of the recorded directory names the same directory. Creations naming one identity run in arrival order, including their preset resolution, and each response reports the preset its own request left the Session running. `session.list` includes persisted blanks using cached metadata, without opening cold log bodies.
+ 
+ Client list refreshes retain unchanged row objects and reuse the items array when order and values match. Each row's `retainedBy` contains positive local reference-source counts; Host metadata refreshes cannot overwrite them. Cache membership checks use a per-refresh ID set, so reconciliation grows linearly with the current list and retained cache sizes. Host summary updates replace running and Agent availability; local create/fork responses only fill missing metadata on existing rows. Removed ordinary Sessions retain projection stores only when their catalogs contain children.
+diff --git a/README.zh.md b/README.zh.md
+index 4f797cdea50fab26d849a5671d9a655873dd2e19..2fc2b0dd69b8f09c54077e9046a31b7c837489e4 100644
+--- a/README.zh.md
++++ b/README.zh.md
+@@ -49,6 +49,8 @@ Host 仅在配置的工作时间片耗尽时，于完整条目之间让出事件
+ 
+ Client 列表行和驻留 Session 使用当前 `sessionListMetadata` 投影纠正过期的空白会话提示；最近活动时间取摘要时间戳与投影中最后一次用户提示词时间的较晚值。当 SessionManager 在列表行到达前创建实例时，会使用已保留的该 Session 元数据对账空白状态。因此，即使旧列表响应仍将已有对话标为空白，新会话操作也不会复用已经打开过的对话。
+ 
++`sessionController.close(sessionId)` 会等待进行中的激活，销毁控制器为该普通 Session 恢复或创建的 Agent handle，并释放其写锁；冷态或已关闭的 Session 为空操作，归属于 subagent 路由的 Session 会被拒绝。销毁会发出 `api-session/removed`，此后新激活发出的 `api-session/added` 会清除 Client 的 removed 标志。
++
+ `session.create` 返回一个用于新对话的 Session，响应指明实际使用的 Session。请求指明的 `sessionId` 在满足以下条件时被复用：仍为空白（尚未开始任何轮次）、属于请求的目录、是请求的工作区中未归档的成员，且未被其他写者占用；活动 Session 原地复用，持久化 Session 被恢复并持续持有其写锁。被复用的 Session 运行请求的 `agentPreset`，请求未指明时运行配置的默认 preset：不解析它记录的 preset，变更在 Agent 发布前记录为 `agent-preset/selected`。指明的 Session 若已开始、不满足工作区归属，或被其他写者占用，则保持不变，改为新建 Session。没有对应已存储 Session 的 `sessionId` 成为新 Session 的标识。指明其他目录中的 Session 返回 `session/conflict`，指明由 subagent 路由拥有的 Session 返回 `session/agent-busy`；这两项检查先于 preset 解析。记录目录的符号链接写法指向同一目录。指明同一标识的创建请求按到达顺序执行，preset 解析也包含在内，每个响应报告其自身请求完成时该 Session 运行的 preset。`session.list` 根据缓存元数据列出持久化空白会话，不打开冷日志正文。
+ 
+ Client 列表刷新保留未变化的行对象，并在顺序和值均相同时复用条目数组。每行的 `retainedBy` 包含正数的本地引用来源计数，Host 元数据刷新不能覆盖它们。缓存成员检查使用每次刷新构建的 ID 集合，因此对账成本随当前列表和保留缓存的规模线性增长。 Host 摘要更新会替换运行状态与 Agent 可用性；本地 create/fork 响应只补充已有行缺失的元数据。普通 Session 被移除后，仅在目录仍有子项时保留其投影 store。
+diff --git a/lib/index.js b/lib/index.js
+index 171d5e9893941aa00dd551a4f6a65a485370af64..87363bb50701a67d2876dab3a189858a008b0dbc 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -137,6 +137,7 @@ var ApiSessionAgentController = class {
+ 	ctx;
+ 	resumes = /* @__PURE__ */ new Map();
+ 	claims = /* @__PURE__ */ new Map();
++	handles = /* @__PURE__ */ new Map();
+ 	imageAdmissionChains = /* @__PURE__ */ new WeakMap();
+ 	/** @param ctx - Host context carrying Agent, model, persistence, and Typert services. */
+ 	constructor(ctx) {
+@@ -179,6 +180,39 @@ var ApiSessionAgentController = class {
+ 	async resolveObservedAgent(observation) {
+ 		return this.resolve(observation.header.id, observation);
+ 	}
++	/**
++	* Close the Agent this controller resumed or created, releasing its Session writer.
++	* Waits for any in-flight activation of the same identity first. A cold or already
++	* closed Session is a no-op; subagent-owned Sessions are refused. An Agent activated
++	* outside this controller has no handle here and is left running.
++	* @param sessionId - ordinary Session identity.
++	* @returns after no owned handle or in-flight activation remains for the identity.
++	*/
++	async close(sessionId) {
++		for (;;) {
++			this.assertCloseable(sessionId);
++			const pending = this.resumes.get(sessionId) ?? this.claims.get(sessionId);
++			if (pending !== void 0) {
++				await pending.catch(() => {
++				});
++				continue;
++			}
++			const handle = this.handles.get(sessionId);
++			if (handle === void 0) return;
++			this.handles.delete(sessionId);
++			await handle.dispose();
++		}
++	}
++	assertCloseable(sessionId) {
++		const live = this.liveAgent(sessionId);
++		if (live !== void 0 && "error" in live) throw new ApiSessionSubagentOwnership(sessionId);
++		const attached = this.ctx.sessions.get(sessionId);
++		if (attached !== void 0 && hasApiSessionSubagentOwner(attached)) throw new ApiSessionSubagentOwnership(sessionId);
++	}
++	retain(handle) {
++		this.handles.set(handle.agent.id, handle);
++		return handle.agent;
++	}
+ 	async resolve(sessionId, observation) {
+ 		const live = this.liveAgent(sessionId);
+ 		if (live !== void 0) return live;
+@@ -299,11 +333,11 @@ var ApiSessionAgentController = class {
+ 		const composition = await this.composeAgent(this.presetForObservation(observation));
+ 		const published = this.ctx.sessions.get(sessionId);
+ 		if (published !== void 0 && hasApiSessionSubagentOwner(published)) throw new ApiSessionSubagentOwnership(sessionId);
+-		return (await this.ctx.agents.resume({
++		return this.retain(await this.ctx.agents.resume({
+ 			resumeSessionId: sessionId,
+ 			agentOptions: this.agentOptions(),
+ 			setup: composition.setup
+-		})).agent;
++		}));
+ 	}
+ 	async inOrder(sessionId, operation) {
+ 		const result = (this.claims.get(sessionId) ?? Promise.resolve()).then(operation);
+@@ -355,11 +389,11 @@ var ApiSessionAgentController = class {
+ 		if (!reusable) return this.createMinted(request.cwd, composition);
+ 		this.assertPresetApplicable(sessionId, request.agentPreset);
+ 		try {
+-			return (await this.ctx.agents.resume({
++			return this.retain(await this.ctx.agents.resume({
+ 				resumeSessionId: sessionId,
+ 				agentOptions: this.agentOptions(),
+ 				setup: this.reuseSetup(composition)
+-			})).agent;
++			}));
+ 		} catch (error) {
+ 			if (error instanceof ApiSessionStartedSinceObserved) return this.createMinted(request.cwd, composition);
+ 			if (!(error instanceof Error) || error.name !== "SessionAlreadyOwnedError") throw error;
+@@ -417,7 +451,7 @@ var ApiSessionAgentController = class {
+ 		} catch (error) {
+ 			throw new Error(`failed to ensure project directory "${cwd}": ${String(error)}`, { cause: error });
+ 		}
+-		return (await this.ctx.agents.create({
++		return this.retain(await this.ctx.agents.create({
+ 			sessionId,
+ 			agentOptions: this.agentOptions(),
+ 			meta: {
+@@ -425,7 +459,7 @@ var ApiSessionAgentController = class {
+ 				...composition.agentPreset === void 0 ? {} : { agentPreset: composition.agentPreset }
+ 			},
+ 			setup: composition.setup
+-		})).agent;
++		}));
+ 	}
+ 	/** The canonical spelling of a project directory, which new headers record; see SessionHeader.cwd. */
+ 	async canonical(cwd) {
+@@ -793,7 +827,7 @@ var SessionCommandController = class {
+ 						...composition.agentPreset === void 0 ? {} : { agentPreset: composition.agentPreset }
+ 					}
+ 				});
+-				await agents.createFromData(child, {
++				const handle = await agents.createFromData(child, {
+ 					mode: "create",
+ 					agentOptions: {
+ 						provider,
+@@ -801,6 +835,7 @@ var SessionCommandController = class {
+ 					},
+ 					setup: composition.setup
+ 				});
++				this.agents.retain(handle);
+ 			} catch (error) {
+ 				throw new RemoteError("gateway/internal", `failed to fork session "${request.sessionId}": ${String(error)}`, {});
+ 			}
+@@ -3742,6 +3777,14 @@ let SessionController = (() => {
+ 			return this.agents.resolveAgent(sessionId);
+ 		}
+ 		/**
++		* Close one ordinary Session's live Agent and release its writer.
++		* @param sessionId - Session identity whose Agent is closed when this controller owns it.
++		* @returns after the Agent is disposed; a cold or absent Session is a no-op.
++		*/
++		close(sessionId) {
++			return this.agents.close(sessionId);
++		}
++		/**
+ 		* Read all visible Session rows without resuming an Agent.
+ 		* @param _request - reserved empty list request.
+ 		* @param signal - cancellation for persistence reads and summary generation.
+diff --git a/lib/types/agent.d.ts b/lib/types/agent.d.ts
+index 89f7d86edec0575e068de23836a90fab7dbb4294..a02f3d46cceeeabeaeb1bf009caa67f931c3c3c0 100644
+--- a/lib/types/agent.d.ts
++++ b/lib/types/agent.d.ts
+@@ -1,6 +1,6 @@
+ /** Agent activation, composition, and initial model route owned by API Session. */
+ import type { Context } from '@deepseek-ai/cordis';
+-import type { Agent, AgentSetup } from '@deepseek-ai/dsh-agent';
++import type { Agent, AgentHandle, AgentSetup } from '@deepseek-ai/dsh-agent';
+ import type { Session, SessionId } from '@deepseek-ai/dsh-session';
+ import { type SessionObservation } from '@deepseek-ai/dsh-session-query';
+ import { RemoteError } from '@deepseek-ai/dsh-typert-protocol';
+@@ -78,6 +78,7 @@ export declare class ApiSessionAgentController {
+     private readonly ctx;
+     private readonly resumes;
+     private readonly claims;
++    private readonly handles;
+     private readonly imageAdmissionChains;
+     /** @param ctx - Host context carrying Agent, model, persistence, and Typert services. */
+     constructor(ctx: Context);
+@@ -97,6 +98,17 @@ export declare class ApiSessionAgentController {
+      * @returns the live Agent or a stable Session-domain failure.
+      */
+     resolveObservedAgent(observation: SessionObservation): Promise<ApiSessionAgentResult>;
++    /**
++     * Close the Agent this controller resumed or created, releasing its Session writer.
++     * Waits for any in-flight activation of the same identity first. A cold or already
++     * closed Session is a no-op; subagent-owned Sessions are refused. An Agent activated
++     * outside this controller has no handle here and is left running.
++     * @param sessionId - ordinary Session identity.
++     * @returns after no owned handle or in-flight activation remains for the identity.
++     */
++    close(sessionId: SessionId): Promise<void>;
++    private assertCloseable;
++    private retain;
+     private resolve;
+     /**
+      * Create a Session for a new conversation, reusing the named blank Session
+diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
+index 0d3b67560354ba78f0baee3c1b787c551ff9fdba..64191f648a96bcf5d62574e1c99a2738070605e7 100644
+--- a/lib/types/index.d.ts
++++ b/lib/types/index.d.ts
+@@ -55,6 +55,12 @@ export declare class SessionController extends TypertRemoteService {
+      * @returns the live Agent or the stable Session-domain failure.
+      */
+     resolveAgent(sessionId: SessionId): Promise<ApiSessionAgentResult>;
++    /**
++     * Close one ordinary Session's live Agent and release its writer.
++     * @param sessionId - Session identity whose Agent is closed when this controller owns it.
++     * @returns after the Agent is disposed; a cold or absent Session is a no-op.
++     */
++    close(sessionId: SessionId): Promise<void>;
+     /**
+      * Read all visible Session rows without resuming an Agent.
+      * @param _request - reserved empty list request.
