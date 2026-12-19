@@ -77,6 +77,9 @@ describe('the box model proxy note', () => {
     expect(activationNote('kimi', BOX_ENV)).toBe('Uses the box model proxy.')
     expect(activationNote('omp', BOX_ENV)).toBe('Uses the box model proxy. The OMP full-screen TUI is near the 1 GiB box limit; headless mode is the reliable way.')
     expect(activationNote('mimo-code', BOX_ENV)).toBe('Uses the box model proxy. The MiMo Code full-screen TUI is near the 1 GiB box limit; headless mode is the reliable way.')
+    expect(activationNote('kiro', BOX_ENV)).toBe('Sign in inside the box.')
+    expect(activationNote('ante', BOX_ENV)).toBe('Uses the box model proxy.')
+    expect(activationNote('devin', BOX_ENV)).toBe('Sign in inside the box.')
     expect(activationNote('command-code', {})).toBe('Uses your own model settings.')
     expect(activationNote('cline', {})).toBe('Uses your own model settings.')
     expect(activationNote('continue', {})).toBe('Uses your own model settings.')
@@ -84,6 +87,9 @@ describe('the box model proxy note', () => {
     expect(activationNote('kimi', {})).toBe('Uses your own model settings.')
     expect(activationNote('omp', {})).toBe('Uses your own model settings. The OMP full-screen TUI is near the 1 GiB box limit; headless mode is the reliable way.')
     expect(activationNote('mimo-code', {})).toBe('Uses your own model settings. The MiMo Code full-screen TUI is near the 1 GiB box limit; headless mode is the reliable way.')
+    expect(activationNote('kiro', {})).toBe('Sign in with your own account.')
+    expect(activationNote('ante', {})).toBe('Uses your own model settings.')
+    expect(activationNote('devin', {})).toBe('Sign in with your own account.')
     expect(activationNote('gemini', {})).toBe('Sign in with your own account.')
     expect(activationNote('qwen', {})).toBe('Uses your own model settings.')
     expect(activationNote('goose', {})).toBe('Uses your own model settings.')
@@ -108,6 +114,9 @@ describe('the box model proxy note', () => {
     expect(view.agents.find(entry => entry.id === 'kimi')?.activationNote).toBe('Uses the box model proxy.')
     expect(view.agents.find(entry => entry.id === 'omp')?.activationNote).toContain('The OMP full-screen TUI is near the 1 GiB box limit; headless mode is the reliable way.')
     expect(view.agents.find(entry => entry.id === 'mimo-code')?.activationNote).toContain('The MiMo Code full-screen TUI is near the 1 GiB box limit; headless mode is the reliable way.')
+    expect(view.agents.find(entry => entry.id === 'kiro')?.activationNote).toBe('Sign in inside the box.')
+    expect(view.agents.find(entry => entry.id === 'ante')?.activationNote).toBe('Uses the box model proxy.')
+    expect(view.agents.find(entry => entry.id === 'devin')?.activationNote).toBe('Sign in inside the box.')
     expect(view.agents.find(entry => entry.id === 'hermes')?.activationNote).toBeNull()
   })
 })
@@ -1391,6 +1400,189 @@ describe('MiMo Code activation', () => {
     const bad = await activation(root, { env: { HOME: join(root, 'home'), ...BOX_ENV, XDG_CONFIG_HOME: xdg }, report: cause => { reported.push(cause) } }).activate('mimo-code', appFolder())
     expect(bad).toBeUndefined()
     expect(readFileSync(path, 'utf8')).toBe('{ "theme": "dark", ')
+    expect(reported).toHaveLength(1)
+  })
+})
+
+describe('Kiro activation', () => {
+  it('merges env-header MCP config into ~/.kiro/settings/mcp.json with private modes', async () => {
+    const root = temp()
+    const result = await activation(root).activate('kiro', appFolder())
+    expect(result).toEqual({ args: [], env: { [AGENT_MCP_TOKEN_ENV]: MCP.secret } })
+    const dir = join(root, 'home', '.kiro', 'settings')
+    const path = join(dir, 'mcp.json')
+    const text = readFileSync(path, 'utf8')
+    expect(JSON.parse(text)).toEqual({
+      mcpServers: {
+        acryl: { url: MCP.url, headers: { Authorization: `Bearer \${${AGENT_MCP_TOKEN_ENV}}` } },
+      },
+    })
+    expect(text).not.toContain(MCP.secret)
+    expect(existsSync(join(root, 'home', '.kiro', 'settings', 'cli.json'))).toBe(false)
+    if (process.platform !== 'win32') {
+      expect(statSync(path).mode & 0o777).toBe(0o600)
+      expect(statSync(dir).mode & 0o777).toBe(0o700)
+      expect(statSync(join(root, 'home', '.kiro')).mode & 0o777).toBe(0o700)
+    }
+  })
+
+  it('preserves other Kiro servers, supports KIRO_HOME, and reports malformed files', async () => {
+    const root = temp()
+    const dir = join(root, 'home', '.kiro', 'settings')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'mcp.json'), JSON.stringify({ mcpServers: { other: { url: 'https://example.test/mcp' } }, keep: true }))
+    await activation(root).activate('kiro', appFolder())
+    const data = JSON.parse(readFileSync(join(dir, 'mcp.json'), 'utf8'))
+    expect(data.keep).toBe(true)
+    expect(data.mcpServers.other).toEqual({ url: 'https://example.test/mcp' })
+    expect(data.mcpServers.acryl.headers.Authorization).toBe(`Bearer \${${AGENT_MCP_TOKEN_ENV}}`)
+
+    const override = temp()
+    const kiroHome = join(override, 'kiro-home')
+    await activation(override, { env: { HOME: join(override, 'home'), ...BOX_ENV, KIRO_HOME: kiroHome } }).activate('kiro', appFolder())
+    expect(existsSync(join(kiroHome, 'settings', 'mcp.json'))).toBe(true)
+
+    writeFileSync(join(dir, 'mcp.json'), '{bad')
+    const reported: unknown[] = []
+    const bad = await activation(root, { report: cause => { reported.push(cause) } }).activate('kiro', appFolder())
+    expect(bad).toBeUndefined()
+    expect(readFileSync(join(dir, 'mcp.json'), 'utf8')).toBe('{bad')
+    expect(reported).toHaveLength(1)
+  })
+})
+
+describe('Ante activation', () => {
+  it('writes the box provider in catalog.json and env-header MCP config in mcp.json', async () => {
+    const root = temp()
+    const result = await activation(root).activate('ante', appFolder())
+    expect(result).toEqual({ args: ['--provider', 'webbox', '--model', 'deepseek-flash'], env: { [AGENT_MCP_TOKEN_ENV]: MCP.secret } })
+    const dir = join(root, 'home', '.ante')
+    const catalogText = readFileSync(join(dir, 'catalog.json'), 'utf8')
+    expect(JSON.parse(catalogText)).toEqual({
+      providers: {
+        webbox: {
+          display_name: 'ACRYL box',
+          base_url: 'https://webboxes.ai/api/boxes/model/v1',
+          wire_style: 'OpenAiCompatible',
+          credential: 'env:DEEPSEEK_API_KEY',
+          preferred_models: [{
+            id: 'deepseek-flash',
+            description: 'DeepSeek Flash',
+            max_tokens: 16384,
+            context_limit: 128000,
+            supported_efforts: [],
+          }],
+        },
+      },
+    })
+    const mcpText = readFileSync(join(dir, 'mcp.json'), 'utf8')
+    expect(JSON.parse(mcpText)).toEqual({
+      mcpServers: {
+        acryl: { url: MCP.url, headers: { Authorization: `Bearer \${${AGENT_MCP_TOKEN_ENV}}` } },
+      },
+    })
+    expect(catalogText).not.toContain('wbm_box_token')
+    expect(mcpText).not.toContain(MCP.secret)
+    expect(catalogText).not.toContain('Bearer ')
+    if (process.platform !== 'win32') {
+      expect(statSync(join(dir, 'catalog.json')).mode & 0o777).toBe(0o600)
+      expect(statSync(join(dir, 'mcp.json')).mode & 0o777).toBe(0o600)
+      expect(statSync(dir).mode & 0o777).toBe(0o700)
+    }
+  })
+
+  it('preserves existing Ante catalog and MCP entries, supports ANTE_HOME, and adds only MCP outside a box', async () => {
+    const root = temp()
+    const dir = join(root, 'home', '.ante')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'catalog.json'), JSON.stringify({ oauth_profiles: { corp: { client_id: 'x' } }, providers: { mine: { base_url: 'http://x/v1', wire_style: 'OpenAiCompatible', credential: null } } }))
+    writeFileSync(join(dir, 'mcp.json'), JSON.stringify({ mcpServers: { other: { url: 'https://example.test/mcp' } } }))
+    await activation(root).activate('ante', appFolder())
+    const catalog = JSON.parse(readFileSync(join(dir, 'catalog.json'), 'utf8'))
+    expect(catalog.oauth_profiles).toEqual({ corp: { client_id: 'x' } })
+    expect(catalog.providers.mine.base_url).toBe('http://x/v1')
+    expect(catalog.providers.webbox.wire_style).toBe('OpenAiCompatible')
+    const mcp = JSON.parse(readFileSync(join(dir, 'mcp.json'), 'utf8'))
+    expect(mcp.mcpServers.other).toEqual({ url: 'https://example.test/mcp' })
+    expect(mcp.mcpServers.acryl.url).toBe(MCP.url)
+
+    const override = temp()
+    const anteHome = join(override, 'ante-home')
+    await activation(override, { env: { HOME: join(override, 'home'), ...BOX_ENV, ANTE_HOME: anteHome } }).activate('ante', appFolder())
+    expect(existsSync(join(anteHome, 'catalog.json'))).toBe(true)
+    expect(existsSync(join(anteHome, 'mcp.json'))).toBe(true)
+
+    const outside = temp()
+    const home = join(outside, 'home')
+    const result = await activation(outside, { env: { HOME: home } }).activate('ante', appFolder())
+    expect(result).toEqual({ args: [], env: { [AGENT_MCP_TOKEN_ENV]: MCP.secret } })
+    expect(existsSync(join(home, '.ante', 'catalog.json'))).toBe(false)
+    expect(existsSync(join(home, '.ante', 'mcp.json'))).toBe(true)
+  })
+
+  it('reports malformed Ante files without changing them', async () => {
+    const root = temp()
+    const dir = join(root, 'home', '.ante')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'catalog.json'), '{bad')
+    const reported: unknown[] = []
+    const result = await activation(root, { report: cause => { reported.push(cause) } }).activate('ante', appFolder())
+    expect(result).toBeUndefined()
+    expect(readFileSync(join(dir, 'catalog.json'), 'utf8')).toBe('{bad')
+    expect(reported).toHaveLength(1)
+  })
+})
+
+describe('Devin activation', () => {
+  it('writes env-expanded MCP config into ~/.config/devin/mcp_config.json with private modes', async () => {
+    const root = temp()
+    const result = await activation(root).activate('devin', appFolder())
+    expect(result).toEqual({ args: [], env: { [AGENT_MCP_TOKEN_ENV]: MCP.secret } })
+    const dir = join(root, 'home', '.config', 'devin')
+    const path = join(dir, 'mcp_config.json')
+    const text = readFileSync(path, 'utf8')
+    expect(parseJsonc(text, [], { allowTrailingComma: true })).toEqual({
+      mcpServers: {
+        acryl: { url: MCP.url, transport: 'http', headers: { Authorization: `Bearer {env:${AGENT_MCP_TOKEN_ENV}}` } },
+      },
+    })
+    expect(text).not.toContain(MCP.secret)
+    if (process.platform !== 'win32') {
+      expect(statSync(path).mode & 0o777).toBe(0o600)
+      expect(statSync(dir).mode & 0o777).toBe(0o700)
+    }
+  })
+
+  it('merges JSONC preserving comments, trailing commas and other servers; honors XDG_CONFIG_HOME; leaves malformed files', async () => {
+    const root = temp()
+    const dir = join(root, 'home', '.config', 'devin')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'mcp_config.json'), [
+      '{',
+      '  // keep my server',
+      '  "mcpServers": {',
+      '    "other": { "url": "https://example.test/mcp", "transport": "http", },',
+      '  },',
+      '}',
+      '',
+    ].join('\n'))
+    await activation(root).activate('devin', appFolder())
+    const text = readFileSync(join(dir, 'mcp_config.json'), 'utf8')
+    expect(text).toContain('// keep my server')
+    const data = parseJsonc(text, [], { allowTrailingComma: true }) as Record<string, any>
+    expect(data.mcpServers.other.url).toBe('https://example.test/mcp')
+    expect(data.mcpServers.acryl.headers.Authorization).toBe(`Bearer {env:${AGENT_MCP_TOKEN_ENV}}`)
+
+    const override = temp()
+    const xdg = join(override, 'xdg')
+    await activation(override, { env: { HOME: join(override, 'home'), ...BOX_ENV, XDG_CONFIG_HOME: xdg } }).activate('devin', appFolder())
+    expect(existsSync(join(xdg, 'devin', 'mcp_config.json'))).toBe(true)
+
+    writeFileSync(join(dir, 'mcp_config.json'), '{ "mcpServers": ')
+    const reported: unknown[] = []
+    const bad = await activation(root, { report: cause => { reported.push(cause) } }).activate('devin', appFolder())
+    expect(bad).toBeUndefined()
+    expect(readFileSync(join(dir, 'mcp_config.json'), 'utf8')).toBe('{ "mcpServers": ')
     expect(reported).toHaveLength(1)
   })
 })

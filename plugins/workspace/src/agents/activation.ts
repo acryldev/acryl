@@ -7,7 +7,8 @@
  * global mcp.json and per-session MCP approval, and Kilo's JSONC config merge (MCP extension and box model provider). Slice 5 adds Command Code
  * (BYOK box provider + ~/.commandcode/mcp.json), Auggie (~/.augment/settings.json), Cline (~/.cline MCP settings + OpenAI-compatible provider),
  * Continue (~/.continue/config.yaml) and OpenClaw (~/.openclaw/openclaw.json JSON5). Slice 6a adds Kimi Code (~/.kimi-code/config.toml + mcp.json),
- * OMP (~/.omp/agent/models.yml + mcp.json) and MiMo Code (~/.config/mimocode/mimocode.jsonc), all with env-referenced secrets.
+ * OMP (~/.omp/agent/models.yml + mcp.json) and MiMo Code (~/.config/mimocode/mimocode.jsonc), all with env-referenced secrets. Slice 6b adds Kiro
+ * (~/.kiro/settings/mcp.json, sign-in), Ante (~/.ante/catalog.json + mcp.json, box proxy) and Devin (~/.config/devin/mcp_config.json, sign-in).
  *
  * Every file written here either points at existing app content or is private to this run (0600 under the app home or the agent's own home).
  * User edits are never overwritten.
@@ -33,6 +34,7 @@ const ACTIVATED_AGENTS: ReadonlySet<string> = new Set([
   'gemini', 'qwen', 'copilot', 'amp', 'aider', 'grok', 'mistral-vibe', 'crush', 'droid', 'goose', 'cursor', 'kilo',
   'command-code', 'aug', 'cline', 'continue', 'openclaw',
   'kimi', 'omp', 'mimo-code',
+  'kiro', 'ante', 'devin',
 ])
 const MCP_SERVER_NAME = 'acryl'
 const MARKER_START = '# >>> acryl-agent-activation >>>'
@@ -94,6 +96,8 @@ export function activationNote(agentId: string, env: NodeJS.ProcessEnv = {}): st
     case 'amp':
     case 'droid':
     case 'aug':
+    case 'kiro':
+    case 'devin':
       return box ? 'Sign in inside the box.' : 'Sign in with your own account.'
     case 'cursor': {
       const note = box ? 'Sign in inside the box.' : 'Sign in with your own account.'
@@ -113,6 +117,7 @@ export function activationNote(agentId: string, env: NodeJS.ProcessEnv = {}): st
     case 'continue':
     case 'openclaw':
     case 'kimi':
+    case 'ante':
       return box ? 'Uses the box model proxy.' : 'Uses your own model settings.'
     case 'omp':
       return `${box ? 'Uses the box model proxy.' : 'Uses your own model settings.'} The OMP full-screen TUI is near the 1 GiB box limit; headless mode is the reliable way.`
@@ -253,6 +258,15 @@ export class AgentActivation implements AgentActivationPort {
           return undefined
         })
         await step(() => prepareMimo(this.options))
+        break
+      case 'kiro':
+        await step(() => prepareKiro(this.options))
+        break
+      case 'ante':
+        await step(() => prepareAnte(this.options))
+        break
+      case 'devin':
+        await step(() => prepareDevin(this.options))
         break
     }
     return args.length === 0 && Object.keys(env).length === 0 ? undefined : { args, env }
@@ -1183,6 +1197,126 @@ async function prepareMimo(options: AgentActivationOptions): Promise<AgentActiva
   }
   await writePrivateFile(path, text.endsWith('\n') ? text : `${text}\n`)
   return { args, env }
+}
+
+async function prepareKiro(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  if (mcp === undefined) return undefined
+  const home = homeOf(options.env)
+  const kiroHome = options.env.KIRO_HOME?.trim() || (home === undefined ? undefined : join(home, '.kiro'))
+  if (kiroHome === undefined) return undefined
+  const path = join(kiroHome, 'settings', 'mcp.json')
+  const merged = await mergeJsonFile(path, 'Kiro', options.report, data => {
+    if (data.mcpServers !== undefined && !isRecord(data.mcpServers)) throw new Error(`Kiro's MCP configuration at ${path} has a non-object "mcpServers" entry.`)
+    return {
+      ...data,
+      mcpServers: {
+        ...recordOf(data.mcpServers),
+        [MCP_SERVER_NAME]: {
+          url: mcp.url,
+          headers: { Authorization: `Bearer \${${AGENT_MCP_TOKEN_ENV}}` },
+        },
+      },
+    }
+  })
+  if (!merged) return undefined
+  return { args: [], env: { [AGENT_MCP_TOKEN_ENV]: mcp.secret } }
+}
+
+async function prepareAnte(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  const root = modelProxyRoot(options.env)
+  if (mcp === undefined && root === undefined) return undefined
+  const home = homeOf(options.env)
+  const anteHome = options.env.ANTE_HOME?.trim() || (home === undefined ? undefined : join(home, '.ante'))
+  if (anteHome === undefined) return undefined
+  const args: string[] = []
+  if (root !== undefined) {
+    const path = join(anteHome, 'catalog.json')
+    const merged = await mergeJsonFile(path, 'Ante', options.report, data => {
+      if (data.providers !== undefined && !isRecord(data.providers)) throw new Error(`Ante's catalog at ${path} has a non-object "providers" entry.`)
+      return {
+        ...data,
+        providers: {
+          ...recordOf(data.providers),
+          webbox: {
+            display_name: 'ACRYL box',
+            base_url: `${root}/v1`,
+            wire_style: 'OpenAiCompatible',
+            credential: 'env:DEEPSEEK_API_KEY',
+            preferred_models: [{
+              id: MODEL_PROXY_ALIAS,
+              description: 'DeepSeek Flash',
+              max_tokens: 16384,
+              context_limit: 128000,
+              supported_efforts: [],
+            }],
+          },
+        },
+      }
+    })
+    if (!merged) return undefined
+    args.push('--provider', 'webbox', '--model', MODEL_PROXY_ALIAS)
+  }
+  const env: Record<string, string> = {}
+  if (mcp !== undefined) {
+    const path = join(anteHome, 'mcp.json')
+    const merged = await mergeJsonFile(path, 'Ante', options.report, data => {
+      if (data.mcpServers !== undefined && !isRecord(data.mcpServers)) throw new Error(`Ante's MCP configuration at ${path} has a non-object "mcpServers" entry.`)
+      return {
+        ...data,
+        mcpServers: {
+          ...recordOf(data.mcpServers),
+          [MCP_SERVER_NAME]: {
+            url: mcp.url,
+            headers: { Authorization: `Bearer \${${AGENT_MCP_TOKEN_ENV}}` },
+          },
+        },
+      }
+    })
+    if (!merged) return undefined
+    env[AGENT_MCP_TOKEN_ENV] = mcp.secret
+  }
+  return { args, env }
+}
+
+async function prepareDevin(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
+  const mcp = options.mcp?.()
+  if (mcp === undefined) return undefined
+  const home = homeOf(options.env)
+  const configDir = options.env.XDG_CONFIG_HOME?.trim()
+    ? join(options.env.XDG_CONFIG_HOME.trim(), 'devin')
+    : options.env.APPDATA?.trim()
+      ? join(options.env.APPDATA.trim(), 'devin')
+      : home === undefined ? undefined : join(home, '.config', 'devin')
+  if (configDir === undefined) return undefined
+  const path = join(configDir, 'mcp_config.json')
+  const raw = await readText(path) ?? ''
+  const stripped = raw.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '').trim()
+  let text = raw
+  let data: Record<string, unknown> = {}
+  if (stripped !== '') {
+    const errors: ParseError[] = []
+    const parsed: unknown = parseJsonc(text, errors, { allowTrailingComma: true })
+    if (errors.length > 0 || !isRecord(parsed)) {
+      options.report?.(new Error(`Devin's configuration at ${path} is not a JSONC object, so ACRYL left it unchanged.`))
+      return undefined
+    }
+    data = parsed
+  } else if (raw.trim() !== '') {
+    text = `${raw.endsWith('\n') ? raw : `${raw}\n`}{}\n`
+  }
+  if (data.mcpServers !== undefined && !isRecord(data.mcpServers)) {
+    options.report?.(new Error(`Devin's configuration at ${path} has a non-object "mcpServers" entry, so ACRYL left it unchanged.`))
+    return undefined
+  }
+  text = setJsoncValue(text, ['mcpServers', MCP_SERVER_NAME], {
+    url: mcp.url,
+    transport: 'http',
+    headers: { Authorization: `Bearer {env:${AGENT_MCP_TOKEN_ENV}}` },
+  })
+  await writePrivateFile(path, text.endsWith('\n') ? text : `${text}\n`)
+  return { args: [], env: { [AGENT_MCP_TOKEN_ENV]: mcp.secret } }
 }
 
 async function prepareGoose(options: AgentActivationOptions): Promise<AgentActivationResult | undefined> {
