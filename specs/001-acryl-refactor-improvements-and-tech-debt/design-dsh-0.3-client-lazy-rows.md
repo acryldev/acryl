@@ -80,10 +80,19 @@ rows hard-inject a service provided only by a lazy row.
   before calling `next()` so the boot graph and initial combo served to the fresh page already
   exclude the lazy rows. A reset error is logged and does not break page serving; an ensure error
   answers 500 JSON without leaving the request pending.
-- **Reload policy (decided):** the initial composition marks lazy rows disabled, and every fresh
-  page document request re-disables any lazy row enabled earlier in the host process. A reload
-  therefore has the same small boot graph and first-page combo as a fresh page, and first use
-  re-enables only the group that page asks for. Host state is process memory only.
+- **Reload policy (decided):** the initial composition marks lazy rows disabled. A page document
+  request re-disables any lazy rows enabled earlier in the host process only when no page
+  connection is live, and the rows also reset when the live page connection count drops to zero
+  (the last page closed). Live page connections are the open gateway stream WebSockets on
+  `/api/remote.mux` (the DSH client connection channel), counted by the web server's upgrade
+  tracker (`webServer.liveUpgrades(path)`; `webServer.onUpgradesEmpty(path, listener)` fires on
+  the last close). There are no request-header heuristics. With a second page open, a new tab
+  load or a reload leaves the rows enabled so the first page's Settings, previews and other
+  surfaces stay mounted; once the other pages close, the last close or the next zero-live
+  document request resets. If a reload's document GET races ahead of its old page socket close,
+  the page boots with the rows already enabled (only a bigger first page, never a broken or
+  unloaded surface); the old socket close then resets the rows and the HMR graph sync removes
+  them, so the page ends with the lazy rows excluded. Host state is process memory only.
 - Client-side effects: the settings launcher bridge is a small observable owned by the frame
   client; it binds the DSH `settings.launcher` props when the settings shell mounts, removes the
   binding on unmount, and opens Settings once the group A rows render. Its window
@@ -154,9 +163,13 @@ that errors while buffering.
   fresh scaffolded app: first paint has no required client entry pending and its boot graph
   excludes all eight lazy rows; opening Settings loads each group A row once and renders the
   Models and Shortcuts sections; a viewer trigger loads each group B row once and their panel
-  renders; a page reload resets the disabled flags so the new boot graph excludes them again,
-  and Settings can lazy-load again; the ensure route refuses an unauthenticated request (401) and
-  an id outside the lazy set (400) and enables nothing.
+  renders; a single-page reload ends with all eight lazy rows excluded (waiting for Settings to
+  return to the frame-owned lazy gear and checking group B is absent, so either race outcome
+  settles without a fixed delay); the ensure route refuses an unauthenticated request (401) and
+  an id outside the lazy set (400) and enables nothing. With two pages, page 1 opens Settings
+  (group A loads) and page 2 loads fresh: page 1's Settings stays rendered and group A stays
+  active. When page 1 closes and page 2 reloads, the reset happens and page 2 ends with all
+  eight lazy rows excluded.
 - Fresh blank app, throwaway home, headless Chrome measurement after the change: first-page wire
   and combo sizes, lazy row requests only on first use, and compression unchanged.
 - Full z370n gate (`node scripts/with-build-lock.mjs corepack pnpm run check`), then push the

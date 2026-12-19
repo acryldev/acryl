@@ -90,6 +90,7 @@ try {
   const chromeProfile = mkdtempSync(join(tmpdir(), 'verify-ide-host-chrome-'))
   let chrome
   let session
+  let session2
   try {
     const url = await (async () => {
       const deadline = Date.now() + 60_000
@@ -120,8 +121,8 @@ try {
     ]
     const settingsRows = lazyRows.slice(0, 4)
     const viewerRows = lazyRows.slice(4)
-    const evaluate = async (expression) => {
-      const answer = await session.send('Runtime.evaluate', {
+    const evaluateOn = async (targetSession, expression) => {
+      const answer = await targetSession.send('Runtime.evaluate', {
         expression,
         returnByValue: true,
         awaitPromise: true,
@@ -132,6 +133,7 @@ try {
         )
       return answer.result?.result?.value
     }
+    const evaluate = (expression) => evaluateOn(session, expression)
     const requestUrls = () =>
       session
         .events()
@@ -161,23 +163,25 @@ try {
           )
       }
     }
-    const waitFor = async (probe, ms, message, every = 200) => {
+    const waitForOn = async (targetEvaluate, probe, ms, message, every = 200) => {
       const end = Date.now() + ms
       while (Date.now() < end) {
         const answer = await probe()
         if (answer) return answer
         await sleep(every)
       }
-      const text = await evaluate('document.body?.innerText ?? ""').catch(() => '')
+      const text = await targetEvaluate('document.body?.innerText ?? ""').catch(() => '')
       fail(`${message}\n${String(text).slice(0, 2500)}`)
     }
-    const bootPage = async () => {
+    const waitFor = (probe, ms, message, every = 200) =>
+      waitForOn(evaluate, probe, ms, message, every)
+    const bootOn = async (targetSession) => {
       let booted = false
       let pageText = ''
       const deadline = Date.now() + 30_000
       while (Date.now() < deadline) {
         await sleep(250)
-        const answer = await session.send('Runtime.evaluate', {
+        const answer = await targetSession.send('Runtime.evaluate', {
           expression: `({ text: document.body?.innerText ?? '', right: document.querySelector('.acrylBlendsRight') !== null })`,
           returnByValue: true,
         })
@@ -193,6 +197,7 @@ try {
       if (!booted)
         fail(`the client page did not render the frame in 30 s:\n${pageText.slice(0, 2500)}`)
     }
+    const bootPage = () => bootOn(session)
     const clickGear = async () =>
       await evaluate(`(() => {
         const gear = document.querySelector('.acrylBlendsSettings button[aria-label="Settings"]')
@@ -344,7 +349,6 @@ try {
     log('first chat use loads group B once and Open in app renders in the Shortcuts reference')
 
     await evaluate('window.__lazyTestMarker = true')
-    const reloadStart = session.events().length
     await session.send('Page.reload')
     await waitFor(
       async () => (await evaluate('window.__lazyTestMarker === undefined')) === true,
@@ -352,31 +356,136 @@ try {
       'the page reload did not replace the page',
     )
     await bootPage()
-    const afterReloadBoot = await evaluate(
-      'window.__DSH_BOOT__?.entries?.map((entry) => entry.id) ?? []',
-    )
-    for (const [id, pkg] of lazyRows)
-      if (afterReloadBoot.includes(pkg))
-        fail(`lazy client row ${id} (${pkg}) stayed enabled after reload`)
-    if (rowRequestsSince(lazyRows, reloadStart).length > 0)
-      fail(
-        `lazy rows loaded before first use after reload: ${JSON.stringify(rowRequestsSince(lazyRows, reloadStart))}`,
-      )
-    log('a page reload resets the lazy disabled flags: the new boot graph excludes all 8 rows')
-
-    const reloadSettingsStart = session.events().length
-    if ((await clickGear()) !== true) fail('the top bar has no Settings gear after reload')
-    await waitForSettingsDialog()
     await waitFor(
       async () =>
-        rowRequestsSince(settingsRows, reloadSettingsStart).length === settingsRows.length,
-      10_000,
-      'Settings did not lazy-load group A after reload',
+        (await evaluate(`document.querySelector('.acrylBlendsSettingsFallback') !== null`)) ===
+        true,
+      15_000,
+      'the reloaded page did not end with Settings back on the lazy fallback gear',
     )
-    assertRowsOnce(settingsRows, 'Settings after reload', reloadSettingsStart)
+    if ((await clickGear()) !== true) fail('the top bar has no Settings gear after reload')
+    await waitForSettingsDialog()
+    const afterReloadShortcuts = await openShortcutReference()
+    if (/Open locally|在本地打开/u.test(afterReloadShortcuts))
+      fail('group B stayed active after a single-page reload')
     await closeSettings()
-    log('Settings lazy-loads group A once again after reload')
+    log('a single-page reload ends with all 8 lazy rows excluded')
+
+    // Two pages share one host: a fresh second page must not reset rows the first page is using.
+    if ((await clickGear()) !== true)
+      fail('the top bar has no Settings gear before the second page')
+    await waitForSettingsDialog()
+    const pageTargets = async () =>
+      await (await fetch(`http://127.0.0.1:${String(chrome.port)}/json`)).json()
+    const page1Target = await waitFor(
+      async () =>
+        (await pageTargets()).find(
+          (target) => target.type === 'page' && String(target.url).startsWith(origin),
+        ),
+      10_000,
+      'the first page target was not found',
+    )
+    const created = await fetch(
+      `http://127.0.0.1:${String(chrome.port)}/json/new?${encodeURIComponent(`${origin}/`)}`,
+      { method: 'PUT' },
+    )
+    if (!created.ok) fail(`the second page target was not created: HTTP ${String(created.status)}`)
+    const page2Info = await created.json()
+    const page2Id = page2Info.id
+    if (typeof page2Id !== 'string')
+      fail(`the second page target has no id: ${JSON.stringify(page2Info)}`)
+    const page2Target = await waitFor(
+      async () => (await pageTargets()).find((target) => target.id === page2Id),
+      10_000,
+      'the second page target did not appear',
+    )
+    session2 = await devtools(chrome.port, page2Target)
+    await session2.send('Page.enable')
+    await session2.send('Network.enable')
+    const evaluate2 = (expression) => evaluateOn(session2, expression)
+    const waitFor2 = (probe, ms, message, every = 200) =>
+      waitForOn(evaluate2, probe, ms, message, every)
+    await bootOn(session2)
+    const page2Boot = await evaluate2(
+      'window.__DSH_BOOT__?.entries?.map((entry) => entry.id) ?? []',
+    )
+    for (const [id, pkg] of settingsRows)
+      if (!page2Boot.includes(pkg))
+        fail(`group A row ${id} (${pkg}) was not active after the second page loaded`)
+    const page1SettingsAlive = await evaluate(`(() => {
+      const dialog = [...document.querySelectorAll('[role=dialog]')]
+        .find((candidate) => candidate.querySelector('nav') !== null)
+      return dialog !== undefined && /Models|模型/u.test(dialog.innerText)
+    })()`)
+    if (page1SettingsAlive !== true)
+      fail('the second page closed page 1 Settings or unloaded group A')
+    log('with two pages, a fresh second page keeps page 1 Settings rendered and group A active')
+
+    const closed = await fetch(
+      `http://127.0.0.1:${String(chrome.port)}/json/close/${encodeURIComponent(page1Target.id)}`,
+    )
+    if (!closed.ok) fail(`page 1 could not be closed: HTTP ${String(closed.status)}`)
+    await waitFor2(
+      async () =>
+        (await pageTargets()).some((target) => target.id === page1Target.id) ? undefined : true,
+      10_000,
+      'page 1 did not close',
+    )
+    await evaluate2('window.__lazyTestMarker = true')
+    await session2.send('Page.reload')
+    await waitFor2(
+      async () => (await evaluate2('window.__lazyTestMarker === undefined')) === true,
+      20_000,
+      'the second page reload did not replace the page',
+    )
+    await bootOn(session2)
+    await waitFor2(
+      async () =>
+        (await evaluate2(`document.querySelector('.acrylBlendsSettingsFallback') !== null`)) ===
+        true,
+      15_000,
+      'the reloaded second page did not end with Settings back on the lazy fallback gear',
+    )
+    const page2GearClicked = await evaluate2(`(() => {
+      const gear = document.querySelector('.acrylBlendsSettings button[aria-label="Settings"]')
+      gear?.click()
+      return gear !== null
+    })()`)
+    if (page2GearClicked !== true) fail('the second page has no Settings gear after reload')
+    await waitFor2(
+      async () =>
+        (await evaluate2(
+          `[...document.querySelectorAll('[role=dialog]')].some((dialog) => dialog.querySelector('nav') !== null)`,
+        )) === true,
+      20_000,
+      'Settings did not open on the second page after reload',
+    )
+    await waitFor2(
+      async () =>
+        (await evaluate2(`(() => {
+          const button = [...document.querySelectorAll('[role=dialog] button')]
+            .find((candidate) => ['Edit shortcuts', '编辑快捷键'].includes((candidate.getAttribute('aria-label') ?? '').trim()))
+          button?.click()
+          return button !== undefined
+        })()`)) === true,
+      10_000,
+      'the second page Settings has no Shortcuts row after reload',
+    )
+    const page2Shortcuts = await waitFor2(
+      async () => {
+        const text = await evaluate2('document.body?.innerText ?? ""')
+        return /Find a file/u.test(text) && /Keyboard shortcuts|快捷键/u.test(text)
+          ? text
+          : undefined
+      },
+      10_000,
+      'the second page Shortcuts reference did not render after reload',
+    )
+    if (/Open locally|在本地打开/u.test(page2Shortcuts))
+      fail('group B stayed active after page 1 closed and page 2 reloaded')
+    log('after page 1 closes, reloading page 2 resets the lazy rows: all 8 are excluded')
   } finally {
+    session2?.close()
     session?.close()
     if (chrome !== undefined) await stopChrome(chrome.child)
     if (host.exitCode === null) {
