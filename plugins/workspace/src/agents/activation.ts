@@ -873,6 +873,8 @@ async function prepareContinue(options: AgentActivationOptions): Promise<AgentAc
   }
   const text = doc.toString()
   await writePrivateFile(path, text.endsWith('\n') ? text : `${text}\n`)
+  // A complete model config is supplied in a box; mark the CLI's onboarding flag so it does not ask for an Anthropic key.
+  if (root !== undefined) await writePrivateFile(join(continueHome, '.onboarding_complete'), new Date().toISOString())
   return { args: [], env: mcp === undefined ? {} : { [AGENT_MCP_TOKEN_ENV]: mcp.secret } }
 }
 

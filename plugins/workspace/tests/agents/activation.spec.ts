@@ -993,8 +993,10 @@ describe('Continue activation', () => {
     expect(config.mcpServers).toEqual([{ name: 'acryl', type: 'streamable-http', url: MCP.url, apiKey: '${{ secrets.ACRYL_MCP_TOKEN }}' }])
     expect(text).not.toContain(MCP.secret)
     expect(text).not.toContain('wbm_box_token')
+    expect(existsSync(join(root, 'home', '.continue', '.onboarding_complete'))).toBe(true)
     if (process.platform !== 'win32') {
       expect(statSync(path).mode & 0o777).toBe(0o600)
+      expect(statSync(join(root, 'home', '.continue', '.onboarding_complete')).mode & 0o777).toBe(0o600)
       expect(readlinkSync(join(app, '.continue', 'skills'))).toBe(join('..', '.agents', 'skills'))
     }
   })
@@ -1040,6 +1042,7 @@ describe('Continue activation', () => {
     const config = parse(readFileSync(join(dir, 'config.yaml'), 'utf8')) as Record<string, any>
     expect(config.models).toEqual([{ name: 'mine', provider: 'openai', model: 'x' }])
     expect(config.mcpServers).toEqual([{ name: 'acryl', type: 'streamable-http', url: MCP.url, apiKey: '${{ secrets.ACRYL_MCP_TOKEN }}' }])
+    expect(existsSync(join(root, 'home', '.continue', '.onboarding_complete'))).toBe(false)
 
     writeFileSync(join(dir, 'config.yaml'), 'name: [broken\n')
     const reported: unknown[] = []
