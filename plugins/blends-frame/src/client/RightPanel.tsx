@@ -130,7 +130,7 @@ export function RightPanel({ chats, tabs, tools, agents, versions, gitSync, stat
   const agentView = useSyncExternalStore(subscribeAgents, () => agents?.getSettings() ?? null)
   const agentChoices = useMemo(() => {
     if (agentView === null) return PTY_AGENTS.map(entry => ({ agent: entry.agent as PtyAgent, label: entry.label }))
-    return agentView.agents.flatMap(entry => entry.kind === 'known' && entry.enabled && entry.installed ? [{ agent: entry.id as PtyAgent, label: entry.label }] : [])
+    return agentView.agents.flatMap(entry => entry.kind === 'known' && entry.enabled && entry.installed ? [{ agent: entry.id as PtyAgent, label: ptyAgentLabel(entry.id) }] : [])
   }, [agentView])
   const rows = useSyncExternalStore(subscribeChats, () => chats.getSnapshot())
   const subscribeTabs = useCallback((listener: () => void) => tabs.subscribe(listener), [tabs])
