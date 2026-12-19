@@ -15,10 +15,18 @@ export type InstallRecipe =
   /** A pinned release: the file at `url` for this platform, written as the agent's own executable once its sha256 matches. */
   | { readonly kind: 'binary'; readonly version: string; readonly files: Readonly<Record<string, BinaryFile>> }
 
+export interface BinaryArchive {
+  readonly format: 'tar.gz'
+  /** The file inside the archive, relative to its root: never absolute and never with `..`. */
+  readonly member: string
+}
+
 export interface BinaryFile {
   readonly url: string
   /** Lower-case hex sha256 of the downloaded file, as the project publishes it. */
   readonly sha256: string
+  /** When the download is an archive (the checksum is of the archive bytes), the executable member to unpack from it. */
+  readonly archive?: BinaryArchive
 }
 
 /** The platform keys a binary recipe may name, as `process.platform-process.arch`. */
@@ -29,6 +37,11 @@ const NPM_NAME = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/
 const PIP_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const ENTRY_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const SHA256 = /^[0-9a-f]{64}$/
+const ARCHIVE_MEMBER = /^(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+$/
+
+function validArchiveMember(member: string): boolean {
+  return ARCHIVE_MEMBER.test(member) && member.split('/').every(part => part !== '' && part !== '.' && part !== '..')
+}
 
 /** @throws Error naming what is wrong; catalog recipes are checked at load, so a bad one fails the first test run. */
 export function assertInstallRecipe(recipe: InstallRecipe): void {
@@ -45,6 +58,10 @@ export function assertInstallRecipe(recipe: InstallRecipe): void {
       if (!(BINARY_PLATFORMS as readonly string[]).includes(platform)) throw new Error(`unknown binary platform: ${platform}`)
       if (file === undefined || !file.url.startsWith('https://')) throw new Error(`a binary download must be an https URL (${platform})`)
       if (!SHA256.test(file.sha256)) throw new Error(`a binary recipe needs the published sha256 (${platform})`)
+      if (file.archive !== undefined) {
+        if (file.archive.format !== 'tar.gz') throw new Error(`unknown binary archive format: ${String(file.archive.format)} (${platform})`)
+        if (!validArchiveMember(file.archive.member)) throw new Error(`invalid binary archive member: ${file.archive.member} (${platform})`)
+      }
     }
   }
 }

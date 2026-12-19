@@ -11,6 +11,7 @@ import { constants } from 'node:fs'
 import { access, chmod, lstat, mkdir, readlink, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { AgentInstallStatus, AgentInstallView, InstallErrorCode, InstallHost } from './install-contract.ts'
+import { unpackTarGz } from './install-archive.ts'
 import type { InstallRecipe } from './install-recipe.ts'
 import { KNOWN_AGENTS, type KnownAgent } from './known-agents.ts'
 
@@ -225,9 +226,17 @@ export class AgentInstaller {
     if (file === undefined) throw new AgentInstallError('install_not_possible', `${agent.label} has no download for ${this.ports.platform} ${this.ports.arch}.`)
     const bytes = await this.ports.getBytes(file.url, this.stop.signal)
     if (createHash('sha256').update(bytes).digest('hex') !== file.sha256) throw new AgentInstallError('install_failed', `The ${agent.label} download does not match its published checksum, so it was not installed.`)
+    let executable = bytes
+    if (file.archive !== undefined) {
+      try {
+        executable = unpackTarGz(bytes, file.archive.member)
+      } catch (cause) {
+        throw new AgentInstallError('install_failed', `The ${agent.label} download could not be unpacked (${file.archive.member}): ${cause instanceof Error ? cause.message : String(cause)}`)
+      }
+    }
     const target = join(prefix, 'bin', agent.command)
     await mkdir(dirname(target), { recursive: true })
-    await writeFile(`${target}.part`, bytes, { mode: 0o755 })
+    await writeFile(`${target}.part`, executable, { mode: 0o755 })
     await chmod(`${target}.part`, 0o755)
     await rename(`${target}.part`, target)
   }

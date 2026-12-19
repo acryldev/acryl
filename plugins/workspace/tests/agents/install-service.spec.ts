@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
-import { chmodSync, existsSync, lstatSync, readlinkSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, readFileSync, readlinkSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 import { AgentInstallError, AgentInstaller } from '../../src/agents/install-service.ts'
 import { KNOWN_AGENTS, type KnownAgent } from '../../src/agents/known-agents.ts'
@@ -32,7 +33,7 @@ describe('AgentInstaller.view', () => {
     expect(view.agents.find(a => a.id === 'aider')).toMatchObject({ recipe: 'pip', version: '0.86.2', latest: '0.86.2', managed: false })
     // Not installed: no version. The registry could not be asked: no newest version, and the row still exists.
     expect(view.agents.find(a => a.id === 'codex')).toMatchObject({ version: null, latest: null })
-    expect(view.agents.map(a => a.id)).not.toContain('goose')
+    expect(view.agents.find(a => a.id === 'goose')).toMatchObject({ recipe: 'binary', version: null, latest: '1.64.0', managed: false })
   })
 
   it('says why this host cannot install: npm missing, or the agents folder not writable without root', async () => {
@@ -141,6 +142,69 @@ describe('AgentInstaller.install and remove', () => {
       const m = fresh({ platform: 'darwin', arch: 'arm64' })
       expect((await rejection(new AgentInstaller(m.ports, [tool(sha256)]).install('tool'))).code).toBe('install_not_possible')
     })
+
+    const tarHeader = (name: string, body: Buffer): Buffer => {
+      const header = Buffer.alloc(512)
+      header.write(name, 0, 100, 'utf8')
+      header.write('0000755\0', 100, 8, 'ascii')
+      header.write('0000000\0', 108, 8, 'ascii')
+      header.write('0000000\0', 116, 8, 'ascii')
+      header.write(`${body.length.toString(8).padStart(11, '0')}\0`, 124, 12, 'ascii')
+      header.write('00000000000\0', 136, 12, 'ascii')
+      header.fill(0x20, 148, 156)
+      header.write('0', 156, 1, 'ascii')
+      header.write('ustar\0', 257, 6, 'ascii')
+      header.write('00', 263, 2, 'ascii')
+      let sum = 0
+      for (const byte of header) sum += byte
+      header.write(`${sum.toString(8).padStart(6, '0')}\0 `, 148, 8, 'ascii')
+      return Buffer.concat([header, body, Buffer.alloc((512 - body.length % 512) % 512)])
+    }
+    const tarGz = (files: Record<string, string>): Uint8Array => new Uint8Array(gzipSync(Buffer.concat([
+      ...Object.entries(files).map(([name, body]) => tarHeader(name, Buffer.from(body))),
+      Buffer.alloc(1024),
+    ])))
+    const archiveAgent = (archiveBytes: Uint8Array, member = 'goose', checksum = createHash('sha256').update(archiveBytes).digest('hex')): KnownAgent => ({
+      id: 'goose', label: 'Goose', command: 'goose', yoloArgs: [], homepageUrl: 'https://example.test', badge: { letter: 'G', color: '#000' },
+      install: {
+        kind: 'binary',
+        version: '1.64.0',
+        files: {
+          'linux-x64': {
+            url: 'https://example.test/goose.tar.gz',
+            sha256: checksum,
+            archive: { format: 'tar.gz', member },
+          },
+        },
+      },
+    })
+
+    it('unpacks the named member of a tar.gz download after checking the archive checksum', async () => {
+      const m = fresh()
+      const archiveBytes = tarGz({ './goose': '#!/bin/sh\necho goose-1.64.0\n', 'README.md': 'read me\n' })
+      m.downloads.set('https://example.test/goose.tar.gz', archiveBytes)
+      await new AgentInstaller(m.ports, [archiveAgent(archiveBytes)]).install('goose')
+      expect(readFileSync(join(m.prefix, 'bin', 'goose'), 'utf8')).toBe('#!/bin/sh\necho goose-1.64.0\n')
+      if (process.platform !== 'win32') expect(statSync(join(m.prefix, 'bin', 'goose')).mode & 0o111).not.toBe(0)
+      expect(existsSync(join(m.prefix, 'bin', 'goose.part'))).toBe(false)
+      await new AgentInstaller(m.ports, [archiveAgent(archiveBytes)]).remove('goose')
+      expect(existsSync(join(m.prefix, 'bin', 'goose'))).toBe(false)
+    })
+
+    it('refuses an archive without the member or a wrong archive checksum, writing nothing', async () => {
+      const m = fresh()
+      const archiveBytes = tarGz({ './other': 'not goose\n' })
+      m.downloads.set('https://example.test/goose.tar.gz', archiveBytes)
+      const missing = await rejection(new AgentInstaller(m.ports, [archiveAgent(archiveBytes)]).install('goose'))
+      expect(missing.code).toBe('install_failed')
+      expect(missing.message).toContain('goose')
+      expect(existsSync(join(m.prefix, 'bin', 'goose'))).toBe(false)
+
+      const good = tarGz({ './goose': '#!/bin/sh\n' })
+      m.downloads.set('https://example.test/goose.tar.gz', good)
+      expect((await rejection(new AgentInstaller(m.ports, [archiveAgent(good, 'goose', '0'.repeat(64))]).install('goose'))).message).toContain('checksum')
+      expect(existsSync(join(m.prefix, 'bin', 'goose'))).toBe(false)
+    })
   })
 
   it('refuses everything with install_not_possible, running nothing, when the host cannot install', async () => {
@@ -155,10 +219,10 @@ describe('AgentInstaller.install and remove', () => {
   it('refuses an unknown id and an agent that has no recipe, running nothing', async () => {
     const m = fresh()
     const installer = new AgentInstaller(m.ports)
-    for (const id of ['nope', 'goose', '', '../claude', 'claude; rm -rf ~', 'my-custom-agent']) expect((await rejection(installer.install(id))).code).toBe('unknown_agent')
-    expect((await rejection(installer.remove('goose'))).code).toBe('unknown_agent')
+    for (const id of ['nope', 'cursor', '', '../claude', 'claude; rm -rf ~', 'my-custom-agent']) expect((await rejection(installer.install(id))).code).toBe('unknown_agent')
+    expect((await rejection(installer.remove('cursor'))).code).toBe('unknown_agent')
     expect(m.calls).toEqual([])
-    expect(KNOWN_AGENTS.some(agent => agent.id === 'goose' && 'install' in agent)).toBe(false)
+    expect(KNOWN_AGENTS.some(agent => agent.id === 'goose' && 'install' in agent)).toBe(true)
   })
 
   it('runs one install at a time', async () => {
