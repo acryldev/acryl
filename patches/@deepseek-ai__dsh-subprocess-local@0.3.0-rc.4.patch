@@ -1,0 +1,12 @@
+diff --git a/lib/runner-launch-2f_K_dxk.js b/lib/runner-launch-2f_K_dxk.js
+index cc4e337f43a6b9f9fcc5975795955b5dd1f593cf..b3f2505d73694feab7ea821510a43560cbbde653 100644
+--- a/lib/runner-launch-2f_K_dxk.js
++++ b/lib/runner-launch-2f_K_dxk.js
+@@ -1382,6 +1382,7 @@ function runnerEnvironment(selection, invocation) {
+ 		...env,
+ 		[SUBPROCESS_RUNNER_ENV]: selection,
+ 		SYSTEMD_LOG_TARGET: "null",
++		...process.versions.electron === void 0 ? {} : { ELECTRON_RUN_AS_NODE: "1" },
+ 		...entry?.endsWith(".ts") === true ? { TSX_TSCONFIG_PATH: SOURCE_TSCONFIG_PATH } : {}
+ 	};
+ }
