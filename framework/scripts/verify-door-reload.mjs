@@ -391,7 +391,9 @@ export function apply(ctx: { router: { route(path: string, app: unknown): void }
   const hogs = `window.__hogs = Array.from({ length: 6 }, () => new EventSource('/api/state/extensions/events')); true`
   const saturated = () =>
     inPage(
-      `Promise.race([fetch('/health').then(() => 'answered'), new Promise((r) => setTimeout(() => r('queued'), 2500))])`,
+      // Chrome can reject the fetch outright under six held connections (TypeError: Failed to fetch) instead of queueing it; both prove the page's
+      // connections are full, and a dead host still fails the look right after.
+      `Promise.race([fetch('/health').then(() => 'answered', () => 'queued'), new Promise((r) => setTimeout(() => r('queued'), 2500))])`,
     )
   await panelCdp.send('Page.navigate', { url: `${base}/p1` })
   await until(
