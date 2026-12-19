@@ -432,8 +432,10 @@ test('spec.offers.permissions is checked by the platform rules: name, box. prefi
   ])
   const messages = validate(document).map((d) => `${d.path}: ${d.message}`)
   assert.ok(messages.some((message) => message.includes("must not start with 'box.'")))
-  assert.ok(messages.some((message) => message.includes("missing required field level")))
-  assert.ok(messages.some((message) => message.includes("must be 'watch', 'prompt', 'deploy' or 'admin'")))
+  assert.ok(messages.some((message) => message.includes('missing required field level')))
+  assert.ok(
+    messages.some((message) => message.includes("must be 'watch', 'prompt', 'deploy' or 'admin'")),
+  )
   assert.equal(accepts(document), false, 'the JSON schema refuses the same document')
 })
 

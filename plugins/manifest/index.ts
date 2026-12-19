@@ -553,7 +553,11 @@ export function validate(document: unknown, known?: Iterable<string>): Diagnosti
         add('schema-error', 'spec.offers.permissions', 'must be a list of permissions')
       else {
         if (permissions.length > MAX_PERMISSIONS)
-          add('schema-error', 'spec.offers.permissions', `must have at most ${MAX_PERMISSIONS} permissions`)
+          add(
+            'schema-error',
+            'spec.offers.permissions',
+            `must have at most ${MAX_PERMISSIONS} permissions`,
+          )
         const seen = new Set<string>()
         for (const [index, entry] of (permissions as unknown[]).entries()) {
           const path = `spec.offers.permissions[${index}]`
