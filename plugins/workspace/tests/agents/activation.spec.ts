@@ -2,6 +2,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { parse as parseJsonc } from 'jsonc-parser'
 import { parse } from 'yaml'
 import {
   AGENT_MCP_TOKEN_ENV, AgentActivation, activationNote, ensureAiderInstructions, ensureClaudeInstructions, ensureCopilotInstructions,
@@ -62,10 +63,14 @@ describe('the box model proxy note', () => {
     expect(activationNote('mistral-vibe', BOX_ENV)).toBe('Uses the box model proxy.')
     expect(activationNote('crush', BOX_ENV)).toBe('Uses the box model proxy.')
     expect(activationNote('goose', BOX_ENV)).toBe('Uses the box model proxy.')
+    expect(activationNote('cursor', BOX_ENV)).toBe('Sign in inside the box.')
+    expect(activationNote('cursor', {})).toBe('Sign in with your own account.')
+    expect(activationNote('kilo', BOX_ENV)).toBe('Uses the box model proxy.')
+    expect(activationNote('kilo', {})).toBe('Uses your own model settings.')
     expect(activationNote('gemini', {})).toBe('Sign in with your own account.')
     expect(activationNote('qwen', {})).toBe('Uses your own model settings.')
     expect(activationNote('goose', {})).toBe('Uses your own model settings.')
-    expect(activationNote('kilo', BOX_ENV)).toBeNull()
+    expect(activationNote('hermes', BOX_ENV)).toBeNull()
   })
 
   it('shows the note on Settings > Agents rows from the Host view', async () => {
@@ -76,7 +81,9 @@ describe('the box model proxy note', () => {
     expect(view.agents.find(entry => entry.id === 'claude')?.activationNote).toBe('Sign in inside the box.')
     expect(view.agents.find(entry => entry.id === 'opencode')?.activationNote).toBe('Uses the box model proxy.')
     expect(view.agents.find(entry => entry.id === 'goose')?.activationNote).toBe('Uses the box model proxy.')
-    expect(view.agents.find(entry => entry.id === 'kilo')?.activationNote).toBeNull()
+    expect(view.agents.find(entry => entry.id === 'cursor')?.activationNote).toBe('Sign in inside the box.')
+    expect(view.agents.find(entry => entry.id === 'kilo')?.activationNote).toBe('Uses the box model proxy.')
+    expect(view.agents.find(entry => entry.id === 'hermes')?.activationNote).toBeNull()
   })
 })
 
@@ -199,7 +206,7 @@ describe('starting the four acceptance agents in an app folder', () => {
     expect(config.mcp).toBeUndefined()
     expect(config.model).toBe('webbox/deepseek-flash')
     expect(await noMcp.activate('claude', appFolder())).toBeUndefined()
-    expect(await noMcp.activate('cursor', appFolder())).toBeUndefined()
+    expect(await noMcp.activate('kimi', appFolder())).toBeUndefined()
     expect(existsSync(join(root, 'app-home', 'agent-activation', 'claude-mcp.json'))).toBe(false)
   })
 })
@@ -565,5 +572,193 @@ describe('Goose activation', () => {
     const result = await activation(root, { env: { HOME: join(root, 'home'), GOOSE_PATH_ROOT: gooseRoot, ...BOX_ENV } }).activate('goose', appFolder())
     expect(result).toBeDefined()
     expect(existsSync(join(gooseRoot, 'config', 'config.yaml'))).toBe(true)
+  })
+})
+
+describe('Cursor activation', () => {
+  it('merges the ACRYL server into ~/.cursor/mcp.json and approves MCP servers for this session only', async () => {
+    const root = temp()
+    const result = await activation(root).activate('cursor', appFolder())
+    expect(result).toEqual({ args: ['--approve-mcps'], env: { [AGENT_MCP_TOKEN_ENV]: MCP.secret } })
+    const path = join(root, 'home', '.cursor', 'mcp.json')
+    const text = readFileSync(path, 'utf8')
+    expect(JSON.parse(text)).toEqual({
+      mcpServers: {
+        acryl: { url: MCP.url, headers: { Authorization: `Bearer \${env:${AGENT_MCP_TOKEN_ENV}}` } },
+      },
+    })
+    expect(text).not.toContain(MCP.secret)
+    if (process.platform !== 'win32') expect(statSync(path).mode & 0o777).toBe(0o600)
+  })
+
+  it('keeps a person\'s other Cursor servers and settings', async () => {
+    const root = temp()
+    const dir = join(root, 'home', '.cursor')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'mcp.json'), JSON.stringify({
+      mcpServers: { github: { url: 'https://example.test/mcp', headers: { Authorization: 'Bearer mine' } } },
+      other: true,
+    }))
+    await activation(root).activate('cursor', appFolder())
+    const data = JSON.parse(readFileSync(join(dir, 'mcp.json'), 'utf8'))
+    expect(data.other).toBe(true)
+    expect(data.mcpServers.github).toEqual({ url: 'https://example.test/mcp', headers: { Authorization: 'Bearer mine' } })
+    expect(data.mcpServers.acryl.url).toBe(MCP.url)
+  })
+
+  it('leaves a malformed Cursor config untouched and reports it, without approving MCP servers', async () => {
+    const root = temp()
+    const dir = join(root, 'home', '.cursor')
+    mkdirSync(dir, { recursive: true })
+    const path = join(dir, 'mcp.json')
+    writeFileSync(path, '{not json')
+    const reported: unknown[] = []
+    const result = await activation(root, { report: cause => { reported.push(cause) } }).activate('cursor', appFolder())
+    expect(result).toBeUndefined()
+    expect(readFileSync(path, 'utf8')).toBe('{not json')
+    expect(reported).toHaveLength(1)
+  })
+})
+
+describe('Kilo activation', () => {
+  type KiloConfig = {
+    model?: string
+    provider?: Record<string, Record<string, unknown>>
+    mcp?: Record<string, Record<string, unknown>>
+    theme?: string
+  }
+
+  it('writes kilo.jsonc with the box provider, model and ACRYL MCP entry, with no secret in the file', async () => {
+    const root = temp()
+    const result = await activation(root).activate('kilo', appFolder())
+    expect(result).toEqual({ args: [], env: { [AGENT_MCP_TOKEN_ENV]: MCP.secret } })
+    const path = join(root, 'home', '.config', 'kilo', 'kilo.jsonc')
+    const text = readFileSync(path, 'utf8')
+    const config = parseJsonc(text, [], { allowTrailingComma: true }) as KiloConfig
+    expect(config.model).toBe('webbox/deepseek-flash')
+    expect(config.provider?.webbox).toEqual({
+      npm: '@ai-sdk/openai-compatible',
+      env: ['DEEPSEEK_API_KEY'],
+      models: {
+        'deepseek-flash': {
+          name: 'DeepSeek Flash',
+          tool_call: true,
+          limit: { context: 128000, output: 16384 },
+        },
+      },
+      options: { baseURL: 'https://webboxes.ai/api/boxes/model/v1' },
+    })
+    expect(config.mcp?.acryl).toEqual({
+      type: 'remote',
+      url: MCP.url,
+      headers: { Authorization: `Bearer {env:${AGENT_MCP_TOKEN_ENV}}` },
+      oauth: false,
+      enabled: true,
+      timeout: 30000,
+    })
+    expect(text).not.toContain(MCP.secret)
+    if (process.platform !== 'win32') expect(statSync(path).mode & 0o777).toBe(0o600)
+  })
+
+  it('merges JSONC in place, preserving comments, trailing commas, other settings, providers and MCP servers', async () => {
+    const root = temp()
+    const dir = join(root, 'home', '.config', 'kilo')
+    mkdirSync(dir, { recursive: true })
+    const path = join(dir, 'kilo.jsonc')
+    writeFileSync(path, [
+      '{',
+      '  // keep my theme comment',
+      '  /* and this block comment */',
+      '  "theme": "dark",',
+      '  "provider": {',
+      '    "anthropic": { "options": { "apiKey": "{env:ANTHROPIC_API_KEY}" }, },',
+      '  },',
+      '  "mcp": {',
+      '    "other": { "type": "local", "command": ["my-mcp"], "enabled": true, },',
+      '  },',
+      '}',
+      '',
+    ].join('\n'))
+    await activation(root).activate('kilo', appFolder())
+    const text = readFileSync(path, 'utf8')
+    expect(text).toContain('// keep my theme comment')
+    expect(text).toContain('/* and this block comment */')
+    expect(text).toContain('"enabled": true,')
+    const config = parseJsonc(text, [], { allowTrailingComma: true }) as KiloConfig
+    expect(config.theme).toBe('dark')
+    expect(config.provider?.anthropic).toEqual({ options: { apiKey: '{env:ANTHROPIC_API_KEY}' } })
+    expect(config.provider?.webbox?.options).toEqual({ baseURL: 'https://webboxes.ai/api/boxes/model/v1' })
+    expect(config.mcp?.other).toEqual({ type: 'local', command: ['my-mcp'], enabled: true })
+    expect(config.mcp?.acryl?.url).toBe(MCP.url)
+    expect(config.model).toBe('webbox/deepseek-flash')
+    expect(text).not.toContain(MCP.secret)
+  })
+
+  it('outside a box only adds the MCP server, keeping the person\'s model and provider', async () => {
+    const root = temp()
+    const dir = join(root, 'home', '.config', 'kilo')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'kilo.jsonc'), '{\n  // mine\n  "model": "anthropic/claude",\n  "provider": { "anthropic": { "models": { "claude": { "name": "Claude" } } } },\n}\n')
+    const result = await activation(root, { env: { HOME: join(root, 'home') } }).activate('kilo', appFolder())
+    expect(result).toEqual({ args: [], env: { [AGENT_MCP_TOKEN_ENV]: MCP.secret } })
+    const text = readFileSync(join(dir, 'kilo.jsonc'), 'utf8')
+    expect(text).toContain('// mine')
+    const config = parseJsonc(text, [], { allowTrailingComma: true }) as KiloConfig
+    expect(config.model).toBe('anthropic/claude')
+    expect(config.provider?.anthropic).toEqual({ models: { claude: { name: 'Claude' } } })
+    expect(config.provider?.webbox).toBeUndefined()
+    expect(config.mcp?.acryl?.type).toBe('remote')
+  })
+
+  it('merges into an existing kilo.json when there is no kilo.jsonc', async () => {
+    const root = temp()
+    const dir = join(root, 'home', '.config', 'kilo')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'kilo.json'), '{ "model": "mine/model", "mcp": { "other": { "type": "local", "command": ["x"] } } }\n')
+    await activation(root).activate('kilo', appFolder())
+    expect(existsSync(join(dir, 'kilo.jsonc'))).toBe(false)
+    const config = parseJsonc(readFileSync(join(dir, 'kilo.json'), 'utf8')) as KiloConfig
+    expect(config.model).toBe('webbox/deepseek-flash')
+    expect(config.mcp?.other).toEqual({ type: 'local', command: ['x'] })
+    expect(config.mcp?.acryl?.url).toBe(MCP.url)
+  })
+
+  it('handles a comment-only kilo.jsonc without losing the comment', async () => {
+    const root = temp()
+    const dir = join(root, 'home', '.config', 'kilo')
+    mkdirSync(dir, { recursive: true })
+    const path = join(dir, 'kilo.jsonc')
+    writeFileSync(path, '// my kilo config\n')
+    await activation(root).activate('kilo', appFolder())
+    const text = readFileSync(path, 'utf8')
+    expect(text).toContain('// my kilo config')
+    const config = parseJsonc(text, [], { allowTrailingComma: true }) as KiloConfig
+    expect(config.mcp?.acryl?.url).toBe(MCP.url)
+  })
+
+  it('leaves a malformed or non-object Kilo config untouched and reports it', async () => {
+    const root = temp()
+    const dir = join(root, 'home', '.config', 'kilo')
+    mkdirSync(dir, { recursive: true })
+    const path = join(dir, 'kilo.jsonc')
+    writeFileSync(path, '{ "theme": "dark", ')
+    const reported: unknown[] = []
+    const result = await activation(root, { report: cause => { reported.push(cause) } }).activate('kilo', appFolder())
+    expect(result).toBeUndefined()
+    expect(readFileSync(path, 'utf8')).toBe('{ "theme": "dark", ')
+    expect(reported).toHaveLength(1)
+    writeFileSync(path, '[]')
+    const bad = await activation(root, { report: cause => { reported.push(cause) } }).activate('kilo', appFolder())
+    expect(bad).toBeUndefined()
+    expect(readFileSync(path, 'utf8')).toBe('[]')
+    expect(reported).toHaveLength(2)
+  })
+
+  it('uses XDG_CONFIG_HOME for Kilo when set', async () => {
+    const root = temp()
+    const xdg = join(root, 'xdg')
+    const result = await activation(root, { env: { HOME: join(root, 'home'), XDG_CONFIG_HOME: xdg, ...BOX_ENV } }).activate('kilo', appFolder())
+    expect(result).toBeDefined()
+    expect(existsSync(join(xdg, 'kilo', 'kilo.jsonc'))).toBe(true)
   })
 })
