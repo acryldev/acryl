@@ -1231,7 +1231,7 @@ describe('OMP activation', () => {
     const root = temp()
     const app = appFolder()
     const result = await activation(root).activate('omp', app)
-    expect(result).toEqual({ args: ['--model', 'webbox/deepseek-flash'], env: { [AGENT_MCP_TOKEN_ENV]: MCP.secret } })
+    expect(result).toEqual({ args: ['--model', 'webbox/deepseek-flash'], env: { OMP_SKIP_SETUP: '1', [AGENT_MCP_TOKEN_ENV]: MCP.secret } })
     const dir = join(root, 'home', '.omp', 'agent')
     const modelsText = readFileSync(join(dir, 'models.yml'), 'utf8')
     const models = parse(modelsText) as Record<string, any>
@@ -1288,6 +1288,7 @@ describe('OMP activation', () => {
     const home = join(outside, 'home')
     const result = await activation(outside, { env: { HOME: home } }).activate('omp', appFolder())
     expect(result).toEqual({ args: [], env: { [AGENT_MCP_TOKEN_ENV]: MCP.secret } })
+    expect(result?.env.OMP_SKIP_SETUP).toBeUndefined()
     expect(existsSync(join(home, '.omp', 'agent', 'models.yml'))).toBe(false)
     expect(existsSync(join(home, '.omp', 'agent', 'mcp.json'))).toBe(true)
   })

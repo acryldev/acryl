@@ -1088,6 +1088,7 @@ async function prepareOmp(options: AgentActivationOptions): Promise<AgentActivat
     args.push('--model', `webbox/${MODEL_PROXY_ALIAS}`)
   }
   const env: Record<string, string> = {}
+  if (root !== undefined) env.OMP_SKIP_SETUP = '1'
   if (mcp !== undefined) {
     const path = join(agentDir, 'mcp.json')
     const merged = await mergeJsonFile(path, 'OMP', options.report, data => {
