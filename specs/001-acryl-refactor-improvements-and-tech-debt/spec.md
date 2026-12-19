@@ -154,14 +154,14 @@ work.
 
 ## T107 closeout (2026-12-19): coding agent installation and activation
 
-The catalog has 33 agents (`plugins/workspace/src/agents/known-agents.ts`): 20 have an install recipe and 21 have activation (`plugins/workspace/src/agents/activation.ts`).
+The catalog has 33 agents (`plugins/workspace/src/agents/known-agents.ts`): 23 have an install recipe and 24 have activation (`plugins/workspace/src/agents/activation.ts`).
 
-- **Activated, box model proxy (13):** Pi, OpenCode, Qwen Code, Aider, Grok, Mistral Vibe, Crush, Goose, Kilo, Command Code, Cline, Continue, OpenClaw.
+- **Activated, box model proxy (16):** Pi, OpenCode, Qwen Code, Aider, Grok, Mistral Vibe, Crush, Goose, Kilo, Command Code, Cline, Continue, OpenClaw, Kimi Code, OMP, MiMo Code.
 - **Activated, sign-in model (8):** Claude, Codex, GitHub Copilot, Gemini, Amp, Droid, Auggie, Cursor. Cursor passes `--approve-mcps` only when `acryl` is the sole server in `~/.cursor/mcp.json`; with third-party servers it leaves approval to the person with a Settings note.
-- **Not activated yet (12):** Ante, OMP, Antigravity, Kimi, Hermes, MiMo Code, Trae, Kiro, Autohand Code, Codebuff, Rovo Dev and Devin; none has an install recipe yet.
-- **Nothing proven impossible.** Public documentation for the remaining agents describes instructions/MCP conventions or is open source; exact config paths still need verification for Continue (docs URL returned 404), Kimi, Hermes, Rovo Dev and Devin. Windows pip/binary installation remains unsupported (`install_not_possible`), and Cursor's all-or-nothing `--approve-mcps` is deliberately limited as above.
-- **Evidence:** slices 1-4 merged (`2a3f5c22e`, `46f8783b3`, `ba8a4bc7a`, `d17c349f1`, `ba88d4ee6`, `36e1f4e62`); slice 5 on `feat/t107-slice5-activation` (`eba8f9989`, `b9aa29675`, `536365462`); real-box proofs under `proof/t107-*.md` (agent activation, slice 2, Goose activation, Cursor/Kilo, slice 5).
-- **Next step:** slice 6 adds install recipes and activation for the remaining twelve where documented, following each agent's instruction/MCP format and using the box proxy or sign-in note by its model auth.
+- **Not activated yet (9):** Ante, Antigravity, Hermes, Trae, Kiro, Autohand Code, Codebuff (deprecated: service shut down on 2026-12-01; no Freebuff entry yet), Rovo Dev and Devin; none has an install recipe yet.
+- **Nothing proven impossible.** Public documentation for the remaining agents describes instructions/MCP conventions or is open source; exact config paths still need verification for Hermes, Rovo Dev and Devin. Windows pip/binary installation remains unsupported (`install_not_possible`), and Cursor's all-or-nothing `--approve-mcps` is deliberately limited as above. Kimi Code, OMP and MiMo Code activation is merged on branch `feat/t107-slice6a` with env-referenced MCP headers and private merged configs; ship-CLI checks and 1 GiB box memory measurements are in `proof/t107-slice6a-box-proof.md` (OMP and MiMo Code TUIs sit near the box ceiling; their headless CLIs answered at 728.8 MiB and 693.1 MiB with `oom_kill` delta 0).
+- **Evidence:** slices 1-4 merged (`2a3f5c22e`, `46f8783b3`, `ba8a4bc7a`, `d17c349f1`, `ba88d4ee6`, `36e1f4e62`); slice 5 merged on main (`1fa59d88c`); slice 6a on `feat/t107-slice6a` (`aa8620828`, `50c77c683`, `4b49313b0`); real-box proofs under `proof/t107-*.md` (agent activation, slice 2, Goose activation, Cursor/Kilo, slice 5, slice 6a).
+- **Next step:** slices 6b to 6d follow after slice 6a merges, adding recipes and activation for the remaining non-deprecated agents (Ante, Antigravity, Hermes, Trae, Kiro, Autohand Code, Rovo Dev, Devin) where documented, following each agent's shipped-CLI-verified instruction/skill and MCP format and using the box proxy or sign-in note by its model auth; Codebuff remains deprecated with no Freebuff entry yet.
 
 ## Non-goals
 
