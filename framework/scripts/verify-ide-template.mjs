@@ -1809,7 +1809,10 @@ async function checkTileInBrowser(url, origin, jar, output, mock, restartHost) {
         })()`)
       const pick = (label) =>
         evaluate(`(() => {
-          const item = [...document.querySelectorAll('[role=menuitem]')].find((candidate) => candidate.textContent.trim().startsWith(${JSON.stringify(label)}))
+          const item = [...document.querySelectorAll('[role=menuitem]')].find((candidate) => {
+            const text = candidate.textContent.trim()
+            return text === ${JSON.stringify(label)} || text.startsWith(${JSON.stringify(label)} + ' ')
+          })
           if (item === undefined) return false
           item.click()
           return true
