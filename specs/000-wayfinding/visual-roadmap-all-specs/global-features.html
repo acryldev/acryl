@@ -95,7 +95,7 @@ code{font:500 12.5px "JetBrains Mono",monospace;background:#0f0f11;padding:1px 5
 <p>We set <code>BOTS_API_ENABLED=true</code> on the all0e web app and redeploy, check that it started cleanly, and keep the rollback ready (back to false and redeploy, nothing else). We tell you here when it is done.</p>
 <h3>Part C: you, bots on</h3>
 <ol start="4">
-<li><b>Create a bot.</b> Open <a href="https://all0e.com/account/bots">all0e.com/account/bots</a>, create one named <code>Echo test</code>. Its token is shown once. Do not paste it into chat or email. Put it in a file on z370n only you write: in your own terminal run <code>ssh z370n</code>, then <code>umask 077; cat &gt; ~/.secure-upload/all0e/echo-bot-token</code>, paste the token, press Enter, then Ctrl-D. We start the echo bot on z370n from that file; it never appears in a chat.</li>
+<li><b>Create a bot.</b> Open <a href="https://all0e.com/account/bots">all0e.com/account/bots</a> and create one named <code>Echo test</code>. Nothing to copy or paste: we run the echo side ourselves with a bot on our own test account.</li>
 <li><b>Message the bot.</b> Send <code>ping</code> to Echo test. It should answer <code>ping</code> within about 10 seconds.</li>
 <li><b>Tap the button</b> in the bot's message with a button. A short notice that your press was received should appear.</li>
 </ol>
