@@ -695,8 +695,12 @@ export const FRAME_SELECTION_PATH = `${FRAME_API_PREFIX}/selection`
 export const FRAME_SELECTION_ARM_PATH = `${FRAME_API_PREFIX}/selection/arm`
 /** POST `{ session }` at a send gesture in a shared box (who is starting a turn); GET `?session=` answers `{ turns: { [turn]: name } }` (./speaker.ts). */
 export const FRAME_SPEAKER_PATH = `${FRAME_API_PREFIX}/speaker`
-/** POST `{ session }` while a named person's page is here, DELETE `?session=` when it leaves: a late speaker note may follow a turn's start. */
+/** POST `{ session, tab? }` while a named person's page is here, DELETE `?session=&tab=` when it leaves: a late speaker note may follow a turn's start. */
 export const FRAME_SPEAKER_ARM_PATH = `${FRAME_API_PREFIX}/speaker/arm`
+/** How long one speaker arm remains live without a re-arm; a crashed page's arm expires after this. */
+export const SPEAKER_ARM_TTL_MS = 60_000
+/** How often a named page re-arms its chat while it is here. */
+export const SPEAKER_ARM_REARM_MS = 30_000
 
 /** Which code the app runs: a new `generation` means the app's files were loaded again; `error` is why the last load was refused (the last good code runs on). */
 export interface AppReloadView {

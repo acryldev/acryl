@@ -6,13 +6,22 @@
  * The composer's send gesture posts the chat's id to the Host out of band (`note`), and the Host, which hears the chat's `turn/start` on
  * `session/event` (as the auto-save does), gives the newest note to that turn. The note and the prompt race to the Host from the same gesture: a
  * note up to {@link RACE_MS} before or after the turn's start belongs to it. The page arms its chat while a named person is on it, so the
- * pre-step waits briefly for a hand-off still on its way. Without a gate (a laptop: one person) nothing is noted or armed.
+ * pre-step waits briefly for a hand-off still on its way; arms expire unless the page re-arms them, so a crashed page's arm goes away. Without a
+ * gate (a laptop: one person) nothing is noted or armed.
  */
+
+import { SPEAKER_ARM_TTL_MS } from './contract.ts'
 
 /** The person a note names, as the gate told the Host. */
 export interface Speaker {
   readonly id: string | undefined
   readonly name: string
+}
+
+/** Where speaker names outlive the Host: the frame's state file (./branch-chats.ts). */
+export interface SpeakerStore {
+  load(session: string): Promise<Readonly<Record<string, string>>>
+  save(session: string, turn: number, name: string): Promise<void>
 }
 
 /** How far apart a note and its turn's start may be. */
@@ -30,20 +39,77 @@ export class TurnSpeakers {
   private readonly notes = new Map<string, { readonly at: number; readonly speaker: Speaker }>()
   private readonly waiting = new Map<string, { readonly at: number; readonly turn: number }>()
   private readonly turns = new Map<string, Map<number, Speaker>>()
-  private readonly armed = new Map<string, number>()
+  private readonly armed = new Map<string, Map<string, number>>()
+  private readonly loading = new Map<string, Promise<void>>()
+  private readonly writing = new Set<Promise<void>>()
 
-  constructor(private readonly now: () => number = Date.now) {}
+  constructor(
+    private readonly now: () => number = Date.now,
+    private readonly store?: SpeakerStore,
+    private readonly report: (cause: unknown) => void = () => {},
+  ) {}
 
-  /** A page with a named person is here: its coming send may post a note after its turn has started. */
-  arm(session: string): void {
-    this.armed.set(session, (this.armed.get(session) ?? 0) + 1)
+  /** A named page is here (identified by its presence tab): its coming send may post a note after its turn has started. */
+  arm(session: string, tab: string = ''): void {
+    const tabs = this.armed.get(session) ?? new Map<string, number>()
+    tabs.set(tab, this.now() + SPEAKER_ARM_TTL_MS)
+    this.armed.set(session, tabs)
   }
 
   /** A page left or lost its named person: one fewer late note hand-off is expected. */
-  disarm(session: string): void {
-    const count = (this.armed.get(session) ?? 0) - 1
-    if (count > 0) this.armed.set(session, count)
-    else this.armed.delete(session)
+  disarm(session: string, tab: string = ''): void {
+    const tabs = this.liveArms(session)
+    if (tabs === undefined) return
+    tabs.delete(tab)
+    if (tabs.size === 0) this.armed.delete(session)
+  }
+
+  /** Drop expired arms and return the live ones of a chat. */
+  private liveArms(session: string): Map<string, number> | undefined {
+    const tabs = this.armed.get(session)
+    if (tabs === undefined) return undefined
+    const at = this.now()
+    for (const [tab, expires] of tabs) if (expires <= at) tabs.delete(tab)
+    if (tabs.size === 0) {
+      this.armed.delete(session)
+      return undefined
+    }
+    return tabs
+  }
+
+  private isArmed(session: string): boolean {
+    return this.liveArms(session) !== undefined
+  }
+
+  /**
+   * Load the speaker names persisted for a chat into memory once; a store failure is reported and leaves what is in memory.
+   * @param session - the chat's session id.
+   * @returns when the persisted names have been read.
+   */
+  async hydrate(session: string): Promise<void> {
+    if (this.store === undefined) return
+    let pending = this.loading.get(session)
+    if (pending === undefined) {
+      pending = this.store.load(session).then((names) => {
+        for (const [key, name] of Object.entries(names)) {
+          const turn = Number(key)
+          if (!Number.isInteger(turn) || turn < 1 || typeof name !== 'string' || name === '') continue
+          if (this.turns.get(session)?.has(turn)) continue
+          this.remember(session, turn, { id: undefined, name })
+        }
+      }).catch((cause: unknown) => {
+        this.report(cause)
+      }).finally(() => {
+        this.loading.delete(session)
+      })
+      this.loading.set(session, pending)
+    }
+    await pending
+  }
+
+  /** Wait for every speaker-name write started so far. */
+  async settled(): Promise<void> {
+    await Promise.allSettled([...this.writing])
   }
 
   /** The page's send gesture: the gate's person is about to start a turn in this chat. */
@@ -84,12 +150,12 @@ export class TurnSpeakers {
   async speakerFor(session: string, turn: number, waitMs: number = SPEAKER_WAIT_MS): Promise<Speaker | undefined> {
     const immediate = this.turns.get(session)?.get(turn)
     if (immediate !== undefined) return immediate
-    if ((this.armed.get(session) ?? 0) === 0) return undefined
+    if (!this.isArmed(session)) return undefined
     if (this.waiting.get(session)?.turn !== turn) return undefined
-    const until = Date.now() + waitMs
-    while (Date.now() < until) {
+    const until = this.now() + waitMs
+    while (this.now() < until) {
       await pause(WAIT_POLL_MS)
-      if ((this.armed.get(session) ?? 0) === 0) return undefined
+      if (!this.isArmed(session)) return undefined
       const found = this.turns.get(session)?.get(turn)
       if (found !== undefined) return found
       if (this.waiting.get(session)?.turn !== turn) break
@@ -99,15 +165,33 @@ export class TurnSpeakers {
 
   /** For tests and diagnostics: how many chats are armed by a named page. */
   get armedSize(): number {
-    return this.armed.size
+    let count = 0
+    for (const session of [...this.armed.keys()]) if (this.liveArms(session) !== undefined) count += 1
+    return count
   }
 
-  private give(session: string, turn: number, speaker: Speaker): void {
+  private remember(session: string, turn: number, speaker: Speaker): void {
     let turns = this.turns.get(session)
     if (turns === undefined) this.turns.set(session, turns = new Map())
     turns.set(turn, speaker)
     if (turns.size > KEPT_TURNS) turns.delete(turns.keys().next().value as number)
   }
+
+  private give(session: string, turn: number, speaker: Speaker): void {
+    this.remember(session, turn, speaker)
+    if (this.store === undefined || speaker.name === '') return
+    const tracked = this.store.save(session, turn, speaker.name).catch((cause: unknown) => {
+      this.report(cause)
+    })
+    this.writing.add(tracked)
+    void tracked.finally(() => { this.writing.delete(tracked) })
+  }
+}
+
+/** A page's arm id (its presence tab), or '' when none was sent; undefined when it is not a page id. */
+export function armTabOf(value: unknown): string | undefined {
+  if (value === undefined) return ''
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/u.test(value) ? value : undefined
 }
 
 /** A `turn/start` session event's turn number, or undefined for any other event. */

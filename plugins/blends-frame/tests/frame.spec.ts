@@ -394,6 +394,32 @@ describe('the branch chats file', () => {
       await rm(dir, { recursive: true, force: true })
     }
   })
+
+  it('keeps speaker names per chat and turn across a restart, ignoring malformed entries', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'branch-chats-'))
+    try {
+      const file = join(dir, 'frame', 'branch-chats.json')
+      const store = createBranchChatsStore(file)
+      expect(await store.speakerNames('chat-1')).toEqual({})
+      await Promise.all([
+        store.saveSpeaker('chat-1', 1, 'Dana'),
+        store.saveSpeaker('chat-1', 2, 'Alex'),
+        store.saveSpeaker('chat-2', 1, 'Sam'),
+      ])
+      expect(await store.speakerNames('chat-1')).toEqual({ '1': 'Dana', '2': 'Alex' })
+      expect(await store.speakerNames('chat-2')).toEqual({ '1': 'Sam' })
+      expect(await createBranchChatsStore(file).speakerNames('chat-1')).toEqual({ '1': 'Dana', '2': 'Alex' })
+      await writeFile(file, JSON.stringify({ speakers: { 'chat-1': { '1': 'Dana', '0': 'Bad', '2': 7, '3': '' }, bad: 'x' } }))
+      expect(await createBranchChatsStore(file).speakerNames('chat-1')).toEqual({ '1': 'Dana' })
+      // Saving a speaker keeps the other state in the file.
+      await createBranchChatsStore(file).assign('/apps/a', 's1', 'main')
+      await createBranchChatsStore(file).saveSpeaker('chat-1', 4, 'Lee')
+      expect(await createBranchChatsStore(file).read('/apps/a')).toEqual({ chats: { s1: 'main' }, open: null })
+      expect(await createBranchChatsStore(file).speakerNames('chat-1')).toEqual({ '1': 'Dana', '4': 'Lee' })
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
 })
 
 describe('a terminal row', () => {

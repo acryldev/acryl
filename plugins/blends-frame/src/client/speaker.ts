@@ -9,12 +9,13 @@ type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 
 /**
  * Tell the Host a named person's page is here: its coming send may post a speaker note after the turn has started, and the pre-step waits
- * briefly for it only while the chat is armed.
+ * briefly for it only while the chat is armed. A page re-arms before {@link SPEAKER_ARM_TTL_MS} passes; its arm expires if it crashes.
  * @param fetcher - the page's fetch.
  * @param session - the chat the composer belongs to.
+ * @param tab - the page's presence tab id, so one page's leaving never disarms another.
  * @returns whether the Host took the note.
  */
-export async function armSpeaker(fetcher: FetchLike, session: string): Promise<boolean> {
+export async function armSpeaker(fetcher: FetchLike, session: string, tab?: string): Promise<boolean> {
   try {
     const response = await fetcher(FRAME_SPEAKER_ARM_PATH, {
       method: 'POST',
@@ -22,7 +23,7 @@ export async function armSpeaker(fetcher: FetchLike, session: string): Promise<b
       cache: 'no-store',
       keepalive: true,
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ session }),
+      body: JSON.stringify({ session, ...(tab === undefined ? {} : { tab }) }),
     })
     return response.ok
   } catch {
@@ -31,14 +32,16 @@ export async function armSpeaker(fetcher: FetchLike, session: string): Promise<b
 }
 
 /**
- * Tell the Host a named person's page left: no late speaker note is expected for this chat.
+ * Tell the Host a named person's page left: no late speaker note is expected from this page.
  * @param fetcher - the page's fetch.
  * @param session - the chat the composer belonged to.
+ * @param tab - the page's presence tab id.
  * @returns whether the Host took the note.
  */
-export async function disarmSpeaker(fetcher: FetchLike, session: string): Promise<boolean> {
+export async function disarmSpeaker(fetcher: FetchLike, session: string, tab?: string): Promise<boolean> {
   try {
-    const response = await fetcher(`${FRAME_SPEAKER_ARM_PATH}?session=${encodeURIComponent(session)}`, {
+    const query = `session=${encodeURIComponent(session)}${tab === undefined ? '' : `&tab=${encodeURIComponent(tab)}`}`
+    const response = await fetcher(`${FRAME_SPEAKER_ARM_PATH}?${query}`, {
       method: 'DELETE',
       credentials: 'same-origin',
       cache: 'no-store',

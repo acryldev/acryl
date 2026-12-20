@@ -1,9 +1,11 @@
 /**
- * Which branch each chat was opened on, and which chats are open, kept in the app's ACRYL home (`<home>/frame/branch-chats.json`), keyed by the
- * app's folder. The frame reads it to list each branch's own chats; without it every chat would look like the checked-out branch's. A chat is open
- * while it has a tab or is on screen (docs/design/blends-frame-mockup.html: the left panel lists only what is open); the rest are closed and wait in
- * the chat's History. The set of open chats is absent until the frame first decides it (an app with many chats opens with only the latest per
- * branch open). Writes are serialized and atomic, so a frame and its page never read half a file.
+ * Which branch each chat was opened on, which chats are open, and who asked each turn of a chat, kept in the app's ACRYL home
+ * (`<home>/frame/branch-chats.json`), keyed by the app's folder for branches/open and by the session id for speakers. The frame reads it to list
+ * each branch's own chats; without it every chat would look like the checked-out branch's. A chat is open while it has a tab or is on screen
+ * (docs/design/blends-frame-mockup.html: the left panel lists only what is open); the rest are closed and wait in the chat's History. The set of
+ * open chats is absent until the frame first decides it (an app with many chats opens with only the latest per branch open). Speaker names keep
+ * the "Asked by" row and the agent's speaker context after a Host restart. Writes are serialized and atomic, so a frame and its page never read
+ * half a file.
  */
 
 import { randomBytes } from 'node:crypto'
@@ -21,9 +23,16 @@ type Roots = Record<string, Record<string, string>>
 /** The chats that are open, by the app folder; an app folder without an entry has not decided yet. */
 type OpenSets = Record<string, string[]>
 
+/** Speaker names by chat session and turn number (as a decimal string in the file). */
+type Speakers = Record<string, Record<string, string>>
+
+/** Turns kept per chat in the file; older ones are dropped. */
+const SPEAKER_TURNS_LIMIT = 500
+
 interface Contents {
   readonly roots: Roots
   readonly open: OpenSets
+  readonly speakers: Speakers
 }
 
 /** What the frame reads for an app folder. */
@@ -43,9 +52,9 @@ export function parseBranchChatsFile(text: string): Contents {
   try {
     value = JSON.parse(text)
   } catch {
-    return { roots: {}, open: {} }
+    return { roots: {}, open: {}, speakers: {} }
   }
-  if (!isRecord(value)) return { roots: {}, open: {} }
+  if (!isRecord(value)) return { roots: {}, open: {}, speakers: {} }
   const roots: Roots = {}
   if (isRecord(value.roots)) {
     for (const [root, chats] of Object.entries(value.roots)) {
@@ -63,7 +72,18 @@ export function parseBranchChatsFile(text: string): Contents {
       if (Array.isArray(ids)) open[root] = ids.filter((id): id is string => typeof id === 'string' && id !== '')
     }
   }
-  return { roots, open }
+  const speakers: Speakers = {}
+  if (isRecord(value.speakers)) {
+    for (const [session, turns] of Object.entries(value.speakers)) {
+      if (session === '' || !isRecord(turns)) continue
+      const kept: Record<string, string> = {}
+      for (const [turn, name] of Object.entries(turns)) {
+        if (/^[1-9][0-9]*$/u.test(turn) && typeof name === 'string' && name !== '') kept[turn] = name
+      }
+      if (Object.keys(kept).length > 0) speakers[session] = kept
+    }
+  }
+  return { roots, open, speakers }
 }
 
 export interface BranchChatsStore {
@@ -75,6 +95,10 @@ export interface BranchChatsStore {
   setOpen(root: string, id: string, open: boolean): Promise<void>
   /** Decide which chats are open, once: a set that already exists is kept (another page decided first). @returns whether this call decided it. */
   initOpen(root: string, ids: readonly string[]): Promise<boolean>
+  /** The persisted speaker names of a chat, by turn number as a decimal string. */
+  speakerNames(session: string): Promise<Record<string, string>>
+  /** Remember who asked one turn of a chat; keeps at most {@link SPEAKER_TURNS_LIMIT} turns per chat. */
+  saveSpeaker(session: string, turn: number, name: string): Promise<void>
 }
 
 export function createBranchChatsStore(path: string): BranchChatsStore {
@@ -89,7 +113,7 @@ export function createBranchChatsStore(path: string): BranchChatsStore {
     try {
       return parseBranchChatsFile(await readFile(path, 'utf8'))
     } catch (cause) {
-      if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ENOENT') return { roots: {}, open: {} }
+      if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ENOENT') return { roots: {}, open: {}, speakers: {} }
       throw cause
     }
   }
@@ -129,6 +153,22 @@ export function createBranchChatsStore(path: string): BranchChatsStore {
         if (contents.open[root] !== undefined) return false
         await save({ ...contents, open: { ...contents.open, [root]: [...new Set(ids)] } })
         return true
+      })
+    },
+    speakerNames(session) {
+      return exclusive(async () => {
+        const contents = await load()
+        return { ...(contents.speakers[session] ?? {}) }
+      })
+    },
+    saveSpeaker(session, turn, name) {
+      return exclusive(async () => {
+        if (session === '' || !Number.isInteger(turn) || turn < 1 || name === '') return
+        const contents = await load()
+        const turns: Record<string, string> = { ...(contents.speakers[session] ?? {}), [String(turn)]: name }
+        const keys = Object.keys(turns).sort((a, b) => Number(a) - Number(b))
+        for (const old of keys.slice(0, Math.max(0, keys.length - SPEAKER_TURNS_LIMIT))) delete turns[old]
+        await save({ ...contents, speakers: { ...contents.speakers, [session]: turns } })
       })
     },
   }

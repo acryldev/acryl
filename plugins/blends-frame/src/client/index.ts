@@ -707,6 +707,7 @@ export function apply(ctx: ClientContext): void {
             sessionId,
             named: () => presence.getSnapshot().me?.name != null,
             subscribe: listener => presence.subscribe(listener),
+            tab: presence.tab,
             draft: () => (actx === undefined ? undefined : actx.get('conversation')?.input.for(actx)?.state.getSnapshot().draft),
           }
         },

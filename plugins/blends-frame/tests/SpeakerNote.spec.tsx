@@ -7,9 +7,11 @@ import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SpeakerNote } from '../src/client/SpeakerNote.tsx'
 import { armSpeaker, disarmSpeaker, noteSpeaker } from '../src/client/speaker.ts'
+import { SPEAKER_ARM_REARM_MS } from '../src/contract.ts'
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   document.body.innerHTML = ''
@@ -53,12 +55,16 @@ describe('the speaker note requests', () => {
       return new Response(null, { status: 202 })
     }
     expect(await armSpeaker(fetcher, 'chat-1')).toBe(true)
+    expect(await armSpeaker(fetcher, 'chat-1', 'page-a')).toBe(true)
     expect(await noteSpeaker(fetcher, 'chat-1')).toBe(true)
     expect(await disarmSpeaker(fetcher, 'chat-1')).toBe(true)
+    expect(await disarmSpeaker(fetcher, 'chat-1', 'page-a')).toBe(true)
     expect(calls).toEqual([
       { url: '/api/acryl-blends-frame/speaker/arm', method: 'POST', body: { session: 'chat-1' }, keepalive: true },
+      { url: '/api/acryl-blends-frame/speaker/arm', method: 'POST', body: { session: 'chat-1', tab: 'page-a' }, keepalive: true },
       { url: '/api/acryl-blends-frame/speaker', method: 'POST', body: { session: 'chat-1' }, keepalive: true },
       { url: '/api/acryl-blends-frame/speaker/arm?session=chat-1', method: 'DELETE', body: undefined, keepalive: true },
+      { url: '/api/acryl-blends-frame/speaker/arm?session=chat-1&tab=page-a', method: 'DELETE', body: undefined, keepalive: true },
     ])
   })
 
@@ -93,6 +99,23 @@ describe('SpeakerNote', () => {
     await vi.waitFor(() => expect(callsTo(fetchMock, '/api/acryl-blends-frame/speaker/arm').length).toBeGreaterThanOrEqual(3))
     view.unmount()
     await vi.waitFor(() => expect(callsTo(fetchMock, '/api/acryl-blends-frame/speaker/arm').filter(([, init]) => init?.method === 'DELETE').length).toBe(2))
+  })
+
+  it('re-arms before the arm expires while the named person stays, with its tab', async () => {
+    vi.useFakeTimers()
+    const fetchMock = mockFetch()
+    const store = namedStore('Dana')
+    render(<SpeakerNote sessionId="chat-1" tab="page-a" named={store.named} subscribe={store.subscribe} draft={() => 'hello'} />)
+    await act(async () => { await Promise.resolve() })
+    const arms = () => callsTo(fetchMock, '/api/acryl-blends-frame/speaker/arm')
+    const posts = () => arms().filter(([, init]) => init?.method === 'POST')
+    expect(posts()).toHaveLength(1)
+    expect(posts()[0]?.[1]).toMatchObject({ body: JSON.stringify({ session: 'chat-1', tab: 'page-a' }) })
+    await act(async () => { vi.advanceTimersByTime(SPEAKER_ARM_REARM_MS); await Promise.resolve() })
+    expect(posts()).toHaveLength(2)
+    await act(async () => { vi.advanceTimersByTime(SPEAKER_ARM_REARM_MS); await Promise.resolve() })
+    expect(posts()).toHaveLength(3)
+    expect(arms().filter(([, init]) => init?.method === 'DELETE')).toHaveLength(0)
   })
 
   it('posts the note on Enter and the primary button, and leaves other gestures and slash commands alone', async () => {

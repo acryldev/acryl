@@ -88,6 +88,14 @@ already has many chats opens with only one per branch and the rest in History. A
 DSH moves its main view in steps and finishes a move it started even when something else moved the view meanwhile, so the frame asks for a chat only
 after the call that told it has ended, asks once while that move is on its way, and never from inside DSH's start-up.
 
+## Who asked each turn
+
+In a shared box a named person's page posts a speaker note at the send gesture (`/api/acryl-blends-frame/speaker`) and keeps its chat armed with
+a 30-second heartbeat (`/api/acryl-blends-frame/speaker/arm`); an arm expires after 60 seconds, so a page that crashes does not leave turns
+waiting. The Host pairs the note with the chat's next `turn/start` (`Asked by <name>` under the answer) and the `agent/pre-step` listener
+appends the speaker to the agent's context. Names are kept in the same frame state file (`branch-chats.json`, `speakers`, at most 500 turns per
+chat), so the row and the context survive a Host restart.
+
 ## The canvas shows what the files say
 
 The app's code runs in the dev host (`npm run dev`), and the host loads it once. So that a version the person goes back to, a file the chat wrote, a

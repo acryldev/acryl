@@ -21,7 +21,7 @@ import { INVALID_JSON, jsonBody, ownPage, privateApi, readJson } from '@acryldev
 import { currentPerson } from '@acryldev/node-server/person'
 import { Presence, validAgent, validTab } from './presence.ts'
 import { parseSessionEvents } from './session-share.ts'
-import { startedTurn, TurnSpeakers } from './speaker.ts'
+import { armTabOf, startedTurn, TurnSpeakers } from './speaker.ts'
 import { installSpeakerContext } from './speaker-context.ts'
 import { storeRootOf } from '@acryldev/plugin-hub-core'
 import { GitRunner, Versions } from '@acryldev/versions'
@@ -886,15 +886,20 @@ export function frameRoutes({ state, report = () => {}, plugins, graph, feedback
     // A named person's page is here: its coming send may post a speaker note after its turn has started, so the pre-step waits for it briefly
     // (./speaker-context.ts).
     app.post(FRAME_SPEAKER_ARM_PATH, ownPage, jsonBody(), async (c) => {
-      const session = sessionOf(await readJson(c))
+      const body = await readJson(c)
+      const session = sessionOf(body)
       if (session === undefined) return c.json(error('the note needs its chat'), 400)
-      speakers.arm(session)
+      const tab = armTabOf(body !== null && typeof body === 'object' ? (body as { tab?: unknown }).tab : undefined)
+      if (tab === undefined) return c.json(error('the arm tab is not a page id'), 400)
+      speakers.arm(session, tab)
       return c.json({ ok: true }, 202)
     })
     app.delete(FRAME_SPEAKER_ARM_PATH, ownPage, (c) => {
       const session = sessionOf({ session: c.req.query('session') })
       if (session === undefined) return c.json(error('the note needs its chat'), 400)
-      speakers.disarm(session)
+      const tab = armTabOf(c.req.query('tab'))
+      if (tab === undefined) return c.json(error('the arm tab is not a page id'), 400)
+      speakers.disarm(session, tab)
       return c.json({ ok: true }, 202)
     })
     // The composer's send gesture in a shared box: the gate's person is about to start a turn in this chat. Nothing to note without a gate.
@@ -905,10 +910,11 @@ export function frameRoutes({ state, report = () => {}, plugins, graph, feedback
       if (person?.name !== undefined) speakers.note(session, { id: person.id, name: person.name })
       return c.json({ ok: true }, 202)
     })
-    // Who asked each turn of a chat, for the line under its answers.
-    app.get(FRAME_SPEAKER_PATH, ownPage, (c) => {
+    // Who asked each turn of a chat, for the line under its answers; persisted names load after a Host restart.
+    app.get(FRAME_SPEAKER_PATH, ownPage, async (c) => {
       const session = c.req.query('session')
       if (session === undefined || session === '') return c.json(error('which chat?'), 400)
+      await speakers.hydrate(session)
       return c.json({ turns: speakers.of(session) })
     })
   }
@@ -1201,8 +1207,12 @@ export function apply(ctx: Context, config: FrameConfig = {}): void {
       report,
     })
     // DSH announces every event of every chat session here; `workspace/changes` is the one that says a turn changed files.
-    // Who asked each turn in a shared box (./speaker.ts): noted at the send gesture, given to the chat's next turn/start.
-    const speakers = new TurnSpeakers()
+    // Who asked each turn in a shared box (./speaker.ts): noted at the send gesture, given to the chat's next turn/start, and kept in the frame's
+    // state file so the name survives a Host restart.
+    const speakers = new TurnSpeakers(Date.now, {
+      load: session => chatsFile.speakerNames(session),
+      save: (session, turn, name) => chatsFile.saveSpeaker(session, turn, name),
+    }, report)
     const stopListening = (ctx as unknown as SessionEvents).on('session/event', (session, event) => {
       autoSave.observe(session.id, event)
       const turn = startedTurn(event)
@@ -1329,7 +1339,7 @@ export function apply(ctx: Context, config: FrameConfig = {}): void {
       stopOutwardGuard()
       stopWatching()
       clearInterval(presenceSweep)
-      void autoSave.settled().then(() => git.dispose())
+      void Promise.allSettled([autoSave.settled(), speakers.settled()]).then(() => git.dispose())
     }
   }, '@acryldev/blends-frame: git runner and state route')
 }
