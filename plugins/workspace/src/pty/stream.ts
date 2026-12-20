@@ -17,6 +17,8 @@ import type { WorkspacePtyRegistry } from './service.ts'
 
 /** Output is sent in batches this far apart, so a burst of small writes becomes one frame. */
 const BATCH_MS = 4
+/** Distinguishes the driving views attached to one terminal so each view's size is kept apart. */
+let nextView = 0
 /** When the socket already holds this much unsent data, wait instead of piling on. */
 const BACKPRESSURE_BYTES = 1024 * 1024
 /** A client this far behind is dropped; it reconnects and resumes from its cursor. */
@@ -32,6 +34,8 @@ const validAttach: MiddlewareHandler = async (c, next) => {
 
 /** One open view of session `id`, from cursor `since`: the replay, then live output; its input is written to the session. */
 function attach(registry: WorkspacePtyRegistry, id: string, since: number, watchOnly = false): WSEvents {
+  // Every driving view has its own size in the shared terminal; a watcher never resizes and never constrains it.
+  const view = `view-${String(++nextView)}`
   let subscription: ReturnType<WorkspacePtyRegistry['subscribe']> | undefined
   let pending = ''
   let pendingCursor = 0
@@ -79,7 +83,7 @@ function attach(registry: WorkspacePtyRegistry, id: string, since: number, watch
       if (message === null) { ws.close(1008, 'invalid message'); return }
       try {
         if (message.t === 'in') registry.write(id, message.data)
-        else registry.resize(id, message.cols, message.rows)
+        else registry.resizeView(id, view, message.cols, message.rows)
       } catch {
         // The process already exited; the exit message has been or will be sent.
       }
@@ -87,6 +91,7 @@ function attach(registry: WorkspacePtyRegistry, id: string, since: number, watch
     onClose() {
       if (timer !== undefined) clearTimeout(timer)
       subscription?.dispose()
+      if (!watchOnly) registry.releaseView(id, view)
     },
   }
 }

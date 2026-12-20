@@ -187,6 +187,10 @@ interface LiveSession {
   status: WorkspacePtyStatus
   readonly scrollback: Scrollback
   readonly screen: ScreenModel
+  /** The terminal's current size, applied to the process and the screen. */
+  size: { readonly cols: number; readonly rows: number }
+  /** The size each driving view last asked for; the terminal fits the smallest of them. */
+  readonly views: Map<string, { readonly cols: number; readonly rows: number }>
   readonly listeners: Set<(event: WorkspacePtyEvent) => void>
   exitCode: number | null
   error: string | null
@@ -336,6 +340,8 @@ export class WorkspacePtyRegistry {
       status: 'running',
       scrollback: new Scrollback(),
       screen: new ScreenModel(cols, rows),
+      size: { cols, rows },
+      views: new Map(),
       listeners: new Set(),
       exitCode: null,
       error: null,
@@ -393,12 +399,47 @@ export class WorkspacePtyRegistry {
     session.process.write(data)
   }
 
-  /** Resize one live terminal. */
+  /** Resize one live terminal directly (the HTTP resize route); active stream views do not constrain it. */
   resize(id: string, cols: number, rows: number): void {
     const session = this.require(id)
     if (session.status !== 'running') return
-    session.process.resize(cols, rows)
-    session.screen.resize(cols, rows)
+    this.applySize(session, { cols, rows })
+  }
+
+  /** Resize one live terminal from one driving view: the terminal fits the smallest size any driving view asks for. */
+  resizeView(id: string, view: string, cols: number, rows: number): void {
+    const session = this.require(id)
+    if (session.status !== 'running') return
+    const previous = session.views.get(view)
+    if (previous?.cols === cols && previous.rows === rows) return
+    session.views.set(view, { cols, rows })
+    this.applySize(session, this.effectiveSize(session))
+  }
+
+  /** A driving view left: the terminal grows back to the smallest size among the driving views that remain. */
+  releaseView(id: string, view: string): void {
+    const session = this.sessions.get(id)
+    if (session === undefined || !session.views.delete(view)) return
+    if (session.status !== 'running' || session.views.size === 0) return
+    this.applySize(session, this.effectiveSize(session))
+  }
+
+  private effectiveSize(session: LiveSession): { readonly cols: number; readonly rows: number } {
+    if (session.views.size === 0) return session.size
+    let cols = Number.POSITIVE_INFINITY
+    let rows = Number.POSITIVE_INFINITY
+    for (const size of session.views.values()) {
+      cols = Math.min(cols, size.cols)
+      rows = Math.min(rows, size.rows)
+    }
+    return { cols, rows }
+  }
+
+  private applySize(session: LiveSession, size: { readonly cols: number; readonly rows: number }): void {
+    if (session.size.cols === size.cols && session.size.rows === size.rows) return
+    session.size = size
+    session.process.resize(size.cols, size.rows)
+    session.screen.resize(size.cols, size.rows)
   }
 
   /**

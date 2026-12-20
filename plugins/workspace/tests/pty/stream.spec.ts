@@ -146,6 +146,35 @@ describe('terminal stream', () => {
     watcher.ws.close()
   })
 
+  it('fits a shared terminal to the smallest driving view and follows the remaining drivers when one leaves', async () => {
+    const first = await open('id=pty_test&since=0')
+    const second = await open('id=pty_test&since=0')
+    const watcher = await open('id=pty_test&since=0', { origin }, WORKSPACE_PTY_WATCH_PATH)
+    first.ws.send(JSON.stringify({ t: 'resize', cols: 100, rows: 30 }))
+    await until(() => process.sizes.length === 1)
+    second.ws.send(JSON.stringify({ t: 'resize', cols: 80, rows: 24 }))
+    await until(() => process.sizes.length === 2)
+    // A watcher never constrains the terminal, and a larger resize from one driver does not grow it past the smallest.
+    watcher.ws.send(JSON.stringify({ t: 'resize', cols: 20, rows: 5 }))
+    first.ws.send(JSON.stringify({ t: 'resize', cols: 120, rows: 40 }))
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(process.sizes).toEqual([[100, 30], [80, 24]])
+    second.ws.send(JSON.stringify({ t: 'resize', cols: 90, rows: 20 }))
+    await until(() => process.sizes.length === 3)
+    expect(process.sizes[2]).toEqual([90, 20])
+    const secondClosed = new Promise<void>(resolve => second.ws.once('close', () => resolve()))
+    second.ws.close()
+    await secondClosed
+    await until(() => process.sizes.length === 4)
+    expect(process.sizes[3]).toEqual([120, 40])
+    const firstClosed = new Promise<void>(resolve => first.ws.once('close', () => resolve()))
+    first.ws.close()
+    await firstClosed
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(process.sizes).toEqual([[100, 30], [80, 24], [90, 20], [120, 40]])
+    watcher.ws.close()
+  })
+
   it('reports the exit, also to a client that attaches after it', async () => {
     const first = await open('id=pty_test&since=0')
     process.finish(3)
