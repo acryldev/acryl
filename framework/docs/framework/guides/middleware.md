@@ -249,5 +249,4 @@ This works because each `.use()` call returns a new Acryl instance with the merg
 
 Built-in middleware does not depend on external modules, but third-party middleware can depend on third-party libraries. So with them, we may make a more complex application.
 
-We can explore a variety of third-party middleware.
-For example, we have GraphQL Server Middleware, Sentry Middleware, Firebase Auth Middleware, and others.
+There is no registry of third-party middleware for Acryl yet: see [Third-party Middleware](../middleware/third-party.md). Middleware is an ordinary function, so any function with the shape `(c, next) => Promise<void>` works, and so does a package that exports one.
