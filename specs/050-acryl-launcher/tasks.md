@@ -13,7 +13,7 @@ Design first: the owner reviewed `design/launcher.html` and answered Q1-Q3 on 20
   State 2026-11-12: eight journeys (all but the model one, T010) and the session in `plugins/acryl-launcher`, each journey walked headless
   to its command (tests/session.test.mjs). A journey ends in the `acryl` command itself, so the app it makes is the app `acryl new` makes by
   construction; the session runs nothing, so a cancelled step has no process. Open: the Cordis `launcher` service, built with T004.
-- [x] T003 [terminal] The terminal face with `pi-tui` and `acryl-ui-tui`, opened by the command Q1 decides; arrows, Enter, Esc back, Ctrl-C
+- [ ] T003 [terminal] The terminal face with `pi-tui` and `acryl-ui-tui`, opened by the command Q1 decides; arrows, Enter, Esc back, Ctrl-C
   cancel; works at 80 columns and in light and dark terminals.
   Done when: a pseudo-terminal test drives "create an app" with Enter only and gets a running app; the same on Windows Terminal and on
   Ubuntu.
