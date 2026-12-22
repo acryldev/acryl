@@ -65,7 +65,14 @@ export async function captureSystemPrompt(ctx: Context, options: CaptureSystemPr
     await Promise.race([done, new Promise(resolve => setTimeout(resolve, 60_000))])
   } finally {
     await bridge.dispose()
-    rmSync(workspace, { recursive: true, force: true })
+    try {
+      rmSync(workspace, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    } catch (cause) {
+      const code = (cause as { code?: string }).code
+      if (process.platform !== 'win32' || (code !== 'EPERM' && code !== 'EBUSY')) throw cause
+      // Windows keeps the folder open while the engine host that used it is alive; remove it when the host is disposed.
+      try { ctx.effect(() => () => rmSync(workspace, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })) } catch { /* best effort */ }
+    }
   }
   const replacements: Array<[string, string]> = [[workspace, '<workspace>'], ...(options.scrub ?? [])]
   const scrub = (text: string): string => replacements.reduce((acc, [from, to]) => (from === '' ? acc : acc.replaceAll(from, to)), text)

@@ -12,6 +12,14 @@
     "hash": "e3b0c44298fc"
   },
   {
+    "name": "plan:status",
+    "hash": "e3b0c44298fc"
+  },
+  {
+    "name": "team:policy",
+    "hash": "e3b0c44298fc"
+  },
+  {
     "name": "context:file-reference",
     "hash": "63738afd0d9f"
   },
@@ -21,15 +29,19 @@
   },
   {
     "name": "tool:read",
-    "hash": "4a23d2ec84aa"
+    "hash": "ee251f881398"
   },
   {
     "name": "tool:write",
-    "hash": "06221af32d81"
+    "hash": "71257a6974fe"
   },
   {
     "name": "tool:edit",
-    "hash": "89df623d3529"
+    "hash": "3f476ce7300f"
+  },
+  {
+    "name": "tool:apply_patch",
+    "hash": "b967e90447e5"
   },
   {
     "name": "tool:glob",
@@ -45,7 +57,7 @@
   },
   {
     "name": "tool:web_search",
-    "hash": "4142c297778f"
+    "hash": "e3b0c44298fc"
   },
   {
     "name": "tool:web_fetch",
@@ -56,16 +68,20 @@
     "hash": "ebf10b6ae984"
   },
   {
+    "name": "tool:schedule",
+    "hash": "39784a2a5587"
+  },
+  {
     "name": "tool:workflow",
     "hash": "4e6240cecbf5"
   },
   {
     "name": "tool:subagent",
-    "hash": "7f02d244c70b"
+    "hash": "27d4840de2f6"
   },
   {
-    "name": "tool:subagent_fork",
-    "hash": "762559ae5281"
+    "name": "computer-use:dsh-cua",
+    "hash": "353a3c12e9d4"
   },
   {
     "name": "mcp-resource-servers",
@@ -73,18 +89,18 @@
   },
   {
     "name": "ui:deliverable-file-references",
-    "hash": "e8a2eb8da7f6"
+    "hash": "b053ff208ef4"
   },
   {
     "name": "harness:source",
-    "hash": "87454d47e42c"
+    "hash": "cacb12df4455"
   },
   {
     "name": "app:web-surface",
-    "hash": "103429ae00b5"
+    "hash": "7496863f7f81"
   },
   {
     "name": "deployment:persona-suffix",
-    "hash": "3484a8eb5011"
+    "hash": "e3b0c44298fc"
   }
 ]
