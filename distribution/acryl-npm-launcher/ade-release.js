@@ -3,7 +3,7 @@
 // Any refusal (no asset for this OS/CPU, no digest, download or unpack failure, hash mismatch) falls back to source.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -63,12 +63,17 @@ function ran(run, command, args, options) {
   return result
 }
 
-/** Unpack the verified asset into `<home>/ade` and return the app's source root and window executable. */
+/** Unpack the verified asset into `<home>/ade.next`, then swap it into `<home>/ade` only after its layout checks pass. */
 export function installAdeArchive({ home, platform = process.platform, archive, run = defaultRun }) {
   const folder = join(home, MANAGED.ade.folder)
-  rmSync(folder, { recursive: true, force: true })
-  mkdirSync(folder, { recursive: true })
+  const staging = join(home, `${MANAGED.ade.folder}.next`)
+  const previous = join(home, `${MANAGED.ade.folder}.prev`)
+  rmSync(staging, { recursive: true, force: true })
+  rmSync(previous, { recursive: true, force: true })
+  mkdirSync(staging, { recursive: true })
   try {
+    let root
+    let gui
     if (platform === 'darwin') {
       const mount = join(home, '.ade-mount')
       rmSync(mount, { recursive: true, force: true })
@@ -77,36 +82,45 @@ export function installAdeArchive({ home, platform = process.platform, archive, 
       try {
         const app = readdirSync(mount).find(name => name.endsWith('.app'))
         if (app === undefined) throw new Error('the ACRYL ADE disk image has no .app')
-        ran(run, 'ditto', [join(mount, app), join(folder, app)])
+        ran(run, 'ditto', [join(mount, app), join(staging, app)])
       } finally {
         run('hdiutil', ['detach', '-quiet', mount])
         rmSync(mount, { recursive: true, force: true })
       }
-      const app = readdirSync(folder).find(name => name.endsWith('.app'))
+      const app = readdirSync(staging).find(name => name.endsWith('.app'))
       if (app === undefined) throw new Error('the ACRYL ADE app was not copied')
-      const macos = join(folder, app, 'Contents', 'MacOS')
-      const gui = readdirSync(macos).map(name => join(macos, name)).find(path => statSync(path).isFile())
-      const root = join(folder, app, 'Contents', 'Resources', 'app')
-      if (gui === undefined || !existsSync(join(root, 'scripts', 'ide-host.mjs'))) throw new Error('the ACRYL ADE app has an unexpected layout')
-      return { root, gui }
+      const macos = join(staging, app, 'Contents', 'MacOS')
+      const exe = readdirSync(macos).find(name => statSync(join(macos, name)).isFile())
+      if (exe === undefined || !existsSync(join(staging, app, 'Contents', 'Resources', 'app', 'scripts', 'ide-host.mjs'))) throw new Error('the ACRYL ADE app has an unexpected layout')
+      root = join(folder, app, 'Contents', 'Resources', 'app')
+      gui = join(folder, app, 'Contents', 'MacOS', exe)
+    } else if (platform === 'linux') {
+      ran(run, 'tar', ['-xzf', archive, '-C', staging])
+      if (!existsSync(join(staging, 'acryl-ade', 'lib', 'resources', 'app', 'scripts', 'ide-host.mjs')) || !existsSync(join(staging, 'acryl-ade', 'acryl-ade'))) throw new Error('the ACRYL ADE archive has an unexpected layout')
+      root = join(folder, 'acryl-ade', 'lib', 'resources', 'app')
+      gui = join(folder, 'acryl-ade', 'acryl-ade')
+    } else if (platform === 'win32') {
+      ran(run, archive, ['/S', `/D=${staging}`])
+      const exe = readdirSync(staging).find(name => name.endsWith('.exe'))
+      if (exe === undefined || !existsSync(join(staging, 'resources', 'app', 'scripts', 'ide-host.mjs'))) throw new Error('the ACRYL ADE installer has an unexpected layout')
+      root = join(folder, 'resources', 'app')
+      gui = join(folder, exe)
+    } else {
+      throw new Error(`ACRYL ADE has no prebuilt app for ${platform}`)
     }
-    if (platform === 'linux') {
-      ran(run, 'tar', ['-xzf', archive, '-C', folder])
-      const root = join(folder, 'acryl-ade', 'lib', 'resources', 'app')
-      const gui = join(folder, 'acryl-ade', 'acryl-ade')
-      if (!existsSync(join(root, 'scripts', 'ide-host.mjs')) || !existsSync(gui)) throw new Error('the ACRYL ADE archive has an unexpected layout')
-      return { root, gui }
+    if (existsSync(folder)) renameSync(folder, previous)
+    try {
+      renameSync(staging, folder)
+    } catch (cause) {
+      if (existsSync(previous) && !existsSync(folder)) renameSync(previous, folder)
+      throw cause
     }
-    if (platform === 'win32') {
-      ran(run, archive, ['/S', `/D=${folder}`])
-      const gui = readdirSync(folder).filter(name => name.endsWith('.exe')).map(name => join(folder, name))[0]
-      const root = join(folder, 'resources', 'app')
-      if (gui === undefined || !existsSync(join(root, 'scripts', 'ide-host.mjs'))) throw new Error('the ACRYL ADE installer has an unexpected layout')
-      return { root, gui }
-    }
-    throw new Error(`ACRYL ADE has no prebuilt app for ${platform}`)
+    return { root, gui, previous }
   } catch (cause) {
-    rmSync(folder, { recursive: true, force: true })
+    rmSync(staging, { recursive: true, force: true })
+    if (existsSync(previous) && !existsSync(folder)) {
+      try { renameSync(previous, folder) } catch { /* keep the root cause */ }
+    }
     throw cause
   }
 }
@@ -117,6 +131,7 @@ export async function ensurePrebuiltAde({
   fetchRelease = () => defaultFetchRelease(), download = defaultDownload, installArchive = installAdeArchive, run = defaultRun, say = () => {},
 }) {
   const hadPrebuilt = readPrebuiltAde(home) !== undefined
+  let pendingPrevious
   try {
     const release = await fetchRelease()
     const selected = selectAdeAsset(release, { platform, arch })
@@ -135,15 +150,24 @@ export async function ensurePrebuiltAde({
       return { ok: false, reason: `the downloaded ${selected.name} did not match the release sha256 (expected ${selected.digest}, got ${actual || '(no file)'}); the download was removed` }
     }
     say(`verified ${selected.name} against the release asset digest (sha256 ${selected.digest})`)
-    const { root, gui } = installArchive({ home, platform, archive, run })
+    const { root, gui, previous } = installArchive({ home, platform, archive, run })
+    pendingPrevious = typeof previous === 'string' ? previous : undefined
     rmSync(archive, { force: true })
     const marker = { version: selected.version, asset: selected.name, digest: selected.digest, root, gui }
     const folder = join(home, MANAGED.ade.folder)
     mkdirSync(folder, { recursive: true })
     writeFileSync(join(folder, MARKER), `${JSON.stringify(marker, null, 2)}\n`)
+    if (pendingPrevious !== undefined) {
+      rmSync(pendingPrevious, { recursive: true, force: true })
+      pendingPrevious = undefined
+    }
     return { ok: true, ...marker }
   } catch (cause) {
-    if (!hadPrebuilt) rmSync(join(home, MANAGED.ade.folder), { recursive: true, force: true })
+    const folder = join(home, MANAGED.ade.folder)
+    if (pendingPrevious !== undefined && existsSync(pendingPrevious)) {
+      rmSync(folder, { recursive: true, force: true })
+      try { renameSync(pendingPrevious, folder) } catch { /* keep the root cause */ }
+    } else if (!hadPrebuilt) rmSync(folder, { recursive: true, force: true })
     return { ok: false, reason: `ACRYL ADE could not be taken from its GitHub release: ${cause instanceof Error ? cause.message : String(cause)}` }
   }
 }

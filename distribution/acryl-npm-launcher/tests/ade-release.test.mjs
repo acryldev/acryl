@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { adePlan, ensurePrebuiltAde, isNewerVersion, prebuiltAdeSteps, selectAdeAsset } from '../ade-release.js'
+import { adePlan, ensurePrebuiltAde, isNewerVersion, prebuiltAdeSteps, readPrebuiltAde, selectAdeAsset } from '../ade-release.js'
 import { MANAGED, managedSteps } from '../managed.js'
 
 const context = { env: {}, platform: 'linux', cwd: '/work', execPath: '/usr/bin/node', exists: () => false }
@@ -194,4 +194,64 @@ test('the prebuilt app starts its frame host in Node for the browser and its own
     args: ['--import', './plugins/node-server/src/register.ts', 'scripts/ide-host.mjs'], cwd: prebuilt.root,
   }])
   assert.deepEqual(prebuiltAdeSteps(prebuilt, 'gui', { context }), [{ label: 'starting ACRYL ADE', command: prebuilt.gui, args: [], cwd: prebuilt.root }])
+})
+
+test('a failed unpack of a newer prebuilt keeps the installed app and its start paths', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'acryl-ade-release-test-'))
+  try {
+    const root = join(home, 'ade', 'app')
+    const gui = join(home, 'ade', 'gui')
+    mkdirSync(root, { recursive: true })
+    writeFileSync(gui, '')
+    writeFileSync(join(home, 'ade', '.prebuilt.json'), JSON.stringify({ version: 'v1.0.0', root, gui }))
+    const bytes = Buffer.from('new-ade-1.2.0')
+    const release = { tag_name: 'v1.2.0', assets: [asset('ACRYL-ADE-linux-x64.tar.gz', bytes)] }
+    const plan = await adePlan({
+      home, surface: 'web', context, platform: 'linux', arch: 'x64', update: true, fetchRelease: async () => release,
+      download: async (url, target) => writeFileSync(target, bytes), run: () => ({ status: 1 }),
+    })
+    assert.match(plan.message, /keeping the installed ACRYL ADE v1\.0\.0/u)
+    assert.equal(plan.prebuilt.version, 'v1.0.0')
+    assert.equal(readPrebuiltAde(home)?.version, 'v1.0.0')
+    assert.equal(existsSync(root), true)
+    assert.equal(existsSync(gui), true)
+    for (const step of plan.steps) assert.equal(existsSync(step.cwd), true)
+    assert.equal(existsSync(join(home, 'ade.next')), false)
+    assert.equal(existsSync(join(home, 'ade.prev')), false)
+  } finally { rmSync(home, { recursive: true, force: true }) }
+})
+
+test('a prebuilt update unpacks into ade.next and swaps it in with the marker', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'acryl-ade-release-test-'))
+  try {
+    const oldRoot = join(home, 'ade', 'app')
+    const oldGui = join(home, 'ade', 'gui')
+    mkdirSync(oldRoot, { recursive: true })
+    writeFileSync(oldGui, '')
+    writeFileSync(join(home, 'ade', '.prebuilt.json'), JSON.stringify({ version: 'v1.0.0', root: oldRoot, gui: oldGui }))
+    const bytes = Buffer.from('new-ade-1.2.0')
+    const release = { tag_name: 'v1.2.0', assets: [asset('ACRYL-ADE-linux-x64.tar.gz', bytes)] }
+    const run = (command, args) => {
+      if (command === 'tar') {
+        const dir = args[args.indexOf('-C') + 1]
+        mkdirSync(join(dir, 'acryl-ade', 'lib', 'resources', 'app', 'scripts'), { recursive: true })
+        writeFileSync(join(dir, 'acryl-ade', 'lib', 'resources', 'app', 'scripts', 'ide-host.mjs'), '')
+        writeFileSync(join(dir, 'acryl-ade', 'acryl-ade'), '')
+      }
+      return { status: 0 }
+    }
+    const plan = await adePlan({
+      home, surface: 'web', context, platform: 'linux', arch: 'x64', update: true, fetchRelease: async () => release,
+      download: async (url, target) => writeFileSync(target, bytes), run,
+    })
+    assert.equal(plan.message, undefined)
+    assert.equal(plan.prebuilt.version, 'v1.2.0')
+    assert.equal(plan.prebuilt.root, join(home, 'ade', 'acryl-ade', 'lib', 'resources', 'app'))
+    assert.equal(existsSync(plan.prebuilt.root), true)
+    assert.equal(existsSync(plan.prebuilt.gui), true)
+    assert.equal(JSON.parse(readFileSync(join(home, 'ade', '.prebuilt.json'), 'utf8')).version, 'v1.2.0')
+    assert.equal(existsSync(join(home, 'ade.next')), false)
+    assert.equal(existsSync(join(home, 'ade.prev')), false)
+    assert.equal(existsSync(oldRoot), false)
+  } finally { rmSync(home, { recursive: true, force: true }) }
 })

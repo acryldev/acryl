@@ -289,5 +289,8 @@ Design first: the owner reviewed `design/launcher.html` and answered Q1-Q3 on 20
       the installed app and says `...; keeping the installed ACRYL ADE <old>`. `managed.js` `adeArgs` reads `--update` apart
       from the surface words; `cli.js` `openAde` passes it (and refuses it for `--tui`). Tests: `tests/ade-release.test.mjs`
       (notice, same version silent, offline silent, download+install on `--update`, mismatch keeps old, version compare) and
-      `tests/managed.test.mjs` (`adeArgs`); `node --test` on both files passes 19/19 on 2026-12-22. Not walked live: a real
-      newer GitHub release (latest v0.2.12 equals the installed one) or an interactive yes prompt (only `--update` is accepted).
+      `tests/managed.test.mjs` (`adeArgs`); `node --test` on both files passes 21/21 on 2026-12-22. `installAdeArchive` unpacks
+      into `<home>/ade.next`, swaps it into `<home>/ade` through `<home>/ade.prev` only after the layout check, writes the
+      marker and then removes `ade.prev`; a failed unpack keeps the old app and marker intact (test: failed unpack keeps old,
+      successful update swaps in `ade.next`). Not walked live: a real newer GitHub release (latest v0.2.12 equals the installed
+      one) or an interactive yes prompt (only `--update` is accepted).
