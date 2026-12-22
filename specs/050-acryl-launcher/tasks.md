@@ -203,11 +203,24 @@ Design first: the owner reviewed `design/launcher.html` and answered Q1-Q3 on 20
       `npm install` (Settings opens) and on a Blank Blend (one gear, Settings opens).
 - [ ] T022 [ade] `acryl ade` should open on the folder it was started in; today ADE's only project is its own install folder (`~/.acryl/ade`), and the
       window and tab are titled `ade`.
-- [ ] T023 [ade, release] A prebuilt ADE per OS (a GitHub release of acrylblends/05-acryl-ade with the installed app), so the first `acryl ade` is one
+- [x] T023 [ade, release] A prebuilt ADE per OS (a GitHub release of acrylblends/05-acryl-ade with the installed app), so the first `acryl ade` is one
       download instead of `npm install` (529 MB of node_modules, 74 to 88 s on a fast line). Done 2026-11-17: release v0.1.0 of acrylblends/05-acryl-ade with six
       installers (macOS dmg, Windows exe, Linux deb; arm64 and x64), built by its Release workflow on a `v*` tag, linked from its README and its Blend page; the
       Windows x64 installer installed and opened with Settings working. Left: `acryl ade` still makes ADE from source rather than taking the download; the macOS
       and Linux builds from CI not launched; Windows arm64 not run.
+      Done 2026-12-22 (prebuilt path): `distribution/acryl-npm-launcher/ade-release.js` selects the OS/CPU asset from the latest release, takes the
+      expected SHA-256 from GitHub's release asset `digest` (never from the download), verifies, unpacks under `<home>/ade` and remembers it in
+      `.prebuilt.json`; `adePlan` starts the packaged app's frame host in Node for the browser, its own executable for `--gui`, keeps an existing
+      source copy, and falls back to `managedSteps` with a clear message when there is no asset for this OS/CPU, no digest, a download/unpack
+      failure or a hash mismatch. `cli.js` `openAde` uses it; `managed.js` stays the source path. Tests: `tests/ade-release.test.mjs` (6 passing;
+      asset selection, digest success, hash mismatch fails closed and removes the archive, missing digest never downloads, source/marker reuse,
+      prebuilt start steps). Live on AION (macOS arm64, Node v24.14.0), fresh throwaway HOME `/tmp/spec050-t023`: packed `acryl-0.4.5.tgz` from
+      this branch, `acryl ade` with `ACRYLBLENDS_PORT=0 ACRYL_NO_OPEN=1`: log shows `downloading ACRYL ADE v0.2.12 (ACRYL-ADE-mac-arm64.dmg, about
+      205 MB)`, `verified ... against the release asset digest (sha256 a209de858471dbf7385ba96268c9d2526a40c723838865e644b746f0fe817c55)` (matches
+      the GitHub API asset digest), installed at `/tmp/spec050-t023/home/.acryl/ade/ACRYL ADE.app`, started at
+      `http://127.0.0.1:51187/?token=<redacted>`, first page answered `200 http://127.0.0.1:51187/` (28,245 bytes); 33 s from command to host;
+      stopped, no process or listener left; no npm install or create ran. Not walked live: Linux `.tar.gz` and Windows NSIS installs, the packaged
+      window executable (`--gui`), and Windows arm64 (original left items); unit tests cover selection/fallback.
 - [ ] T024 [blends] The window and browser launcher as a published Blend, opened by `acryl --gui` and `acryl --web` (D14). Done: acrylblends/63-acryl-control-center (renamed
       ACRYL Control Center 2026-11-17, release v0.1.0 with six installers), registry entry `acryl.control-center` (made and run from the registry 2026-11-17), the ADE card opens ADE in a window or the browser (made in `<home>/ade` on first
       use, walked: made, installed, served, Settings opens), selector routes `--gui`/`--web` to it. Left: the window is named after the folder (`launcher`), not

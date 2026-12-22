@@ -1,5 +1,5 @@
 // What `acryl` keeps for itself in ~/.acryl and starts on a surface (spec 050 D14):
-//   - Blend apps it owns: ACRYL Control Center (`acryl --gui`, `acryl --web`) and ACRYL ADE (`acryl ade`), each made once from the Blends registry, installed, then started in the browser or a window;
+//   - Blend apps it owns: ACRYL Control Center (`acryl --gui`, `acryl --web`) and ACRYL ADE (`acryl ade`), each made once from the Blends registry, installed, then started in the browser or a window; ADE takes its prebuilt OS app from its GitHub release when it can (ade-release.js) and falls back to this source path;
 //   - the terminal coding agent (`acryl ade --tui`), the prepared CLI runtime, installed on first use instead of with every `npx acryl`.
 // The functions here only decide what to run; cli.js runs it. Nothing here touches the network or the disk except `exists`.
 import { existsSync } from 'node:fs'

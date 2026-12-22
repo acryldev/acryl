@@ -1,0 +1,173 @@
+// ACRYL ADE as the prebuilt OS app from its GitHub release (spec 050 T023): one download, its SHA-256 checked against
+// the digest GitHub publishes for the release asset (never against the file itself), unpacked under the ACRYL home.
+// Any refusal (no asset for this OS/CPU, no digest, download or unpack failure, hash mismatch) falls back to source.
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
+import { MANAGED, managedSteps } from './managed.js'
+
+export const ADE_RELEASE_REPO = 'acrylblends/05-acryl-ade'
+export const ADE_RELEASE_API = `https://api.github.com/repos/${ADE_RELEASE_REPO}/releases/latest`
+
+const HEADERS = { Accept: 'application/vnd.github+json', 'User-Agent': 'acryl-selector' }
+const MARKER = '.prebuilt.json'
+
+/** The release asset for this OS/CPU, with the expected SHA-256 taken from the release's own `digest` field. */
+export function selectAdeAsset(release, { platform = process.platform, arch = process.arch } = {}) {
+  const cpu = arch === 'arm64' ? 'arm64' : arch === 'x64' ? 'x64' : undefined
+  if (cpu === undefined) return { error: `ACRYL ADE has no prebuilt app for ${platform}-${arch}` }
+  const name = platform === 'darwin' ? `ACRYL-ADE-mac-${cpu}.dmg`
+    : platform === 'linux' ? `ACRYL-ADE-linux-${cpu}.tar.gz`
+    : platform === 'win32' ? `ACRYL-ADE-win-${cpu}.exe`
+    : undefined
+  if (name === undefined) return { error: `ACRYL ADE has no prebuilt app for ${platform}-${arch}` }
+  if (!release || !Array.isArray(release.assets)) return { error: 'the ACRYL ADE release has no assets' }
+  const asset = release.assets.find(item => item && item.name === name)
+  const version = release.tag_name ?? 'unknown'
+  if (asset === undefined) return { error: `the ACRYL ADE release ${version} has no ${name}` }
+  const digest = typeof asset.digest === 'string' ? asset.digest.trim().toLowerCase() : ''
+  if (!/^sha256:[0-9a-f]{64}$/u.test(digest)) return { error: `the ACRYL ADE release ${version} publishes no sha256 digest for ${name}` }
+  if (typeof asset.browser_download_url !== 'string' || asset.browser_download_url === '') return { error: `the ACRYL ADE release ${version} has no download URL for ${name}` }
+  return { name, url: asset.browser_download_url, digest: digest.slice('sha256:'.length), size: asset.size, version }
+}
+
+export function fileSha256(path) {
+  return createHash('sha256').update(readFileSync(path)).digest('hex')
+}
+
+async function defaultFetchRelease() {
+  const response = await fetch(ADE_RELEASE_API, { headers: HEADERS })
+  if (!response.ok) throw new Error(`GitHub answered ${response.status} for the ACRYL ADE release`)
+  return response.json()
+}
+
+async function defaultDownload(url, target) {
+  const response = await fetch(url, { headers: HEADERS, redirect: 'follow' })
+  if (!response.ok) throw new Error(`downloading ${url} failed: ${response.status} ${response.statusText}`)
+  if (response.body === null) { writeFileSync(target, Buffer.from(await response.arrayBuffer())); return }
+  await pipeline(Readable.fromWeb(response.body), createWriteStream(target))
+}
+
+const defaultRun = (command, args, options) => spawnSync(command, args, { stdio: 'ignore', ...options })
+
+function ran(run, command, args, options) {
+  const result = run(command, args, options)
+  if (result.error) throw new Error(`${command} could not run: ${result.error.message}`)
+  if (result.status !== 0) throw new Error(`${command} exited with ${result.status ?? result.signal ?? 'no status'}`)
+  return result
+}
+
+/** Unpack the verified asset into `<home>/ade` and return the app's source root and window executable. */
+export function installAdeArchive({ home, platform = process.platform, archive, run = defaultRun }) {
+  const folder = join(home, MANAGED.ade.folder)
+  rmSync(folder, { recursive: true, force: true })
+  mkdirSync(folder, { recursive: true })
+  try {
+    if (platform === 'darwin') {
+      const mount = join(home, '.ade-mount')
+      rmSync(mount, { recursive: true, force: true })
+      mkdirSync(mount, { recursive: true })
+      ran(run, 'hdiutil', ['attach', '-nobrowse', '-readonly', '-mountpoint', mount, archive])
+      try {
+        const app = readdirSync(mount).find(name => name.endsWith('.app'))
+        if (app === undefined) throw new Error('the ACRYL ADE disk image has no .app')
+        ran(run, 'ditto', [join(mount, app), join(folder, app)])
+      } finally {
+        run('hdiutil', ['detach', '-quiet', mount])
+        rmSync(mount, { recursive: true, force: true })
+      }
+      const app = readdirSync(folder).find(name => name.endsWith('.app'))
+      if (app === undefined) throw new Error('the ACRYL ADE app was not copied')
+      const macos = join(folder, app, 'Contents', 'MacOS')
+      const gui = readdirSync(macos).map(name => join(macos, name)).find(path => statSync(path).isFile())
+      const root = join(folder, app, 'Contents', 'Resources', 'app')
+      if (gui === undefined || !existsSync(join(root, 'scripts', 'ide-host.mjs'))) throw new Error('the ACRYL ADE app has an unexpected layout')
+      return { root, gui }
+    }
+    if (platform === 'linux') {
+      ran(run, 'tar', ['-xzf', archive, '-C', folder])
+      const root = join(folder, 'acryl-ade', 'lib', 'resources', 'app')
+      const gui = join(folder, 'acryl-ade', 'acryl-ade')
+      if (!existsSync(join(root, 'scripts', 'ide-host.mjs')) || !existsSync(gui)) throw new Error('the ACRYL ADE archive has an unexpected layout')
+      return { root, gui }
+    }
+    if (platform === 'win32') {
+      ran(run, archive, ['/S', `/D=${folder}`])
+      const gui = readdirSync(folder).filter(name => name.endsWith('.exe')).map(name => join(folder, name))[0]
+      const root = join(folder, 'resources', 'app')
+      if (gui === undefined || !existsSync(join(root, 'scripts', 'ide-host.mjs'))) throw new Error('the ACRYL ADE installer has an unexpected layout')
+      return { root, gui }
+    }
+    throw new Error(`ACRYL ADE has no prebuilt app for ${platform}`)
+  } catch (cause) {
+    rmSync(folder, { recursive: true, force: true })
+    throw cause
+  }
+}
+
+/** Download, verify against the release's published digest, unpack under `home`; never leaves a bad download installed. */
+export async function ensurePrebuiltAde({
+  home, platform = process.platform, arch = process.arch,
+  fetchRelease = defaultFetchRelease, download = defaultDownload, installArchive = installAdeArchive, run = defaultRun, say = () => {},
+}) {
+  try {
+    const release = await fetchRelease()
+    const selected = selectAdeAsset(release, { platform, arch })
+    if (selected.error) return { ok: false, reason: selected.error }
+    const cache = join(home, 'downloads', 'ade')
+    mkdirSync(cache, { recursive: true })
+    const archive = join(cache, selected.name)
+    if (existsSync(archive) && fileSha256(archive) !== selected.digest) rmSync(archive, { force: true })
+    if (!existsSync(archive)) {
+      say(`downloading ACRYL ADE ${selected.version} (${selected.name}, about ${Math.round((selected.size ?? 0) / 1000000)} MB)`)
+      await download(selected.url, archive)
+    }
+    const actual = existsSync(archive) ? fileSha256(archive) : ''
+    if (actual !== selected.digest) {
+      rmSync(archive, { force: true })
+      return { ok: false, reason: `the downloaded ${selected.name} did not match the release sha256 (expected ${selected.digest}, got ${actual || '(no file)'}); the download was removed` }
+    }
+    say(`verified ${selected.name} against the release asset digest (sha256 ${selected.digest})`)
+    const { root, gui } = installArchive({ home, platform, archive, run })
+    rmSync(archive, { force: true })
+    const marker = { version: selected.version, asset: selected.name, digest: selected.digest, root, gui }
+    const folder = join(home, MANAGED.ade.folder)
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, MARKER), `${JSON.stringify(marker, null, 2)}\n`)
+    return { ok: true, ...marker }
+  } catch (cause) {
+    rmSync(join(home, MANAGED.ade.folder), { recursive: true, force: true })
+    return { ok: false, reason: `ACRYL ADE could not be taken from its GitHub release: ${cause instanceof Error ? cause.message : String(cause)}` }
+  }
+}
+
+export function readPrebuiltAde(home) {
+  try {
+    const marker = JSON.parse(readFileSync(join(home, MANAGED.ade.folder, MARKER), 'utf8'))
+    if (typeof marker?.root === 'string' && typeof marker?.gui === 'string' && existsSync(marker.root) && existsSync(marker.gui)) return { ok: true, ...marker }
+  } catch { /* no finished prebuilt install */ }
+  return undefined
+}
+
+/** The start step of an installed prebuilt ADE: its packaged window, or the frame host of its unpacked app in Node. */
+export function prebuiltAdeSteps(prebuilt, surface, { context }) {
+  const label = `starting ${MANAGED.ade.title}`
+  if (surface === 'gui') return [{ label, command: prebuilt.gui, args: [], cwd: prebuilt.root }]
+  return [{ label, command: context.execPath, args: ['--import', './plugins/node-server/src/register.ts', 'scripts/ide-host.mjs'], cwd: prebuilt.root }]
+}
+
+/** What `acryl ade` runs: the installed prebuilt app, a download of it, or the source Blend when it is unavailable. */
+export async function adePlan({
+  home, surface, context, platform = process.platform, arch = process.arch,
+  fetchRelease, download, installArchive, run, exists = existsSync, say = () => {},
+}) {
+  const prebuilt = readPrebuiltAde(home)
+  if (prebuilt !== undefined) return { steps: prebuiltAdeSteps(prebuilt, surface, { context }), prebuilt }
+  if (exists(join(home, MANAGED.ade.folder, 'blend.yaml'))) return { steps: managedSteps(MANAGED.ade, surface, { home, context }) }
+  const installed = await ensurePrebuiltAde({ home, platform, arch, fetchRelease, download, installArchive, run, say })
+  if (installed.ok) return { steps: prebuiltAdeSteps(installed, surface, { context }), prebuilt: installed }
+  return { steps: managedSteps(MANAGED.ade, surface, { home, context }), message: `${installed.reason}; making ACRYL ADE from source instead` }
+}

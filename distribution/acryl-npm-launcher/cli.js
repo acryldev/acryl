@@ -12,6 +12,7 @@ import { timed } from './timing.mjs'
 import { readSecret } from './secret-input.js'
 import { forwardStopSignals, runtimeCommand, runtimeLauncher, targetFor, targetPackageName } from './runtime.js'
 import { MANAGED, managedEnv, managedSteps, openFolderEnv, runtimeInstallStep, runtimePrefix, surfaceFrom } from './managed.js'
+import { adePlan } from './ade-release.js'
 import { acquireDesktopInstaller } from './desktop-runtime.js'
 import { firstAddress, installedControlCenter, opensBrowser } from './control-center.js'
 import { DESKTOP_MOVED, HELP } from './help.js'
@@ -275,7 +276,9 @@ async function openAde(adeArgs) {
   mkdirSync(ACRYL_HOME, { recursive: true })
   await refreshOwnLaunchers()
   const env = { ...(await appEnvironment()), ...managedEnv(MANAGED.ade), ...openFolderEnv(process.cwd(), { userHome: homedir(), acrylHome: ACRYL_HOME }) }
-  process.exitCode = await runSteps(managedSteps(MANAGED.ade, chosen.surface, { home: ACRYL_HOME, context: context() }), env)
+  const plan = await adePlan({ home: ACRYL_HOME, surface: chosen.surface, context: context(), say: line => console.error(`acryl: ${line}`) })
+  if (plan.message) console.error(`acryl: ${plan.message}`)
+  process.exitCode = await runSteps(plan.steps, env)
 }
 
 /** The terminal runtime: beside the selector (an install that still carries it), else the one acryl installed in ~/.acryl/runtime. */

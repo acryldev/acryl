@@ -20,6 +20,7 @@
     "shortcut-open.mjs",
     "model-key.js",
     "managed.js",
+    "ade-release.js",
     "app-install.js",
     "timing.mjs",
     "app-install-cli.mjs",
