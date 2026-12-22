@@ -238,3 +238,7 @@ Design first: the owner reviewed `design/launcher.html` and answered Q1-Q3 on 20
       `--no-start` works on that path too. Gap found 2026-12-22 while proving T018: on 0.4.5 the selector forwards `--from` unchanged to
       `@acryldev/create-blends@latest` (`forward.js:44,143-146`), which prints `Next: npm install; npm run dev` and installs or starts
       nothing; `--no-start` has no effect. Fix after T023 as its own commit, with a forward test and a published-style proof.
+- [ ] T027 [ade, update] When `acryl ade` starts and a newer ACRYL ADE GitHub release exists, say so in one line and update
+      only on `acryl ade --update` (or on a yes); the check is one cheap GitHub API call, and when GitHub is unreachable it must
+      fail silently and never block the start. Open 2026-12-22 from review of T023: once `.prebuilt.json` exists, `adePlan`
+      reuses it and never moves to a newer release. Build after T026 if there is time, with a test.
