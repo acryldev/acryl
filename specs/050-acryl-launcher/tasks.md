@@ -124,7 +124,7 @@ Design first: the owner reviewed `design/launcher.html` and answered Q1-Q3 on 20
       config; "Agent terminals" opens the IDE's right panel for Codex and other CLI agents. Seen live on Web with the real `claude` CLI: asked "make a blank web app
       called demo-from-claude", the agent called the tool, the launcher showed it being made and listed the app. The help tool is the launcher's self-knowledge; a
       prompt section for the DSH chat and the door's `look`/`act` on the launcher page remain.
-- [ ] T014 [desktop] The launcher's two skins (owner 2026-11-13, spec.md D12): "use either like in our current website acryl.dev fonts, colors
+- [x] T014 [desktop] The launcher's two skins (owner 2026-11-13, spec.md D12): "use either like in our current website acryl.dev fonts, colors
       gradients" and "same style as we have in ACRYL IDE". Skin one is ACRYL ADE's (built); skin two is acryl.dev's: Space Grotesk and JetBrains Mono
       (the same files the site ships, OFL, embedded so the screen works offline), the site's near-black `#171717` page, `#202020` cards, `#f7f7f5` text,
       square corners, 1px `rgba(255,255,255,.16)` borders, JetBrains Mono uppercase eyebrows, inverted buttons and the 64px grid pattern as the only
@@ -132,6 +132,11 @@ Design first: the owner reviewed `design/launcher.html` and answered Q1-Q3 on 20
       copied once and named in `styles.ts`, not read live.
       Done when: Settings > Look switches the whole screen between the two without a reload, both themes (light and dark) read well, and the screen
       side by side with acryl.dev shows the same fonts and colours.
+      Done 2026-12-22: `plugins/launcher-desktop/src/client/skin.ts:3-27` defines the two skins and remembers the choice;
+      `styles.ts:116-137` carries the acryl.dev tokens and light variant; `Screen.tsx:55,121,158,876-900` sets
+      `data-skin`/`data-tone` and the Settings Look radios; tests `tests/skin.spec.ts` and
+      `tests/client/screen.spec.tsx:429-449` pass (47 passed in 2 files, 2026-12-22), including switching without reload,
+      site fonts added only for the site skin, and remembering the choice.
 - [ ] T015 [blends] The tab icon of an app made with "+ New app" (owner 2026-11-13, a screenshot of a tab wearing DeepSeek's whale: "remove it and replace with
       Acryl favicon or Acrylblends favicon"). ACRYL's own web face is fixed (`brandWebIndex` in `runtime/acryl-harness-runtime/src/web-favicon.ts`: it keyed on
       `productName === undefined`, which is never true, so the swap never ran). An app made with `create-acrylblends` still serves `/favicon.svg` from
