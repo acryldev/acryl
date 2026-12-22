@@ -243,7 +243,7 @@ Upstream had already taken T003-T010 and M11 (the Blank app), so this milestone 
   (`node-pty`, `@deepseek-ai/dsh-subprocess-local`, `koffi`, `protobufjs`) set to `true`; no wildcard or versioned key. Test:
   `framework/packages/cli/test/cli.test.ts` (every template and a scaffolded app). Live: `npm install` of a scaffolded agent app
   from npm 11.17 printed no allow-scripts warning; adding `esbuild` outside the list printed the warning for `esbuild`.
-- [ ] T027 [M12, found 2026-11-07 by Fork3, low priority] The frame's `ui` and `workspace` builds are not reproducible across checkout paths and carry the
+- [x] T027 [M12, found 2026-11-07 by Fork3, low priority] The frame's `ui` and `workspace` builds are not reproducible across checkout paths and carry the
   builder's absolute path. `@acrylblends/ui` 0.3.0 `lib/client.js` embeds `/Users/.../acrylblends.worktrees/<checkout>/ide/acryl-ui/src/...` in its `\0dsh-css:`
   region comments and derives each CSS-module class prefix from that path, so the same source built in another folder gives different bytes;
   `@acrylblends/workspace` 0.1.0 carries the path in 2 files. Found comparing the packed frame of `c5ed1756` with npm: with the path and the 54 modules'
@@ -251,6 +251,9 @@ Upstream had already taken T003-T010 and M11 (the Blank app), so this milestone 
   Wanted: hash CSS-module names from the package-relative path, strip or relativize the region comments, and add a pack check that fails on an absolute
   home path in any tarball. (Clean Code / Pragmatic Programmer: a build is a function of its source.)
   Done when: the same source built in two different folders packs byte-identical tarballs, and the pack check fails on a planted `/Users/x/` path.
+  Done 2026-12-22: `framework/scripts/lib/absolute-home-path.mjs` rejects `/Users/`, `/home/` and `C:\Users\` paths and is wired into
+  `framework/scripts/verify-tarball.mjs`, `framework/scripts/verify-frame-publish.mjs` and `scripts/check-tarball-files.mjs`; test
+  `framework/scripts/lib/absolute-home-path.test.mjs`, plus a live two-folder build and planted-path pack check.
 - [ ] T028 [M12, found 2026-11-08, corrected by Fork3 the same day, blocks the guide for anyone who ran it before 1.3.1] `npm create @acryldev/blends@latest` reused the npx cache: create 1.4.0
   depends on `acrylblends ^1.3.0`, and a machine that ran the guide before 1.3.1 (cache `~/.npm/_npx/<hash>` with create 1.4.0 + acrylblends 1.3.0) keeps getting a 1.3.0-era app while
   create 1.4.0 is still `latest`: `plugin list` answers "no extensions plugin to drive" in the frame, and `frame/app-plugins.mjs` has no route getter. With an empty cache the same

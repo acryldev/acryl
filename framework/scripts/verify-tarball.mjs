@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { findAbsoluteHomePaths } from './lib/absolute-home-path.mjs'
 import { findName } from './lib/name-gate.mjs'
 
 const root = resolve(import.meta.dirname, '..')
@@ -61,6 +62,11 @@ for (const tarball of tarballs) {
         problems.push(
           `${tarball.split('/').at(-1)}: ${inside}:${index + 1}: ${line.trim().slice(0, 120)}`,
         )
+      const homePaths = findAbsoluteHomePaths(line)
+      if (homePaths.length > 0)
+        problems.push(
+          `${tarball.split('/').at(-1)}: ${inside}:${index + 1}: absolute home path ${homePaths[0]}`,
+        )
     })
     if (/^plugins\//.test(inside) && /(\.test\.|\.spec\.|\.case\.ts$|\/tests?\/)/.test(inside))
       problems.push(`${tarball.split('/').at(-1)}: ${inside} is a test file of a vendored plugin`)
@@ -87,5 +93,5 @@ if (problems.length > 0) {
   process.exit(1)
 }
 console.log(
-  'verify-tarball: the upstream name appears nowhere (LICENSE files excepted) and no vendored plugin test file is shipped',
+  'verify-tarball: the upstream name appears nowhere (LICENSE files excepted), no absolute home path is packed, and no vendored plugin test file is shipped',
 )

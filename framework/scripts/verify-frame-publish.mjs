@@ -27,6 +27,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { brotliDecompressSync } from 'node:zlib'
 import { FRAME_PACKAGES } from '../packages/cli/src/ide-profile.ts'
+import { absoluteHomePathProblems } from './lib/absolute-home-path.mjs'
 import { frameFolders } from './lib/frame-folders.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -356,6 +357,11 @@ function pack(key) {
   // The source keeps ACRYL's package names (the port rule); the published artifact carries the configured ones everywhere it names a frame package: the
   // built JavaScript's import specifiers and the package's own cordis.patch.yml row names, which are what DSH imports by.
   rewritePublishedNames(stage)
+  const homePaths = absoluteHomePathProblems(stage)
+  if (homePaths.length > 0)
+    fail(
+      `${folder}: the package would ship an absolute home path: ${homePaths.slice(0, 5).join('; ')}${homePaths.length > 5 ? ` (+${homePaths.length - 5} more)` : ''}`,
+    )
   const result = run(...npm(['pack', '--json', '--ignore-scripts']), { cwd: stage })
   if (result.status !== 0) fail(`${folder}: npm pack failed:\n${result.out}`)
   let packed
