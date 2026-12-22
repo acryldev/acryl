@@ -10,6 +10,12 @@
   "engines": {
     "node": ">=22.19.0"
   },
+  "allowScripts": {
+    "@deepseek-ai/dsh-subprocess-local": true,
+    "koffi": true,
+    "node-pty": true,
+    "protobufjs": true
+  },
   "scripts": {
     "start": "node --import ./plugins/node-server/src/register.ts src/main.ts",
     "dev": "node --watch --import ./plugins/node-server/src/register.ts src/main.ts",

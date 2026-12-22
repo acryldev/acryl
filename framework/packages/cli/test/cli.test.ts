@@ -613,6 +613,37 @@ describe('the desktop shell', () => {
   })
 })
 
+describe('install script allowlist', () => {
+  const expected = {
+    '@deepseek-ai/dsh-subprocess-local': true,
+    koffi: true,
+    'node-pty': true,
+    protobufjs: true,
+  }
+
+  it('every template allows only the named packages, by name, never a wildcard or a versioned key', () => {
+    for (const template of TEMPLATES) {
+      const pkg = JSON.parse(readFileSync(join(templatesRoot(), template, 'package.json'), 'utf8'))
+      expect(pkg.allowScripts, template).toEqual(expected)
+      for (const key of Object.keys(pkg.allowScripts)) {
+        expect(key, template).not.toContain('*')
+        expect(key, template).not.toMatch(/@[0-9]/)
+      }
+      // A package outside the list is not approved.
+      expect(pkg.allowScripts.esbuild, template).toBeUndefined()
+    }
+  })
+
+  it('a scaffolded app keeps the same allowlist on its package.json', async () => {
+    const session = fakeIo()
+    expect(
+      await runCli(['init', 'allowlist-app', '--template', 'agent', '--desktop', '-y'], session.io),
+    ).toBe(0)
+    const pkg = JSON.parse(readFileSync(join(scratch, 'allowlist-app', 'package.json'), 'utf8'))
+    expect(pkg.allowScripts).toEqual(expected)
+  })
+})
+
 describe('the desktop shell in a plain Acryl app', () => {
   it('add desktop picks desktop-web for an app without the Blend plugins, adds the script, electron, the gitignore line and the instance plugin that decides where its data lives', async () => {
     const dir = join(scratch, 'plain-acryl')
