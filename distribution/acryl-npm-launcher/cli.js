@@ -11,7 +11,7 @@ import { createdAppName, forwardCommand, launcherCommand, readySteps } from './f
 import { timed } from './timing.mjs'
 import { readSecret } from './secret-input.js'
 import { forwardStopSignals, runtimeCommand, runtimeLauncher, targetFor, targetPackageName } from './runtime.js'
-import { MANAGED, managedEnv, managedSteps, openFolderEnv, runtimeInstallStep, runtimePrefix, surfaceFrom } from './managed.js'
+import { MANAGED, adeArgs, managedEnv, managedSteps, openFolderEnv, runtimeInstallStep, runtimePrefix, surfaceFrom } from './managed.js'
 import { adePlan } from './ade-release.js'
 import { acquireDesktopInstaller } from './desktop-runtime.js'
 import { firstAddress, installedControlCenter, opensBrowser } from './control-center.js'
@@ -269,14 +269,18 @@ async function runStore(words) {
 }
 
 /** `acryl ade [--web | --gui | --tui]`: ACRYL ADE, kept in ~/.acryl/ade, made and installed on first use. */
-async function openAde(adeArgs) {
-  const chosen = surfaceFrom(adeArgs)
+async function openAde(args) {
+  const { update, args: words } = adeArgs(args)
+  const chosen = surfaceFrom(words)
   if (chosen.error) throw new Error(chosen.error)
-  if (chosen.surface === 'tui') return openTerminalAgent(chosen.rest)
+  if (chosen.surface === 'tui') {
+    if (update) throw new Error('acryl ade --update updates the ACRYL ADE app, not the terminal agent')
+    return openTerminalAgent(chosen.rest)
+  }
   mkdirSync(ACRYL_HOME, { recursive: true })
   await refreshOwnLaunchers()
   const env = { ...(await appEnvironment()), ...managedEnv(MANAGED.ade), ...openFolderEnv(process.cwd(), { userHome: homedir(), acrylHome: ACRYL_HOME }) }
-  const plan = await adePlan({ home: ACRYL_HOME, surface: chosen.surface, context: context(), say: line => console.error(`acryl: ${line}`) })
+  const plan = await adePlan({ home: ACRYL_HOME, surface: chosen.surface, context: context(), update, say: line => console.error(`acryl: ${line}`) })
   if (plan.message) console.error(`acryl: ${plan.message}`)
   process.exitCode = await runSteps(plan.steps, env)
 }

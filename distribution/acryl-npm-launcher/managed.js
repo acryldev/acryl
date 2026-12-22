@@ -28,6 +28,12 @@ export const SURFACES = Object.freeze({ web: 'dev', gui: 'desktop' })
 
 const SURFACE_FLAGS = Object.freeze({ '--web': 'web', '--gui': 'gui', '--desktop': 'gui', '--tui': 'tui', '--cli': 'tui' })
 
+/** `acryl ade --update`: update the prebuilt app, apart from the surface words `surfaceFrom` reads. */
+export function adeArgs(args) {
+  const update = args.includes('--update')
+  return { update, args: args.filter(arg => arg !== '--update') }
+}
+
 /**
  * `acryl ade [--web | --gui | --tui] [words...]`: the surface the words ask for (`web` when none is named) and the other words, which only the
  * terminal agent takes (`acryl ade --tui -p "..."`). `{ error }` for two surfaces, or for words the browser or the window cannot take.

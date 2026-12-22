@@ -38,8 +38,11 @@ export function fileSha256(path) {
   return createHash('sha256').update(readFileSync(path)).digest('hex')
 }
 
-async function defaultFetchRelease() {
-  const response = await fetch(ADE_RELEASE_API, { headers: HEADERS })
+async function defaultFetchRelease(timeout) {
+  const response = await fetch(ADE_RELEASE_API, {
+    headers: HEADERS,
+    ...(timeout === undefined ? {} : { signal: AbortSignal.timeout(timeout) }),
+  })
   if (!response.ok) throw new Error(`GitHub answered ${response.status} for the ACRYL ADE release`)
   return response.json()
 }
@@ -111,8 +114,9 @@ export function installAdeArchive({ home, platform = process.platform, archive, 
 /** Download, verify against the release's published digest, unpack under `home`; never leaves a bad download installed. */
 export async function ensurePrebuiltAde({
   home, platform = process.platform, arch = process.arch,
-  fetchRelease = defaultFetchRelease, download = defaultDownload, installArchive = installAdeArchive, run = defaultRun, say = () => {},
+  fetchRelease = () => defaultFetchRelease(), download = defaultDownload, installArchive = installAdeArchive, run = defaultRun, say = () => {},
 }) {
+  const hadPrebuilt = readPrebuiltAde(home) !== undefined
   try {
     const release = await fetchRelease()
     const selected = selectAdeAsset(release, { platform, arch })
@@ -139,7 +143,7 @@ export async function ensurePrebuiltAde({
     writeFileSync(join(folder, MARKER), `${JSON.stringify(marker, null, 2)}\n`)
     return { ok: true, ...marker }
   } catch (cause) {
-    rmSync(join(home, MANAGED.ade.folder), { recursive: true, force: true })
+    if (!hadPrebuilt) rmSync(join(home, MANAGED.ade.folder), { recursive: true, force: true })
     return { ok: false, reason: `ACRYL ADE could not be taken from its GitHub release: ${cause instanceof Error ? cause.message : String(cause)}` }
   }
 }
@@ -159,13 +163,44 @@ export function prebuiltAdeSteps(prebuilt, surface, { context }) {
   return [{ label, command: context.execPath, args: ['--import', './plugins/node-server/src/register.ts', 'scripts/ide-host.mjs'], cwd: prebuilt.root }]
 }
 
-/** What `acryl ade` runs: the installed prebuilt app, a download of it, or the source Blend when it is unavailable. */
+function versionParts(version) {
+  const match = /^v?(\d+)\.(\d+)\.(\d+)/u.exec(version ?? '')
+  return match === null ? undefined : match.slice(1).map(Number)
+}
+
+/** Whether `candidate` is a newer x.y.z release than `installed`; unknown shapes are not treated as newer. */
+export function isNewerVersion(candidate, installed) {
+  const next = versionParts(candidate)
+  const current = versionParts(installed)
+  if (next === undefined || current === undefined) return false
+  for (let i = 0; i < 3; i += 1) if (next[i] !== current[i]) return next[i] > current[i]
+  return false
+}
+
+/** What `acryl ade` runs: the installed prebuilt app (checking for a newer release without blocking it), a download of it, or the source Blend when it is unavailable. */
 export async function adePlan({
   home, surface, context, platform = process.platform, arch = process.arch,
-  fetchRelease, download, installArchive, run, exists = existsSync, say = () => {},
+  fetchRelease, download, installArchive, run, exists = existsSync, say = () => {}, update = false,
 }) {
   const prebuilt = readPrebuiltAde(home)
-  if (prebuilt !== undefined) return { steps: prebuiltAdeSteps(prebuilt, surface, { context }), prebuilt }
+  if (prebuilt !== undefined) {
+    let message
+    let chosen = prebuilt
+    try {
+      const release = await (fetchRelease ?? (() => defaultFetchRelease(2000)))()
+      const latest = typeof release?.tag_name === 'string' ? release.tag_name : undefined
+      if (latest !== undefined && isNewerVersion(latest, prebuilt.version)) {
+        if (update) {
+          const installed = await ensurePrebuiltAde({ home, platform, arch, fetchRelease: async () => release, download, installArchive, run, say })
+          if (installed.ok) chosen = installed
+          else message = `${installed.reason}; keeping the installed ACRYL ADE ${prebuilt.version}`
+        } else {
+          message = `ACRYL ADE ${latest} is available (installed ${prebuilt.version}); run acryl ade --update to update`
+        }
+      }
+    } catch { /* GitHub unreachable: say nothing and start the installed app */ }
+    return { steps: prebuiltAdeSteps(chosen, surface, { context }), prebuilt: chosen, ...(message === undefined ? {} : { message }) }
+  }
   if (exists(join(home, MANAGED.ade.folder, 'blend.yaml'))) return { steps: managedSteps(MANAGED.ade, surface, { home, context }) }
   const installed = await ensurePrebuiltAde({ home, platform, arch, fetchRelease, download, installArchive, run, say })
   if (installed.ok) return { steps: prebuiltAdeSteps(installed, surface, { context }), prebuilt: installed }

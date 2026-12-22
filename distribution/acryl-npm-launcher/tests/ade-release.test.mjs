@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { adePlan, ensurePrebuiltAde, prebuiltAdeSteps, selectAdeAsset } from '../ade-release.js'
+import { adePlan, ensurePrebuiltAde, isNewerVersion, prebuiltAdeSteps, selectAdeAsset } from '../ade-release.js'
 import { MANAGED, managedSteps } from '../managed.js'
 
 const context = { env: {}, platform: 'linux', cwd: '/work', execPath: '/usr/bin/node', exists: () => false }
@@ -115,9 +115,75 @@ test('a source copy is kept on its source path, and an installed prebuilt app st
     mkdirSync(root, { recursive: true })
     writeFileSync(gui, '')
     writeFileSync(join(home, 'ade', '.prebuilt.json'), JSON.stringify({ version: 'v9.9.9', root, gui }))
-    const prebuilt = await adePlan({ home, surface: 'web', context, fetchRelease: async () => { fetched = true }, download: async () => {}, installArchive: () => {} })
-    assert.equal(fetched, false)
+    const prebuilt = await adePlan({ home, surface: 'web', context, fetchRelease: async () => { fetched = true; return { tag_name: 'v9.9.9', assets: [] } }, download: async () => {}, installArchive: () => {} })
+    assert.equal(fetched, true)
+    assert.equal(prebuilt.message, undefined)
     assert.deepEqual(prebuilt.steps, prebuiltAdeSteps({ root, gui }, 'web', { context }))
+  } finally { rmSync(home, { recursive: true, force: true }) }
+})
+
+test('a newer prebuilt ADE release is announced in one line; --update downloads and installs it', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'acryl-ade-release-test-'))
+  try {
+    const root = join(home, 'ade', 'app')
+    const gui = join(home, 'ade', 'gui')
+    mkdirSync(root, { recursive: true })
+    writeFileSync(gui, '')
+    writeFileSync(join(home, 'ade', '.prebuilt.json'), JSON.stringify({ version: 'v1.0.0', root, gui }))
+    const bytes = Buffer.from('new-ade-1.2.0')
+    const release = { tag_name: 'v1.2.0', assets: [asset('ACRYL-ADE-linux-x64.tar.gz', bytes)] }
+    let downloads = 0
+    let installs = 0
+    const notice = await adePlan({
+      home, surface: 'web', context, platform: 'linux', arch: 'x64', fetchRelease: async () => release,
+      download: async () => { downloads += 1 }, installArchive: () => { installs += 1; return { root, gui } },
+    })
+    assert.match(notice.message, /ACRYL ADE v1\.2\.0 is available \(installed v1\.0\.0\); run acryl ade --update to update/u)
+    assert.equal(downloads, 0)
+    assert.equal(installs, 0)
+    assert.deepEqual(notice.steps, prebuiltAdeSteps({ root, gui }, 'web', { context }))
+
+    const same = await adePlan({ home, surface: 'web', context, platform: 'linux', arch: 'x64', fetchRelease: async () => ({ tag_name: 'v1.0.0', assets: [] }) })
+    assert.equal(same.message, undefined)
+    const offline = await adePlan({ home, surface: 'web', context, platform: 'linux', arch: 'x64', fetchRelease: async () => { throw new Error('offline') } })
+    assert.equal(offline.message, undefined)
+    assert.deepEqual(offline.steps, prebuiltAdeSteps({ root, gui }, 'web', { context }))
+
+    const newRoot = join(home, 'ade', 'new-app')
+    const newGui = join(home, 'ade', 'new-gui')
+    const updated = await adePlan({
+      home, surface: 'web', context, platform: 'linux', arch: 'x64', update: true, fetchRelease: async () => release,
+      download: async (url, target) => { downloads += 1; writeFileSync(target, bytes) },
+      installArchive: () => { installs += 1; mkdirSync(newRoot, { recursive: true }); writeFileSync(newGui, ''); return { root: newRoot, gui: newGui } },
+    })
+    assert.equal(updated.message, undefined)
+    assert.equal(downloads, 1)
+    assert.equal(installs, 1)
+    assert.equal(updated.prebuilt.version, 'v1.2.0')
+    assert.deepEqual(updated.steps, prebuiltAdeSteps({ root: newRoot, gui: newGui }, 'web', { context }))
+    assert.match(readFileSync(join(home, 'ade', '.prebuilt.json'), 'utf8'), /"version": "v1\.2\.0"/u)
+  } finally { rmSync(home, { recursive: true, force: true }) }
+})
+
+test('a failed --update hash mismatch keeps the installed prebuilt app and says why', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'acryl-ade-release-test-'))
+  try {
+    const root = join(home, 'ade', 'app')
+    const gui = join(home, 'ade', 'gui')
+    mkdirSync(root, { recursive: true })
+    writeFileSync(gui, '')
+    writeFileSync(join(home, 'ade', '.prebuilt.json'), JSON.stringify({ version: 'v1.0.0', root, gui }))
+    const release = { tag_name: 'v1.2.0', assets: [asset('ACRYL-ADE-linux-x64.tar.gz', Buffer.from('expected'))] }
+    const plan = await adePlan({
+      home, surface: 'web', context, platform: 'linux', arch: 'x64', update: true, fetchRelease: async () => release,
+      download: async (url, target) => writeFileSync(target, 'wrong'), installArchive: () => { throw new Error('must not install') },
+    })
+    assert.match(plan.message, /did not match the release sha256.*keeping the installed ACRYL ADE v1\.0\.0/u)
+    assert.deepEqual(plan.steps, prebuiltAdeSteps({ root, gui }, 'web', { context }))
+    assert.equal(JSON.parse(readFileSync(join(home, 'ade', '.prebuilt.json'), 'utf8')).version, 'v1.0.0')
+    assert.equal(isNewerVersion('v0.2.12', 'v0.2.9'), true)
+    assert.equal(isNewerVersion('v0.2.9', 'v0.2.12'), false)
+    assert.equal(isNewerVersion('v0.2.12', 'v0.2.12'), false)
   } finally { rmSync(home, { recursive: true, force: true }) }
 })
 
