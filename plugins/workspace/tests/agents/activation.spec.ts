@@ -493,11 +493,19 @@ describe('Goose activation', () => {
     OPENAI_HOST?: string
     OPENAI_BASE_PATH?: string
   }
+  const gooseEnv = (root: string, home: string, extra: Record<string, string> = {}) => ({
+    HOME: home,
+    ...(process.platform === 'win32' ? { APPDATA: join(root, 'appdata') } : {}),
+    ...extra,
+  })
+  const gooseDir = (root: string, home: string) => process.platform === 'win32'
+    ? join(root, 'appdata', 'Block', 'goose', 'config')
+    : join(home, '.config', 'goose')
 
   it('creates Goose config for the box proxy and ACRYL MCP extension, with secrets only in env', async () => {
     const root = temp()
     const home = join(root, 'home')
-    const result = await activation(root).activate('goose', appFolder())
+    const result = await activation(root, { env: gooseEnv(root, home, BOX_ENV) }).activate('goose', appFolder())
     expect(result).toEqual({
       args: [],
       env: {
@@ -509,7 +517,7 @@ describe('Goose activation', () => {
         [AGENT_MCP_TOKEN_ENV]: MCP.secret,
       },
     })
-    const path = join(home, '.config', 'goose', 'config.yaml')
+    const path = join(gooseDir(root, home), 'config.yaml')
     const text = readFileSync(path, 'utf8')
     const config = parse(text) as GooseConfig
     expect(config.active_provider).toBe('openai')
@@ -534,7 +542,7 @@ describe('Goose activation', () => {
   it('merges into a person\'s own Goose config, keeping their settings, providers, extensions and comments', async () => {
     const root = temp()
     const home = join(root, 'home')
-    const dir = join(home, '.config', 'goose')
+    const dir = gooseDir(root, home)
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'config.yaml'), [
       '# my goose configuration',
@@ -552,7 +560,7 @@ describe('Goose activation', () => {
       '    enabled: true',
       '',
     ].join('\n'))
-    await activation(root).activate('goose', appFolder())
+    await activation(root, { env: gooseEnv(root, home, BOX_ENV) }).activate('goose', appFolder())
     const path = join(dir, 'config.yaml')
     const text = readFileSync(path, 'utf8')
     expect(text).toContain('# my goose configuration')
@@ -569,10 +577,10 @@ describe('Goose activation', () => {
   it('outside a box only adds the MCP extension, leaving the person\'s provider and model alone', async () => {
     const root = temp()
     const home = join(root, 'home')
-    const dir = join(home, '.config', 'goose')
+    const dir = gooseDir(root, home)
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'config.yaml'), 'active_provider: anthropic\nproviders:\n  anthropic:\n    enabled: true\n    model: claude-sonnet-4-5\n    configured: true\n')
-    const result = await activation(root, { env: { HOME: home } }).activate('goose', appFolder())
+    const result = await activation(root, { env: gooseEnv(root, home) }).activate('goose', appFolder())
     expect(result).toEqual({ args: [], env: { [AGENT_MCP_TOKEN_ENV]: MCP.secret } })
     const config = parse(readFileSync(join(dir, 'config.yaml'), 'utf8')) as GooseConfig
     expect(config.active_provider).toBe('anthropic')
@@ -585,10 +593,10 @@ describe('Goose activation', () => {
   it('writes only the provider proxy when no MCP gateway is up, and keeps existing extensions', async () => {
     const root = temp()
     const home = join(root, 'home')
-    const dir = join(home, '.config', 'goose')
+    const dir = gooseDir(root, home)
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'config.yaml'), 'extensions:\n  developer:\n    type: builtin\n    enabled: true\n')
-    const result = await activation(root, { mcp: () => undefined }).activate('goose', appFolder())
+    const result = await activation(root, { mcp: () => undefined, env: gooseEnv(root, home, BOX_ENV) }).activate('goose', appFolder())
     expect(result?.env).toMatchObject({ GOOSE_PROVIDER: 'openai', OPENAI_HOST: 'https://webboxes.ai/api/boxes/model' })
     expect(result?.env[AGENT_MCP_TOKEN_ENV]).toBeUndefined()
     const config = parse(readFileSync(join(dir, 'config.yaml'), 'utf8')) as GooseConfig
@@ -600,12 +608,12 @@ describe('Goose activation', () => {
   it('leaves a malformed Goose config untouched and reports it', async () => {
     const root = temp()
     const home = join(root, 'home')
-    const dir = join(home, '.config', 'goose')
+    const dir = gooseDir(root, home)
     mkdirSync(dir, { recursive: true })
     const path = join(dir, 'config.yaml')
     writeFileSync(path, 'foo: [\n')
     const reported: unknown[] = []
-    const result = await activation(root, { report: cause => { reported.push(cause) } }).activate('goose', appFolder())
+    const result = await activation(root, { report: cause => { reported.push(cause) }, env: gooseEnv(root, home, BOX_ENV) }).activate('goose', appFolder())
     expect(result).toBeUndefined()
     expect(readFileSync(path, 'utf8')).toBe('foo: [\n')
     expect(reported).toHaveLength(1)
