@@ -1,0 +1,76 @@
+{
+  "serverPid": 48529,
+  "sourceUrl": "https://127.0.0.1:58378/pomodoro-0.1.0.tgz",
+  "pullResult": {
+    "status": 0,
+    "stdout": "{\n  \"ok\": true,\n  \"name\": \"pomodoro\",\n  \"version\": \"0.1.0\",\n  \"integrity\": \"sha512-/GRLqBhnCob/dPGEZiCjPW0oi39jGn/1y7Ymuh8j67si+fKo6StNUF+2pIPBZCLVeYauhXOP+T9Twq5hrvEDYw==\",\n  \"digest\": \"d7a477d94bccab0c894d5ba9f4d08a18eef5b10c6c7137287c2eb99e646ee39a\",\n  \"action\": \"installed\",\n  \"state\": \"active\",\n  \"remembered\": true\n}",
+    "stderr": ""
+  },
+  "pulled": {
+    "name": "pomodoro",
+    "source": "/private/tmp/t021-proof-yMKo6d/blank-app/plugins/pomodoro",
+    "version": "d7a477d94bcc",
+    "state": "active",
+    "missing": [],
+    "stale": false,
+    "routes": [
+      {
+        "method": "GET",
+        "path": "/pomodoro/hello"
+      }
+    ],
+    "pulledFrom": "https://127.0.0.1:58378/pomodoro-0.1.0.tgz",
+    "release": "0.1.0"
+  },
+  "routeOk": {
+    "status": 200,
+    "body": "{\"from\":\"pomodoro\"}"
+  },
+  "removeResult": {
+    "status": 0,
+    "stdout": "{\n  \"ok\": true,\n  \"name\": \"pomodoro\",\n  \"folder\": \"deleted\"\n}",
+    "stderr": ""
+  },
+  "routeAfterRemove": {
+    "status": 404,
+    "body": "404 Not Found"
+  },
+  "negatives": [
+    {
+      "name": "not-a-plugin",
+      "status": 1,
+      "stdout": "",
+      "stderr": "refused: \"not-a-plugin\" is not installed; nothing was changed (plugin remove only removes a plugin installed while the app runs; rows of blend.yaml and the frame's own plugins are not removed here)",
+      "unchangedYaml": true,
+      "unchangedList": true,
+      "aliveAfter": true
+    },
+    {
+      "name": "door",
+      "status": 1,
+      "stdout": "",
+      "stderr": "refused: \"door\" is not installed; nothing was changed (plugin remove only removes a plugin installed while the app runs; rows of blend.yaml and the frame's own plugins are not removed here)",
+      "unchangedYaml": true,
+      "unchangedList": true,
+      "aliveAfter": true
+    },
+    {
+      "name": "routes",
+      "status": 1,
+      "stdout": "",
+      "stderr": "refused: \"routes\" is not installed; nothing was changed (plugin remove only removes a plugin installed while the app runs; rows of blend.yaml and the frame's own plugins are not removed here)",
+      "unchangedYaml": true,
+      "unchangedList": true,
+      "aliveAfter": true
+    },
+    {
+      "name": "acryl-door",
+      "status": 1,
+      "stdout": "",
+      "stderr": "refused: \"acryl-door\" is not installed; nothing was changed (plugin remove only removes a plugin installed while the app runs; rows of blend.yaml and the frame's own plugins are not removed here)",
+      "unchangedYaml": true,
+      "unchangedList": true,
+      "aliveAfter": true
+    }
+  ]
+}

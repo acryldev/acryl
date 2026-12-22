@@ -220,7 +220,26 @@ export class Door {
       case 'plugin-remove': {
         const name = input.name
         if (typeof name !== 'string' || name === '') throw new DoorError('invalid', 'plugin remove needs a plugin name')
-        return this.plugin(plugins => plugins.remove(name), true, this.installed())
+        return this.plugin(async (plugins) => {
+          const result = await plugins.remove(name)
+          if (
+            typeof result === 'object' &&
+            result !== null &&
+            'ok' in result &&
+            (result as { ok?: unknown }).ok === false
+          ) {
+            const raw = 'errors' in result ? result.errors : undefined
+            const errors = Array.isArray(raw)
+              ? raw.filter((entry): entry is string => typeof entry === 'string')
+              : []
+            const said = errors.length > 0 ? errors.join('; ') : `"${name}" could not be removed`
+            throw new DoorError(
+              'refused',
+              `${said}; nothing was changed (plugin remove only removes a plugin installed while the app runs; rows of blend.yaml and the frame's own plugins are not removed here)`,
+            )
+          }
+          return result
+        }, true, this.installed())
       }
       case 'plugin-reload': return this.plugin(extensions => extensions.reload())
       case 'tool-list': {

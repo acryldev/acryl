@@ -232,10 +232,23 @@ Upstream had already taken T003-T010 and M11 (the Blank app), so this milestone 
   (`127-blank-dmg`, `scripts/pack-blank-mac.mjs`, `init --template blank --desktop`) is a framed blank app and today answers "plugin-share is not running".
   Done when: a framed blank app, and the DMG's app, pull `github:<owner>/<repo>@<version>` and the plugin answers at `/app/<route>`; `todo`'s lack of an
   `extensions` row is either fixed or refused in plain words.
-- [ ] T021 [M12, with T015] A pulled plugin can be listed and removed in a framed app. `plugin list` and `plugin remove` answer "no extensions plugin"
+- [x] T021 [M12, with T015] A pulled plugin can be listed and removed in a framed app. `plugin list` and `plugin remove` answer "no extensions plugin"
   there because `extensions` is isolated on purpose from the host's DSH rows, which may provide that name. The door and Settings > Plugins reach the app's
   own through the app's scope.
   Done when: in a framed app the door lists and removes a pulled plugin, its record leaves `blend.yaml`, and the DSH host's own rows are unaffected.
+  Done 2026-12-22: `plugins/door/src/host/door.ts` now turns an `{ ok: false }` removal result into a `refused` DoorError (exit 1, clear
+  message) without reloading pages or touching `blend.yaml`; test `plugins/door/tests/host/reload.spec.ts` covers a missing name, `door` and
+  `routes` through the framed `pluginShare` port with no reload. Live proof on a fresh framed Blank app with throwaway homes: pulled a local
+  fixture plugin `pomodoro` from a local HTTPS release; `plugin list --json` showed it `active`, with `pulledFrom` and release, and its route
+  answered 200 at `/app/pomodoro/hello` while its widget showed in the canvas (`plugins/plugin-share/index.ts:395,415,498`,
+  `plugins/extensions/index.ts:342,859`); removing it while ACTIVE exited 0 with `folder: "deleted"`, the same server PID stayed up, the
+  canvas dropped the widget with no restart, `/app/pomodoro/hello` became 404, `plugins/pomodoro` was gone, the record left `blend.yaml`,
+  and `plugin list` was clean; removing `not-a-plugin`, `door`, `routes` and `acryl-door` each exited 1 with `refused: ... is not installed;
+  nothing was changed ...`, leaving `blend.yaml` and the list byte-identical and the app alive. Evidence: `evidence/T021.md`,
+  `evidence/t021-proof.json`, `evidence/t021-transcript.txt`, `evidence/t021-active-before-remove.png`,
+  `evidence/t021-active-after-remove.png`, `evidence/t021-blend-with-record.yaml`, `evidence/t021-blend-after-remove.yaml`; tests
+  `plugins/door/tests/host/reload.spec.ts:243` and `plugins/plugin-share/test/plugin-share.test.ts:178,553`; gate
+  `framework/scripts/verify-ide-template.mjs:965-996`. Full gate passed under `with-build-lock`.
 - [ ] T022 [M12, found 2026-11-07 by Fork3] A framed pull does not answer "active" before the plugin is reachable. The frame reloads the app's rows
   about 430 ms after the pull for about 4 seconds (one measured run on a loaded Mac), so the route answers 404 and `plugin-share` itself is away; a pull
   in that window says "plugin-share is not running ... restarting".

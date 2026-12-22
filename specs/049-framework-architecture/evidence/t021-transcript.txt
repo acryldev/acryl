@@ -1,0 +1,21 @@
+scaffolded fresh blank app
+not on npm yet, so installed from this checkout's packed tarballs: @acryldev/app-persistence@0.3.0, @acryldev/blends-core@0.8.0, @acryldev/desktop-shell@0.5.0, @acryldev/node-server@0.5.0, @acryldev/plugin-hub-core@0.4.0, @acryldev/session-move@0.6.0
+installed
+packaged fixture: /tmp/t021-proof-yMKo6d/packages/pomodoro-0.1.0.tgz (README.md, index.ts, package.json)
+serving release at https://127.0.0.1:58378/pomodoro-0.1.0.tgz
+frame listens at http://127.0.0.1:58381 (server pid 48529)
+direct fetch under app env: status 0 OK 775 
+plugin pull exit 0
+canvas after pull shows Pomodoro; /app/pomodoro/hello -> {"status":200,"body":"{\"from\":\"pomodoro\"}"}
+plugin list after pull: {"name":"pomodoro","source":"/private/tmp/t021-proof-yMKo6d/blank-app/plugins/pomodoro","version":"d7a477d94bcc","state":"active","missing":[],"stale":false,"routes":[{"method":"GET","path":"/pomodoro/hello"}],"pulledFrom":"https://127.0.0.1:58378/pomodoro-0.1.0.tgz","release":"0.1.0"}
+plugin remove active exit 0: {
+  "ok": true,
+  "name": "pomodoro",
+  "folder": "deleted"
+} 
+canvas dropped Pomodoro; /app/pomodoro/hello -> {"status":404,"body":"404 Not Found"}; server pid 48529 alive=true
+active remove complete: folder gone, record gone from blend.yaml, list clean, route 404, same server pid alive, canvas dropped it
+remove "not-a-plugin" exit 1: {"stdout":"","stderr":"refused: \"not-a-plugin\" is not installed; nothing was changed (plugin remove only removes a plugin installed while the app runs; rows of blend.yaml and the frame's own plugins are not removed here)","unchangedYaml":true,"unchangedList":true,"aliveAfter":true}
+remove "door" exit 1: {"stdout":"","stderr":"refused: \"door\" is not installed; nothing was changed (plugin remove only removes a plugin installed while the app runs; rows of blend.yaml and the frame's own plugins are not removed here)","unchangedYaml":true,"unchangedList":true,"aliveAfter":true}
+remove "routes" exit 1: {"stdout":"","stderr":"refused: \"routes\" is not installed; nothing was changed (plugin remove only removes a plugin installed while the app runs; rows of blend.yaml and the frame's own plugins are not removed here)","unchangedYaml":true,"unchangedList":true,"aliveAfter":true}
+remove "acryl-door" exit 1: {"stdout":"","stderr":"refused: \"acryl-door\" is not installed; nothing was changed (plugin remove only removes a plugin installed while the app runs; rows of blend.yaml and the frame's own plugins are not removed here)","unchangedYaml":true,"unchangedList":true,"aliveAfter":true}

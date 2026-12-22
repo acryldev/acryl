@@ -142,6 +142,27 @@ describe('the open pages reload after a live plugin change', () => {
     expect(page.calls.filter((call) => call.request.op === 'reload')).toHaveLength(3)
   })
 
+  it('refuses removing a name that is not installed (a missing name, a blend.yaml row or a frame row) without reloading the page', async () => {
+    const channel = new UiChannel()
+    const page = browser(channel, { backAfterMs: 20 })
+    const refused = (name: string) => ({ ok: false as const, name, errors: [`"${name}" is not installed`] })
+    const share: PluginSharePort = {
+      list: () => [],
+      remove: async (name) => refused(name),
+      pull: async () => ({ ok: true }),
+      pullList: async () => ({ ok: false, reason: 'unused', next: 'unused' }),
+      planPublish: async () => ({ ok: false, reason: 'unused', next: 'unused' }),
+      publish: async () => ({ ok: false }),
+    }
+    const d = door(channel, { pluginShare: share })
+    for (const name of ['not-a-plugin', 'door', 'routes'])
+      await expect(d.run('plugin-remove', { name }, never)).rejects.toMatchObject({
+        code: 'refused',
+        message: expect.stringContaining(`"${name}" is not installed; nothing was changed`),
+      })
+    expect(page.calls).toEqual([])
+  })
+
   it('not for a list, for a plugin that was already as it should be, or when switched off; and with no page open nothing is waited for', async () => {
     const channel = new UiChannel()
     const page = browser(channel, { backAfterMs: 20 })
