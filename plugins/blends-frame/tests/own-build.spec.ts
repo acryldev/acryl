@@ -1,6 +1,6 @@
 /** `acrylblends own` builds a copy of the package from its published files: that build must emit the graph and terminal chunks too. */
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -36,11 +36,25 @@ it('builds the published files and emits the graph chunk beside the entry', () =
     mkdirSync(dirname(join(copy, file)), { recursive: true })
     copyFileSync(join(root, file), join(copy, file))
   }
-  symlinkSync(
-    join(root, 'node_modules'),
-    join(copy, 'node_modules'),
-    process.platform === 'win32' ? 'junction' : 'dir',
-  )
+  if (process.platform === 'win32') {
+    // A junction for the whole node_modules breaks pnpm's relative package links on Windows; link each declared package to its real folder and copy the bin shims.
+    const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
+      dependencies?: Record<string, string>
+      devDependencies?: Record<string, string>
+      optionalDependencies?: Record<string, string>
+    }
+    const modules = join(copy, 'node_modules')
+    mkdirSync(modules, { recursive: true })
+    const names = new Set([...Object.keys(manifest.dependencies ?? {}), ...Object.keys(manifest.devDependencies ?? {}), ...Object.keys(manifest.optionalDependencies ?? {})])
+    for (const name of names) {
+      const target = join(modules, name)
+      mkdirSync(dirname(target), { recursive: true })
+      symlinkSync(realpathSync(join(root, 'node_modules', name)), target, 'junction')
+    }
+    cpSync(join(root, 'node_modules', '.bin'), join(modules, '.bin'), { recursive: true })
+  } else {
+    symlinkSync(join(root, 'node_modules'), join(copy, 'node_modules'), 'dir')
+  }
 
   const built = npm(copy, ['run', 'build'])
   expect(built.status, built.stdout + built.stderr).toBe(0)
