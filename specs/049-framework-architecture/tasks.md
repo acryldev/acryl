@@ -107,7 +107,7 @@ of weird packages. for non-tech it'd be ideal start point." Recorded by AcrylImp
   Done when: in the Blends frame on web and desktop, both panels resize by dragging and reset on double-click, the width survives a
   restart and a collapse, and side-by-side captures with the mockup match.
 
-- [ ] T010 [frame UX, owner 2026-11-04] The app's agent extends the app the way ACRYL IDE's agent extends itself (spec 037, guardrailed
+- [x] T010 [frame UX, owner 2026-11-04] The app's agent extends the app the way ACRYL IDE's agent extends itself (spec 037, guardrailed
   self-extension): ACRYL's Extension Context Pack (`plugins/acryl-plugin-context`: routed docs index, verified examples, authoring
   skills, verify/stage/install, `acryl-system-prompt`) is ported to the Blends app, not rewritten. Owner's rule: the agent "doesn't just
   build random voluntary plugin however he can, but always strictly abides to build cordis plugin that we display in settings and can
@@ -125,6 +125,21 @@ of weird packages. for non-tech it'd be ideal start point." Recorded by AcrylImp
   hand edits to `src/frame.ts` or `src/routes.ts`), the agent consulted the index first (Trajectory), no guessed imports and no "Not
   reloaded", the widget shows in the canvas, Settings > Plugins lists it, disabling it removes it from the canvas and enabling brings it
   back, and Share packages it in the registry's format.
+  Done 2026-12-22: the port is on main: `plugins/app-context/src/index.ts:67,76,94,96` (prompt router, lookup, snapshot and lifecycle
+  tools, `appContext`), `plugins/app-context/docs/` and `example-plugins/` with their tests (`tests/lookup.spec.ts:14,39,63`,
+  `router.spec.ts:12,22,46`, `manifest.spec.ts:7`, `examples.spec.ts:39`, `plugin-lifecycle.spec.ts:26-64`), skills copied into every
+  app by `framework/packages/cli/src/project.ts:297-345` and `init.ts:165-166`, frame row `ide-profile.ts:101`, snapshot port
+  `plugins/manifest/snapshot.ts:1-3,96,121,192` with `plugins/app-context/src/snapshot-tools.ts` and `plugins/manifest/test/snapshot.test.ts`,
+  Settings > Plugins and Share `plugins/blends-frame/src/app-plugins.ts:327,373,644` and `plugins/plugin-share/package.ts:19,49,138`
+  (`plugins/blends-frame/tests/frame.spec.ts`, `plugins/plugin-share/test/plugin-share.test.ts`). Real DeepSeek run
+  (`deepseek-official`/`deepseek-flash`, Completed in 33 s, 322K tokens, throwaway homes) on a fresh Blank app: prompt "please build a
+  simple Notes widget" listed and read `node_modules/@acryldev/app-context/docs/` pages and examples first (`start-here/this-app.md`,
+  `extending/home-widget.md`, `extending/state.md`, `extending/feature-plugin.md`, `verify-before-done.md`,
+  `example-plugins/README.md`, state example), wrote `plugins/notes/index.ts` plus its `blend.yaml` row with no edits to `src/frame.ts`,
+  `src/routes.ts` or `src/app.ts`, the Notes widget appeared in the canvas, Settings > Plugins listed it, switching it off removed the
+  widget and on restored it, Share offered the registry paths and `packagePlugin` wrote the `cordis-plugin` manifest with its service
+  contract, and the turn was saved as v2 (`c17d0da`). Evidence: `evidence/T010.md`, `evidence/t010-deepseek-notes-widget.jsonl`,
+  `evidence/t010-*.png`, `evidence/t010-enable-disable.txt`, `evidence/t010-package-proof.txt`; full gate passed under `with-build-lock`.
 
 `acryl control list` not seeing an app started with an explicit home, found by the same slice, is in spec 048's ticket
 [T011](../048-ide-on-framework/tasks.md).

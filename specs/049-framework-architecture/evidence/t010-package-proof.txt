@@ -1,0 +1,4 @@
+exit=0
+{"files":["README.md","index.ts","package.json"],"version":"0.1.0","manifest":{"name":"notes","version":"0.1.0","description":"Notes widget","type":"module","exports":{".":"./index.ts","./package.json":"./package.json"},"peerDependencies":{"@deepseek-ai/cordis":"4.0.4"},"keywords":["cordis","cordis-plugin","acrylblends"],"acryl":{"schemaVersion":1,"artifacts":{"plugins":["./index.ts"]},"requires":{"host":["appInstance","home","router"]},"provides":{"host":[]},"slots":{"offers":[],"fills":[]}}}}
+
+

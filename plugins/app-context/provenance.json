@@ -12,6 +12,6 @@
     "docs/": "rewritten for a Blends app: ACRYL's pages teach plugin homes, DSH client slots and the IDE; this app's plugins are folders with a blend.yaml row, a router and a home page. The structure (start-here, extending, delivery; read-it-when; one rule) is ACRYL's",
     "example-plugins/": "new examples in this app's shape (a page and route, a home widget, a JSON-file state plugin), each with a scenario the examples gate runs, as ACRYL's gate runs its examples",
     "skills/": "ported separately as agent skills in packages/cli/shared/skills/",
-    "lib/lookup.js, lib/blend-capture.js, lib/blend-apply.js, lib/blend-ledger.js, evals/": "not yet ported"
+    "lib/lookup.js, lib/blend-capture.js, lib/blend-apply.js, lib/blend-ledger.js, evals/": "lookup.js -> src/lookup.ts; blend-capture.js (captureApp/verifyBlend) and blend-apply.js (applyBlend) -> plugins/manifest/snapshot.ts, exposed as tools by src/snapshot-tools.ts; plugin lifecycle -> src/plugin-lifecycle.ts; blend-ledger is replaced by the app's git versions; evals/ is not ported"
   }
 }

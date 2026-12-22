@@ -1,0 +1,5 @@
+Run: fresh blank app notes-proof, plugin notes made by DeepSeek. Observed in the live frame (Settings > Plugins search "notes"):
+
+before: switch {"checked":"true","label":"notes on"}; canvas text contains "Notes" and "Add"
+click off: switch {"checked":"false","label":"notes off"}; canvas text "notes-proof ... About" (no Notes widget); row state "off"
+click on: switch {"checked":"true","label":"notes on"}; canvas text contains "Notes" and "Add" again; row state "active"
