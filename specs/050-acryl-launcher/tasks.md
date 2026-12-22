@@ -234,10 +234,19 @@ Design first: the owner reviewed `design/launcher.html` and answered Q1-Q3 on 20
       plugin-share; `add` mounts a plugin whose folder is there without its row; upgrade's frame step no longer copies plugin-share twice; the
       registry's acrylblends.agent lost its stale plugins/plugin-share. Walked from npm 1.5.7: chat, agent and notes-desktop are made in the frame.
 
-- [ ] T026 [cli] `acryl new <dir> --from <registry id>` installs and starts the app the same way `acryl new <dir>` (the blank path) does, and
+- [x] T026 [cli] `acryl new <dir> --from <registry id>` installs and starts the app the same way `acryl new <dir>` (the blank path) does, and
       `--no-start` works on that path too. Gap found 2026-12-22 while proving T018: on 0.4.5 the selector forwards `--from` unchanged to
       `@acryldev/create-blends@latest` (`forward.js:44,143-146`), which prints `Next: npm install; npm run dev` and installs or starts
       nothing; `--no-start` has no effect. Fix after T023 as its own commit, with a forward test and a published-style proof.
+      Done 2026-12-22: `distribution/acryl-npm-launcher/forward.js:44-55,73-92` recognizes the registry-id shape in `--from`
+      and lets it take the blank app path (create with `--no-install`, one install, start in a terminal unless `--no-start` or
+      `--bare`); sources and explicit `--install`/`--no-install`/`--pm` still go to create-acrylblends unchanged. Unit tests:
+      `tests/forward.test.mjs:32-49` (`node --test` forward tests pass 12/12 on 2026-12-22). Packed-selector proof in PTYs,
+      fresh throwaway HOMEs and temp prefixes: `acryl new my-app --from acrylblends.csv-explorer` created 359 files,
+      installed 677 packages (`acryl: installing my-app (from the shared install when one fits)`; `node_modules` present),
+      started (`acryl: starting my-app ...`) and its first page answered `200 http://127.0.0.1:63906/` (27,472 bytes); then
+      stopped, no listener left. In `/tmp/spec050-t026-nostart`, the same command with `--no-start` exited 0 after creating
+      and installing 677 packages (`node_modules/.package-lock.json` present), with no server/URL and no listener left.
 - [ ] T027 [ade, update] When `acryl ade` starts and a newer ACRYL ADE GitHub release exists, say so in one line and update
       only on `acryl ade --update` (or on a yes); the check is one cheap GitHub API call, and when GitHub is unreachable it must
       fail silently and never block the start. Open 2026-12-22 from review of T023: once `.prebuilt.json` exists, `adePlan`

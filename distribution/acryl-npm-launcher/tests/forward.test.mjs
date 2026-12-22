@@ -29,15 +29,36 @@ test('in a terminal the new app then starts, as create-acrylblends would have st
   assert.equal(forwardCommand(['new', 'shop'], base).steps.length, 2)
 })
 
-test('what create-acrylblends installs on its own terms goes to it unchanged: no name, a source, --from, --install, --no-install, --pm, help', () => {
+test('acryl new --from <registry id> makes, installs and starts like the blank path, and --no-start stops before starting', () => {
+  for (const rest of [
+    ['shop', '--from', 'acrylblends.notes-desktop'],
+    ['shop', '--from=acrylblends.notes-desktop'],
+    ['--from', 'acrylblends.notes-desktop', 'shop'],
+  ]) {
+    assert.deepEqual(forwardCommand(['new', ...rest], base).steps.map(({ label, ...step }) => step), [
+      { command: 'npm', args: ['exec', '--yes', CREATE_SPEC, '--', ...rest, '--no-install'], cwd: '/work/shop' },
+      { command: execPath, args: [INSTALL_CLI, '--home', '/h/.acryl'], cwd: resolve('/work/shop', 'shop') },
+    ], rest.join(' '))
+  }
+  const terminal = forwardCommand(['new', 'shop', '--from', 'acrylblends.notes-desktop'], { ...base, terminal: true }).steps
+  assert.equal(terminal.length, 3)
+  assert.deepEqual({ ...terminal[2], label: undefined }, { label: undefined, command: 'npm', args: ['run', 'dev'], cwd: resolve('/work/shop', 'shop') })
+  assert.equal(forwardCommand(['new', 'shop', '--from', 'acrylblends.notes-desktop', '--no-start'], { ...base, terminal: true }).steps.length, 2)
+  assert.equal(forwardCommand(['new', 'shop', '--from', 'acrylblends.notes-desktop'], base).steps.length, 2)
+  assert.deepEqual(forwardCommand(['new', 'shop', '--from', 'github:me/starter'], base), { command: 'npm', args: ['exec', '--yes', CREATE_SPEC, '--', 'shop', '--from', 'github:me/starter'] })
+})
+
+test('what create-acrylblends installs on its own terms goes to it unchanged: no name, a source, --from with a source, --install, --no-install, --pm, help', () => {
   for (const rest of [
     [],
     ['--yes'],
     ['shop', 'github:me/starter'],
     ['shop', '@me/starter'],
     ['shop', './starter.tgz'],
-    ['shop', '--from', 'acrylblends.notes-desktop'],
-    ['shop', '--from=acrylblends.notes-desktop'],
+    ['shop', '--from', 'github:me/starter'],
+    ['shop', '--from', 'x'],
+    ['shop', '--from', 'acrylblends.notes-desktop', '--install'],
+    ['shop', '--from', 'acrylblends.notes-desktop', '--no-install'],
     ['shop', '--install'],
     ['shop', '--no-install'],
     ['shop', '--pm', 'pnpm'],

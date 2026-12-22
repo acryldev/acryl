@@ -40,8 +40,19 @@ export const INSTALL_CLI = fileURLToPath(new URL('./app-install-cli.mjs', import
 /** The words that make an app, and the create-acrylblends flags that take a value (`--from x` or `--from=x`). */
 const CREATE_WORDS = ['new', 'make', 'create']
 const VALUED = new Set(['--from', '--template', '--pm', '--registry'])
+/** The registry id shape create-acrylblends takes in `--from`; any other value is a source it handles on its own terms. */
+const REGISTRY_ID = /^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)+$/u
 /** The flags with which create-acrylblends installs on its own terms (a source, another package manager), or installs nothing: acryl forwards them unchanged. */
 const OWN_TERMS = ['--from', '--install', '--no-install', '--pm', '--registry', '-h', '--help', '-v', '--version']
+
+/** The value given to `--from` (`--from x` or `--from=x`), or undefined when it is absent or has no value. */
+function fromValue(rest) {
+  for (let i = 0; i < rest.length; i += 1) {
+    if (rest[i] === '--from') return rest[i + 1]
+    if (rest[i].startsWith('--from=')) return rest[i].slice('--from='.length)
+  }
+  return undefined
+}
 
 /** The words after `acryl new`: its positionals (folder, starter) and the flags given. */
 function createParts(rest) {
@@ -61,13 +72,16 @@ const isSource = word => /^(?:[a-z]+:|@|\.|\/)/u.test(word) || word.endsWith('.t
 
 /**
  * The steps of `acryl new <name> [template]` (spec 052): create-acrylblends makes the app with --no-install, the one install installs it (from the shared
- * Program when one fits), and in a terminal it starts as create-acrylblends would have started it. Undefined when create-acrylblends decides the install
- * itself (no name, a source, --from, --install, --pm, help): those go to it unchanged.
+ * Program when one fits), and in a terminal it starts as create-acrylblends would have started it. A registry id given with `--from` takes this same path
+ * (spec 050 T026); Undefined when create-acrylblends decides the install itself (no name, a source, --from with a source, --install, --no-install, --pm,
+ * help): those go to it unchanged.
  */
 function newAppSteps(spec, rest, context) {
   const { cwd, home, execPath, terminal } = context
   const { positionals: [name, starter], flags } = createParts(rest)
-  if (name === undefined || OWN_TERMS.some(flag => flags.has(flag)) || (starter !== undefined && isSource(starter))) return undefined
+  const registryFrom = REGISTRY_ID.test(fromValue(rest) ?? '')
+  const own = OWN_TERMS.some(flag => flags.has(flag) && !(flag === '--from' && registryFrom))
+  if (name === undefined || own || (starter !== undefined && isSource(starter))) return undefined
   const folder = resolve(cwd, name)
   const steps = [
     { label: `making ${name}`, ...npmExec(context, spec, [...rest, '--no-install']), cwd },

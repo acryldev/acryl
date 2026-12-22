@@ -26,8 +26,8 @@ test('acryl make lists the app, acryl apps and the terminal Control Center show 
     const create = join(root, 'fake-create')
     mkdirSync(create)
     writeFileSync(join(create, 'package.json'), JSON.stringify({ name: 'fake-create', version: '1.0.0', bin: { 'fake-create': 'bin.js' } }))
-    // The stand-in records what it was asked and makes the folder a real create would (a blend.yaml), so the selector can list the app.
-    writeFileSync(join(create, 'bin.js'), '#!/usr/bin/env node\nconst fs = require("node:fs")\nfs.writeFileSync(process.env.ACRYL_TEST_MARKER, JSON.stringify(process.argv.slice(2)))\nfs.mkdirSync(process.argv[2])\nfs.writeFileSync(process.argv[2] + "/blend.yaml", "id: acrylblends.blank\\n")\n')
+    // The stand-in records what it was asked and makes the folder a real create would (a blend.yaml and a package.json), so the selector can list and install it.
+    writeFileSync(join(create, 'bin.js'), '#!/usr/bin/env node\nconst fs = require("node:fs")\nfs.writeFileSync(process.env.ACRYL_TEST_MARKER, JSON.stringify(process.argv.slice(2)))\nfs.mkdirSync(process.argv[2])\nfs.writeFileSync(process.argv[2] + "/blend.yaml", "id: acrylblends.blank\\n")\nfs.writeFileSync(process.argv[2] + "/package.json", JSON.stringify({ name: "my-app", version: "0.0.0" }))\n')
     const work = join(root, 'work')
     mkdirSync(work)
     const marker = join(root, 'asked.json')
@@ -41,7 +41,8 @@ test('acryl make lists the app, acryl apps and the terminal Control Center show 
 
     const made = spawnSync(process.execPath, [join(selector, 'bin.js'), 'make', 'my-app', '--from', 'acrylblends.blank'], { cwd: work, env, encoding: 'utf8' })
     assert.equal(made.status, 0, made.stderr)
-    assert.deepEqual(JSON.parse(readFileSync(marker, 'utf8')), ['my-app', '--from', 'acrylblends.blank'])
+    assert.deepEqual(JSON.parse(readFileSync(marker, 'utf8')), ['my-app', '--from', 'acrylblends.blank', '--no-install'])
+    assert.equal(existsSync(join(work, 'my-app', 'package-lock.json')), true, made.stdout)
     const listed = JSON.parse(readFileSync(join(home, '.acryl', 'control-center-apps.json'), 'utf8')).apps
     assert.deepEqual(listed.map(entry => [entry.id, entry.blend, entry.madeBy]), [['my-app', 'acrylblends.blank', 'person']])
 
