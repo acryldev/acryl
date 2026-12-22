@@ -13,7 +13,7 @@ Design first: the owner reviewed `design/launcher.html` and answered Q1-Q3 on 20
   State 2026-11-12: eight journeys (all but the model one, T010) and the session in `plugins/acryl-launcher`, each journey walked headless
   to its command (tests/session.test.mjs). A journey ends in the `acryl` command itself, so the app it makes is the app `acryl new` makes by
   construction; the session runs nothing, so a cancelled step has no process. Open: the Cordis `launcher` service, built with T004.
-- [ ] T003 [terminal] The terminal face with `pi-tui` and `acryl-ui-tui`, opened by the command Q1 decides; arrows, Enter, Esc back, Ctrl-C
+- [x] T003 [terminal] The terminal face with `pi-tui` and `acryl-ui-tui`, opened by the command Q1 decides; arrows, Enter, Esc back, Ctrl-C
   cancel; works at 80 columns and in light and dark terminals.
   Done when: a pseudo-terminal test drives "create an app" with Enter only and gets a running app; the same on Windows Terminal and on
   Ubuntu.
@@ -27,6 +27,14 @@ Design first: the owner reviewed `design/launcher.html` and answered Q1-Q3 on 20
   "Invalid regular expression flags"; it now says it needs Node.js 22.19 and how to get it (ships with the next release). Seen, not yet
   changed: npm's own install output (audit, funding, a deprecation warning) is the noisiest part of the journey for a beginner.
   Open: the same walk on Windows Terminal.
+      State 2026-12-22 (Windows walk, text transcript; screenshot still owed): on mbpi9win the display is covered by the owner's
+      full-screen blackout window, which was not touched or changed, so no screen capture was possible. Ran the packed 0.4.5
+      selector in a Windows ConPTY pseudo-terminal (node-pty) with throwaway USERPROFILE/HOME/APPDATA/LOCALAPPDATA under
+      `%TEMP%\spec050-t003\home` and pressed Enter only: the transcript shows `ACRYL Control Center`, `NO APPS YET`,
+      `→ + New app`, name default `› my-app`, starter Blank, `Step 1 of 3: getting my-app (@acryldev/create-blends@latest)...`,
+      `created my-app (blank) in ...\home\ACRYL\my-app: 124 files`, `✓ Made. Starting my-app now...`, and
+      `● my-app running Web acrylblends.my-app`. Stopped with Ctrl+C; no matching Windows processes remained (0); temp folder
+      removed. Screenshot of the Windows Terminal walk is still owed (display blackout).
 - [ ] T004 [desktop] The desktop face with `@acryl/ui` over the same service, per Q3.
   Done when: a Playwright run on the window makes the same app as T003; an app made in either face is listed in the other.
 - [ ] T005 [one file] The desktop launcher builds as one file per OS (DMG for macOS arm64 and x64, NSIS EXE for Windows x64, DEB for Ubuntu
