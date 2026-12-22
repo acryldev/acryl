@@ -213,8 +213,13 @@ Design first: the owner reviewed `design/launcher.html` and answered Q1-Q3 on 20
       DSH Settings trigger. Fixed in `@acrylblends/app-shell` 0.1.1 (acrylblends f7aeda9b): the shell fills `settings.launcher` with a hidden fallback
       trigger and draws `sidebar.settings`; the Blends frame's gear still wins. Walked 2026-11-17 on a fresh `create-acrylblends --from acryl.ade` +
       `npm install` (Settings opens) and on a Blank Blend (one gear, Settings opens).
-- [ ] T022 [ade] `acryl ade` should open on the folder it was started in; today ADE's only project is its own install folder (`~/.acryl/ade`), and the
+- [x] T022 [ade] `acryl ade` should open on the folder it was started in; today ADE's only project is its own install folder (`~/.acryl/ade`), and the
       window and tab are titled `ade`.
+      Done 2026-12-22: `distribution/acryl-npm-launcher/managed.js:67-74` computes `ACRYL_OPEN_FOLDER` (not the home or
+      ACRYL's own folder), `cli.js:278` passes it to the app; `framework/packages/cli/src/ide-profile.ts:165` and
+      `plugins/workspace/src/index.ts:147-148` read `openFolder` into the workbench's first project; tests
+      `managed.test.mjs:63-70` and `framework/packages/cli/test/ide-profile.test.ts:454` pass; selector managed/route/bundle
+      tests pass 19/19 (2026-12-22).
 - [x] T023 [ade, release] A prebuilt ADE per OS (a GitHub release of acrylblends/05-acryl-ade with the installed app), so the first `acryl ade` is one
       download instead of `npm install` (529 MB of node_modules, 74 to 88 s on a fast line). Done 2026-11-17: release v0.1.0 of acrylblends/05-acryl-ade with six
       installers (macOS dmg, Windows exe, Linux deb; arm64 and x64), built by its Release workflow on a `v*` tag, linked from its README and its Blend page; the
