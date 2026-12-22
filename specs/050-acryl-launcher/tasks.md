@@ -41,9 +41,16 @@ Design first: the owner reviewed `design/launcher.html` and answered Q1-Q3 on 20
 - [ ] T008 [terminal] The ACRYL CLI reads light or dark from `acryl-ui-tui/scheme.js` instead of its own copy
   (apps/acryl-cli/src/tui/theme.ts resolvePaletteMode, themeDetection.ts schemeOfBackground), once acryl-ui-tui ships types.
   Done when: the rules exist once and the CLI theme tests pass against them.
-- [ ] T009 [packaging] `npx acryl` downloads only the selector and the launcher: the 454 MB IDE runtime (`acryl-cli-<os>-<cpu>`) stops being an
+- [x] T009 [packaging] `npx acryl` downloads only the selector and the launcher: the 454 MB IDE runtime (`acryl-cli-<os>-<cpu>`) stops being an
   optional dependency and is fetched and verified when `acryl ade` is chosen, the way `acryl web` fetches the Web runtime.
   Done when: `npx acryl` on a fresh machine shows the launcher after downloading under 1 MB; `acryl ade` then fetches the runtime once.
+      Done 2026-12-22: verified on published `acryl@0.4.5`: `npm view acryl@0.4.5 dist.unpackedSize` is 736,041 bytes
+      (< 1 MB); `distribution/acryl-npm-launcher/package.json:10-32,63-70` has no `dependencies` or `optionalDependencies`;
+      `tests/bundle.test.mjs:5-8` refuses any bundle that imports a package (`node --test ... bundle.test.mjs` passes). Fresh
+      throwaway HOME `/tmp/spec050-t009` with empty npm prefix: `npx -y acryl@0.4.5 --version` prints `0.4.5`; npm cache
+      after the fetch is 1.3 MB. Under D14 the runtime is no longer `acryl-cli-<os>-<cpu>` inside this package: `acryl ade`
+      fetches ADE once (T023 proof) and `acryl ade --tui` downloads the terminal runtime into `~/.acryl/runtime/<version>`
+      once (`managed.js:76-87`, test `managed.test.mjs:56-61`).
 - [x] T010 [core] "Set up a model": a command that sets a model provider and key for an app (none exists yet: not in the CLI grammar, the
   acrylblends command or the app door), then its journey.
   Done when: the journey sets a working model for an app made by "create an app" and the command it shows does the same.
