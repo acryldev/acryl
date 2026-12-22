@@ -242,6 +242,11 @@ Design first: the owner reviewed `design/launcher.html` and answered Q1-Q3 on 20
       ACRYL Control Center 2026-11-17, release v0.1.0 with six installers), registry entry `acryl.control-center` (made and run from the registry 2026-11-17), the ADE card opens ADE in a window or the browser (made in `<home>/ade` on first
       use, walked: made, installed, served, Settings opens), selector routes `--gui`/`--web` to it. Left: the window is named after the folder (`launcher`), not
       ACRYL Control Center, because create renames the package; `npx acryl --web` walked from npm 0.2.10 (made in ~/.acryl/control-center, served), `--gui` not yet.
+      State 2026-12-22: window naming is fixed in `managed.js:20-24` (`managedEnv`, test `managed.test.mjs:72-76`), passed
+      at `cli.js:224,278`, and read by `plugins/instance/index.ts:76` (test `instance.test.ts:94-104`); selector routing and
+      installed-app detection are covered by `managed.test.mjs` and `route.test.mjs` (19/19 passing). Still missing: a live
+      `acryl --gui` walk (window opened from the copy); task stays open. (AION attempt made and installed Control Center and
+      reached `starting ACRYL Control Center` / `Preparing the desktop window`, but Electron did not open in time; temp cleaned.)
 - [x] T025 [blends, registry] create-acrylblends 1.5.6 cannot finish a Blend whose `src/app.ts` has its own registrations: the frame step's library upgrade
       refuses ("src/app.ts ... is not the previous release's scaffold"). Registry entries acrylblends.agent, acrylblends.chat, acrylblends.notes-desktop fail
       (`acryl new --from` them leaves an unframed app), and the registry site's "Every app starter can be created" check is red since 2026-11-17. agent also
