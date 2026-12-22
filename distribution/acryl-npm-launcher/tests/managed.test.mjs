@@ -2,11 +2,16 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import test from 'node:test'
 import { CREATE_SPEC } from '../forward.js'
-import { INSTALL_CLI, MANAGED, managedSteps, openFolderEnv, runtimeInstallStep, runtimePrefix, surfaceFrom } from '../managed.js'
+import { INSTALL_CLI, MANAGED, adeArgs, managedSteps, openFolderEnv, runtimeInstallStep, runtimePrefix, surfaceFrom } from '../managed.js'
 
 const context = { env: {}, platform: 'linux', cwd: '/work', execPath: '/usr/bin/node', exists: () => false }
 const home = '/u/.acryl'
 const ade = join(home, 'ade')
+
+test('acryl ade --update is read apart from the surface words', () => {
+  assert.deepEqual(adeArgs(['--update', '--gui']), { update: true, args: ['--gui'] })
+  assert.deepEqual(adeArgs(['--web']), { update: false, args: ['--web'] })
+})
 
 test('acryl ade opens in the browser unless a surface is named; --desktop and --cli are the same as --gui and --tui', () => {
   assert.deepEqual(surfaceFrom([]), { surface: 'web', rest: [] })
