@@ -65,12 +65,29 @@ of weird packages. for non-tech it'd be ideal start point." Recorded by AcrylImp
 - [ ] T004 [M11] First start asks nothing technical: no flag, environment variable or terminal command. A model is chosen in the app's own
   Settings (sign in, or paste a key), and until one is set the chat says how in one sentence.
   Done when: the T003 walk reaches a working chat by pressing only the app's buttons.
+  Half done 2026-12-22 (implementation and tests proven; packaged-OS walk still open, so this task is not ticked): the first run asks
+  nothing technical: `plugins/sign-in/src/client/index.ts:55-69` replaces DSH's preview notice with `SkipPreviewNotice` and fills the
+  first-run model step with `ConnectChoice` (`plugins/sign-in/src/client/ConnectChoice.tsx:32-47`, `plugins/sign-in/src/client/ModelsPane.tsx:31`),
+  which renders Settings > Models (API key or sign-in) and ends when a credential is stored; until then the chat shows the
+  "Connect a model" card (`plugins/workspace/src/client/models/ModelConnect.tsx:27-57`). Tests:
+  `plugins/sign-in/tests/client/connect-choice.spec.tsx:25,32,41`, `plugins/workspace/tests/models/ModelConnect.spec.tsx:32,44,66`, and
+  `framework/scripts/verify-ide-template.mjs:1845,2128` (takes the DeepSeek key in Settings > Models and the first-run prompt leaves).
+  Missing half: no packaged-OS walk yet; `framework/scripts/walk-installed-app.mjs` and `framework/scripts/packed-app-smoke.mjs` do not
+  drive first-run Settings > Models or the chat, and the T003 walk on clean accounts is not done.
 - [ ] T005 [M11] Builds in CI for macOS arm64 and x64 (signed and notarized DMG), Windows x64 (signed NSIS installer) and Ubuntu arm64
   and x64 (`.deb` and AppImage), attached to one release page with a plain download table.
   Done when: one tag produces all five downloads and each one's size is on the page.
 - [ ] T006 [M11] A first change from the chat lands in the app: asked in the chat, the agent builds it through the door, the canvas shows
   it, and a Save point records it, all without a restart.
   Done when: the same walk on each OS ends with the change visible and saved.
+  Half done 2026-12-22 (implementation and tests proven; packaged-OS walk still open, so this task is not ticked): the frame chat
+  offers the app's agent tools (`framework/packages/cli/templates/agent/plugins/agent-tools/index.ts:19,71,164`; checked by
+  `framework/scripts/verify-ide-template.mjs:2189-2213`), the panel's agent builds a route through the door without a restart
+  (`framework/scripts/verify-agent-panel.mjs:4,145,159,172`), and Save point records the change
+  (`plugins/versions/src/client/VersionsSection.tsx:174`; tests `plugins/versions/tests/versions-section.spec.tsx:94` and
+  `plugins/blends-frame/tests/frame.spec.ts:523`). Missing half: no packaged-OS walk on macOS, Windows and Linux yet that asks in the
+  chat, sees the canvas change and records a Save point; `framework/scripts/walk-installed-app.mjs` covers storage, self-extension
+  and update, not chat or Save point, and the T003/T008 walks are not done.
 - [ ] T007 [M11] Updates without reinstalling: the app checks its release page and offers the new version; the person's app folder is
   kept across the update.
   Done when: installing version N, building a change, then updating to N+1 keeps the change and the chat history.
