@@ -32,7 +32,8 @@ const KEEP_ALIVE_MS = 15_000
 
 /**
  * The names an optional service lists, or none when it is absent or is not the service the showcase knows. A name can be someone else's: in the
- * frame `tools` is the host's DSH registry (its `schemas()` lists tools), not the app agent's tools service (`list()`), so the shape is checked, not assumed.
+ * frame `tools` is the host's DSH registry (DSH 0.3 lists tools with `getAll()`, older versions with `schemas()`), not the app agent's tools service
+ * (`list()`), so the shape is checked, not assumed.
  */
 function namesOf(service: unknown, method: string, key: string): string[] {
   const list = (service as Record<string, unknown> | undefined)?.[method]
@@ -54,11 +55,14 @@ function namesOf(service: unknown, method: string, key: string): string[] {
 function offered(ctx: Context): Offered {
   const get = ctx.get as (service: string) => unknown
   const tools = get('tools')
-  return {
-    tools:
-      typeof (tools as { schemas?: unknown } | undefined)?.schemas === 'function'
+  const toolNames =
+    typeof (tools as { getAll?: unknown } | undefined)?.getAll === 'function'
+      ? namesOf(tools, 'getAll', 'name')
+      : typeof (tools as { schemas?: unknown } | undefined)?.schemas === 'function'
         ? namesOf(tools, 'schemas', 'name')
-        : namesOf(tools, 'list', 'name'),
+        : namesOf(tools, 'list', 'name')
+  return {
+    tools: toolNames,
     widgets: namesOf(get('home'), 'widgets', 'id'),
   }
 }

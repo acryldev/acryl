@@ -114,3 +114,44 @@ test('a tool without a description or without examples is refused before anythin
   const blank = await root.extensions.install(writeTool(folder, 'blank', DOUBLE, { examples: [] }))
   assert.match(!blank.ok ? (blank.errors[0] ?? '') : '', /needs a "description"/)
 })
+
+test('a tool registers as one definition on DSH 0.3 tools registry (getAll), not as a legacy name and tool', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'tools-test-'))
+  const root = new Context()
+  const registered: Array<{
+    name: string
+    output?: { render?: unknown }
+    execute?: (input: unknown) => Promise<unknown>
+  }> = []
+  root.provide(
+    'tools' as never,
+    {
+      getAll: () => registered.map(({ name }) => ({ name, description: '' })),
+      register: (definition: { name: string }) => {
+        registered.push(definition)
+        return () => {
+          registered.splice(registered.indexOf(definition), 1)
+        }
+      },
+    } as never,
+  )
+  const fibers = [
+    root.plugin(instance, pinnedInstance(home, { root: appRoot })),
+    root.plugin(sandboxPlugin),
+    root.plugin(extensions, {}),
+  ]
+  try {
+    for (const fiber of fibers) await fiber.await()
+    const result = await root.extensions.install(
+      writeTool(join(home, 'extensions'), 'double', DOUBLE, DOUBLE_SPEC),
+    )
+    assert.deepEqual(result.ok && [result.action, result.state], ['installed', 'active'])
+    assert.equal(registered.length, 1)
+    assert.equal(registered[0]?.name, 'double')
+    assert.equal(typeof registered[0]?.output?.render, 'function')
+    assert.deepEqual(await registered[0]?.execute?.({ n: 21 }), { n: 42 })
+  } finally {
+    for (const fiber of [...fibers].reverse()) await fiber.dispose()
+    rmSync(home, { recursive: true, force: true })
+  }
+})

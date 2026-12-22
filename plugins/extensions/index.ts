@@ -561,7 +561,9 @@ export class Extensions extends Service {
           ): () => void
         }
         type DshTools = {
-          schemas(): unknown
+          /** DSH 0.3 lists its tools with getAll(); older DSH versions used schemas(). */
+          getAll?(): unknown
+          schemas?(): unknown
           register(definition: {
             name: string
             description: string
@@ -576,8 +578,11 @@ export class Extensions extends Service {
         const tools = (ctx.get as (service: string) => unknown)('tools')
         ctx.effect(() => {
           // DSH's tool registry (the frame chat's, @deepseek-ai/dsh-tools) registers one definition with a canonical output and an execute;
-          // the app agent's tools service registers by name. The registry is told by its schemas() reader.
-          if (typeof (tools as Partial<DshTools>).schemas === 'function')
+          // the app agent's tools service registers by name. DSH 0.3 lists with getAll(); older versions with schemas().
+          if (
+            typeof (tools as Partial<DshTools>).getAll === 'function' ||
+            typeof (tools as Partial<DshTools>).schemas === 'function'
+          )
             return (tools as DshTools).register({
               name,
               description,

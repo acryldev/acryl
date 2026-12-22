@@ -181,7 +181,7 @@ describe('plugin pull on the command line', () => {
   })
 })
 
-/** DSH's registry as the ACRYL chat's agent reads it (`ctx.tools`): one definition object, refused without an output render, listed by `schemas()`. */
+/** DSH 0.3's registry as the ACRYL chat's agent reads it (`ctx.tools`): one definition object, refused without an output render, listed by `getAll()`. */
 function dshToolsRegistry() {
   const table = new Map<string, { description: string; output: { render(args: unknown, value: unknown): unknown }; execute(args: unknown, exec: { signal?: AbortSignal }): Promise<unknown> }>()
   return {
@@ -191,7 +191,7 @@ function dshToolsRegistry() {
       table.set(definition.name, definition as never)
       return () => void table.delete(definition.name)
     },
-    schemas: () => [...table.entries()].map(([name, tool]) => ({ name, description: tool.description })),
+    getAll: () => [...table.entries()].map(([name, tool]) => ({ name, description: tool.description })),
     async execute(name: string, args: unknown) {
       const tool = table.get(name)
       if (tool === undefined) throw new Error(`unknown tool "${name}"`)
@@ -205,7 +205,7 @@ describe("the ACRYL chat's registry (DSH's)", () => {
     const tools = dshToolsRegistry()
     const running = await startApp({ services: { tools } })
     apps.push(running)
-    await until(() => tools.schemas().filter(tool => isDoorToolName(tool.name)).length === VERBS.length, "the door tools in DSH's registry")
+    await until(() => tools.getAll().filter(tool => isDoorToolName(tool.name)).length === VERBS.length, "the door tools in DSH's registry")
     const cli = await operator(running.root, ['brief'])
     expect(cli.code).toBe(0)
     expect(await tools.execute(chatToolName('brief'), {})).toEqual([{ type: 'text', text: cli.out.trimEnd() }])

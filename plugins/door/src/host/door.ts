@@ -115,16 +115,21 @@ export interface DshToolsPort {
     readonly output: { readonly schema: Readonly<Record<string, unknown>>; render(args: unknown, value: unknown): Array<{ type: 'text'; text: string }> }
     execute(args: unknown, exec: { readonly signal?: AbortSignal }): Promise<unknown>
   }): () => void
-  schemas(): ReadonlyArray<{ readonly name: string; readonly description: string }>
+  /** DSH 0.3 lists its tools with getAll(); older DSH versions used schemas(). */
+  getAll?(): ReadonlyArray<{ readonly name: string; readonly description: string }>
+  schemas?(): ReadonlyArray<{ readonly name: string; readonly description: string }>
 }
 
 /** Whether a `tools` service is DSH's registry rather than the framework agent's. */
 export const isDshTools = (tools: unknown): tools is DshToolsPort =>
+  typeof (tools as { getAll?: unknown; schemas?: unknown } | undefined)?.getAll === 'function' ||
   typeof (tools as { schemas?: unknown } | undefined)?.schemas === 'function'
 
-/** The tools a registry lists: DSH's `schemas()` or the framework agent's `list()`. */
-const listedTools = (tools: ToolsPort | DshToolsPort): ReadonlyArray<{ readonly name: string; readonly description: string }> =>
-  isDshTools(tools) ? tools.schemas() : tools.list()
+/** The tools a registry lists: DSH's `getAll()` (0.3) or `schemas()` (older), or the framework agent's `list()`. */
+const listedTools = (tools: ToolsPort | DshToolsPort): ReadonlyArray<{ readonly name: string; readonly description: string }> => {
+  if (isDshTools(tools)) return typeof tools.getAll === 'function' ? tools.getAll() : (tools.schemas?.() ?? [])
+  return tools.list()
+}
 
 export interface ToolsPort {
   /** @returns the function that removes the tool. @throws when the name is taken. */
