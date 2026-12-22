@@ -172,8 +172,19 @@ Design first: the owner reviewed `design/launcher.html` and answered Q1-Q3 on 20
       entry. Still open: a check that makes every one of the 55 entries, starts it and lists its plugins (only Small CRM was walked), and the owner's
       remark about old left and right panels, which I have not reproduced (an app made today gets the current frame through `upgrade`): needs the name of
       one template that shows it.
-- [ ] T018 [cli] `acryl new <dir> --from <registry id>` works from the published CLI (seen 2026-11-14: `acryl` 0.2.4 refuses "acryl new needs the ACRYL
+- [x] T018 [cli] `acryl new <dir> --from <registry id>` works from the published CLI (seen 2026-11-14: `acryl` 0.2.4 refuses "acryl new needs the ACRYL
       framework checkout", so the registry's `acryl.music` could only be made from the checkout's CLI).
+      Done 2026-12-22: the 0.2.4 refusal does not reproduce on 0.4.5. The selector forwards `new ... --from ...` unchanged to
+      `@acryldev/create-blends@latest` (`distribution/acryl-npm-launcher/forward.js:19,44,143-146`; unit test
+      `tests/forward.test.mjs:32-48`). Published run: fresh throwaway HOME `/tmp/spec050-t018-pub` and empty npm prefix,
+      `npx -y acryl@0.4.5 new my-app --from acrylblends.csv-explorer` exits 0 and makes the framed app (359 files, from
+      `acrylblends.csv-explorer 0.1.4`). `create-acrylblends` prints Next (`npm install`, `npm run dev`) and installs/starts
+      nothing on this path (the same under a PTY); following those in the same throwaway HOME, `npm install` exits 0,
+      `npm run dev` prints `http://127.0.0.1:56742/?token=<redacted>`, and `curl -sS -L
+      -c jar -b jar` returns `200 http://127.0.0.1:56742/` (27,472-byte page); stopped, no listener left. Packed runs: `/tmp/spec050-t018` (with `--no-start`) and `/tmp/spec050-t018-exact`, packed
+      `/tmp/t018-pack/acryl-0.4.5.tgz` in a temp prefix: the command exits 0 and makes the same 359-file app; `acryl apps`
+      on the first lists `my-app  ready  acrylblends.my-app  /private/tmp/spec050-t018/work/my-app`; after its Next steps
+      the first page answered `200 http://127.0.0.1:56929/` (27,472 bytes); stopped, no listener left.
 - [x] T019 [share] Share a whole app from its card (architecture-review-2026-11-14.md, plan item 2). The app's own command does it: `npm run share`
       (acrylblends `plugins/save/share.ts` and `share-cli.ts`, commits eee8a9b4 and dd63703c on acrylblends main, in the release after 1.5.4): the plan
       (`--json`: repository, new or existing, visibility, changed files) sends nothing; `--confirm <plan>` sends exactly that plan and nothing when the
@@ -209,3 +220,8 @@ Design first: the owner reviewed `design/launcher.html` and answered Q1-Q3 on 20
       Done 2026-11-17 (acrylblends 666f3eaa, released as acrylblends and create-acrylblends 1.5.7): create runs `upgrade` before it mounts
       plugin-share; `add` mounts a plugin whose folder is there without its row; upgrade's frame step no longer copies plugin-share twice; the
       registry's acrylblends.agent lost its stale plugins/plugin-share. Walked from npm 1.5.7: chat, agent and notes-desktop are made in the frame.
+
+- [ ] T026 [cli] `acryl new <dir> --from <registry id>` installs and starts the app the same way `acryl new <dir>` (the blank path) does, and
+      `--no-start` works on that path too. Gap found 2026-12-22 while proving T018: on 0.4.5 the selector forwards `--from` unchanged to
+      `@acryldev/create-blends@latest` (`forward.js:44,143-146`), which prints `Next: npm install; npm run dev` and installs or starts
+      nothing; `--no-start` has no effect. Fix after T023 as its own commit, with a forward test and a published-style proof.
