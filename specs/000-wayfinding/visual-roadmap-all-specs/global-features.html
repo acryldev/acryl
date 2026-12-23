@@ -38,6 +38,7 @@ td.s{white-space:nowrap;width:1%}
 .live{color:var(--live)}.built{color:var(--built)}.off{color:var(--off)}.none{color:var(--none)}.prog{color:var(--prog)}
 code{font:500 12.5px "JetBrains Mono",monospace;background:#0f0f11;padding:1px 5px;overflow-wrap:anywhere}
 .mine{color:var(--off);font-weight:600}
+a{color:var(--built)}
 @media(max-width:700px){table{font-size:13px}thead{display:none}tr{display:grid;padding:10px 0;border-bottom:1px solid var(--line)}td{border:0;padding:4px 12px;width:auto!important}td.f{font-size:15px}}
 @media print{
   /* Paper: light ink on white, no grid, whole rows kept together, A4 landscape. */
@@ -108,7 +109,7 @@ const A=[
 ["Your own machines and extra servers","WebBoxes hosted anywhere: a Mac or Linux machine of your organization runs the boxes.",[
 ["@acryldev/connector 0.1.0 on npm (MIT)","live","Self-test passes from npm on z370n. Register, start, offline and removal not yet tested.","<span class=mine>Needs a machine code.</span>"],
 ["Machines page, offline page, comes back by itself","live","Dry-run today on AION: offline message shown, box reopened by itself within seconds.","Stop the connector, open the box, start it again."],
-["Box images on GHCR","built","Publish workflow on main, manual only, needs the word publish; amd64 and arm64.","<span class=mine>Your yes for the first run.</span>"],
+["Ready-made box images on GitHub Container Registry (GHCR)","built","GHCR is GitHub's storage for ready-made container images. With our three box images there, a new machine downloads them instead of building them itself; extra servers would need this too. The publish workflow is ready, started by hand only, for Intel and ARM machines. Images stay private until you make them public.","<span class=mine>Your yes for the first run.</span>"],
 ["Extra servers when z370n is full (your idea, 2026-12-23)","none","A box starts on z370n when there is room, otherwise on a rented EU server that webboxes.ai creates by itself; the customer sees and pays only webboxes.ai. About half exists: the connector, the secure link to another machine, box moves with a kept old copy. Missing: a WebBoxes-owned kind of server, creating and deleting servers through the provider, choosing where a box runs, measuring use (spec 010, not started) and billing it. Checked with Hetzner: its cloud servers do not support microVMs, but our boxes are containers and do not need them.","<span class=mine>Your yes to a first proof.</span>"]]],
 ["Moving boxes between the cloud and machines","",[
 ["Move to ..., keep-aside old copy, Delete the old copy","live","rehearsed for real: a box made on AION moved to the cloud by a token in 22 s, 123.5 MB, contents identical (arm64 to amd64).","<span class=mine>Your first move in the batch.</span>"],
