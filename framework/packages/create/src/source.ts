@@ -424,8 +424,9 @@ export function writeTemplate(
       devDependencies?: Record<string, string>
     }
     pkg.name = name
+    // An exact version is the author's own pin: the starter's other packages were chosen for it, so it stays.
     for (const group of [pkg.dependencies, pkg.devDependencies])
-      if (group?.[PACKAGE] !== undefined) group[PACKAGE] = range
+      if (group?.[PACKAGE] !== undefined && !/^\d/u.test(group[PACKAGE])) group[PACKAGE] = range
     writeFileSync(pkgFile, `${JSON.stringify(pkg, null, 2)}\n`)
     for (const script of LIFECYCLE)
       if (typeof pkg.scripts?.[script] === 'string') lifecycle[script] = pkg.scripts[script]

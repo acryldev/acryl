@@ -79,3 +79,22 @@ describe('a folder copied as a template', () => {
     expect(copied(app, 'from-inner')).toContain('src/app.ts')
   })
 })
+
+describe('the framework version of a copied starter', () => {
+  const versionAfter = (spec: string, name: string) => {
+    const from = join(scratch, `${name}-from`)
+    mkdirSync(from, { recursive: true })
+    writeFileSync(
+      join(from, 'package.json'),
+      JSON.stringify({ name: 'x', dependencies: { '@acryldev/blends': spec } }),
+    )
+    copied(from, name)
+    return JSON.parse(readFileSync(join(scratch, name, 'package.json'), 'utf8')).dependencies[
+      '@acryldev/blends'
+    ]
+  }
+  it('a range moves to the current release, an exact version the author pinned stays', () => {
+    expect(versionAfter('^0.9.0', 'ranged')).toBe('^1.0.0')
+    expect(versionAfter('0.9.0', 'pinned')).toBe('0.9.0')
+  })
+})
