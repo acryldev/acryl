@@ -2,6 +2,12 @@
 
 - `05160305f6f753c71a203a0ae7c931e78c354bec`: in a shared box several people can drive one workspace terminal. `plugins/workspace/src/pty/service.ts` now keeps each driving stream view's last requested size (`resizeView`/`releaseView`) and applies the minimum columns and rows across them instead of the last resize winning; when a driving view closes the terminal grows back to the smallest remaining view's size (and keeps its current size when none remain). `plugins/workspace/src/pty/stream.ts` gives each driving WebSocket its own view id and releases it on close; watchers (`/pty/watch`) still send nothing and never constrain the terminal. Test in `plugins/workspace/tests/pty/stream.spec.ts` covers two drivers and a watcher: the minimum, a larger resize ignored while a smaller view is attached, a driver leaving, and the last driver closing. **Checks:** `corepack pnpm --filter @acryldev/workspace run check` (1046 passed, 1 skipped), `lint:library`, full z370n gate `GATE_EXIT=0` (36 min).
 
+## 2026-12-28 - ACRYL CORE: the framework without a built-in agent (spec 058)
+
+- `20a2c0571d7d477f675115644f499e24a8cf5088`: a Blend whose `acryl.template.json` says `"edition": "core"` is made without the frame by `create-blends`, unless `--desktop` is given; any other edition is refused. Not on npm yet: until the next release the command needs `--bare`.
+- `23c52c9cb4c0b0abaa203cb5a7684b2b53882d64`: spec 058 with the measurements (42 MB and 19 packages against 799 MB and 739), what stands in the way, decisions and 20 tasks. Claude Code, given only files and the app's MCP address, added a page to the running app in 52 s.
+- The first CORE Blend is `acrylblends.small-crm-core` in the public registry; the stores mark it ACRYL CORE. webboxes.ai leaves CORE entries out until it has a CORE box (T031).
+
 ## 2026-12-20 - T108: speaker arms expire and speaker names survive a Host restart
 
 - `2bc880cfab6add8fae112f9a336036fb3b62a43e`: review follow-up on `plugins/blends-frame/src/speaker.ts`. `TurnSpeakers.speakerFor` now reads its wait deadline from the injected `now()` (not `Date.now()`), so tests and the clock agree. Speaker arms are per page presence tab and expire after 60 s (`SPEAKER_ARM_TTL_MS`); a named page re-arms every 30 s (`SPEAKER_ARM_REARM_MS`) with `POST /api/acryl-blends-frame/speaker/arm` `{ session, tab }` and disarms `DELETE ...?session=&tab=`, so a page that crashes without `DELETE` stops holding unnoted turns after at most 60 s.
