@@ -75,6 +75,7 @@ describe('options', () => {
       template: 'notes',
       install: true,
       desktop: true,
+      desktopAsked: false,
       start: true,
       pm: 'pnpm',
       yes: true,

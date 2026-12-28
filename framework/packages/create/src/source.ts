@@ -34,6 +34,8 @@ export interface Manifest {
   description: string
   /** Library plugins the template needs, added with `acrylblends add`. */
   plugins: string[]
+  /** `core`: an ACRYL CORE app, made without the frame (no built-in agent, chat or window) unless `--desktop` asks for it. Absent: the full edition. */
+  edition?: 'core'
 }
 
 /** A source that cannot be used; the message says why and is shown as it is. */
@@ -315,7 +317,14 @@ export function readManifest(dir: string): Manifest {
     throw new SourceError(
       `"plugins" in ${TEMPLATE_MANIFEST} is a list of plugin names such as "desktop"`,
     )
-  return { name: m.name, description: m.description, plugins: plugins as string[] }
+  if (m.edition !== undefined && m.edition !== 'core')
+    throw new SourceError(`"edition" in ${TEMPLATE_MANIFEST} is "core" or left out`)
+  return {
+    name: m.name,
+    description: m.description,
+    plugins: plugins as string[],
+    ...(m.edition === 'core' ? { edition: m.edition } : {}),
+  }
 }
 
 const SKIP = new Set(['.git', 'node_modules', TEMPLATE_MANIFEST])

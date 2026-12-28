@@ -179,6 +179,8 @@ export interface CreateOptions {
    * `--desktop`, off with `--bare`.
    */
   desktop: boolean
+  /** `--desktop` was given: the frame is added to an ACRYL CORE starter too. */
+  desktopAsked: boolean
   /** Start the app when it is created and installed (`<pm> run dev`), only when there is a terminal to show it in. Off with `--no-start`. */
   start: boolean
   pm: PackageManager | undefined
@@ -241,6 +243,7 @@ export function parseCreateOptions(argv: readonly string[]): CreateOptions {
     desktop:
       values.bare !== true &&
       (values.desktop === true || source === undefined || REGISTRY_ID.test(source)),
+    desktopAsked: values.desktop === true,
     start: values['no-start'] !== true,
     pm: values.pm as PackageManager | undefined,
     yes: values.yes === true,
@@ -461,6 +464,8 @@ async function createFromSource(
       await fromGithub(options.source!)
     }
     const manifest = readManifest(join(scratch, 'source'))
+    // An ACRYL CORE starter stays without the frame unless the person asked for it.
+    const framed = options.desktop && (manifest.edition !== 'core' || options.desktopAsked)
     const staged = join(scratch, 'app')
     const { files, lifecycle } = writeTemplate(
       join(scratch, 'source'),
@@ -526,7 +531,7 @@ async function createFromSource(
     // library plugins to this release (its data then lives under ~/.acryl) and writes the frame around the starter's own frame row. Before the first
     // commit, so the app's first version is the app as made.
     // A starter that is in the frame already by its packages (it declares the desktop shell and mounts the frame) is left as it is.
-    if (options.desktop && !isFramedByPackages(target)) {
+    if (framed && !isFramedByPackages(target)) {
       const framework = (args: string[]) =>
         io.run(process.execPath, [acrylblendsBin(), ...args, '--dir', target], io.cwd)
       // The upgrade runs on the starter as it was published, before anything here edits src/app.ts: it recognizes a released scaffold only unedited.
@@ -586,7 +591,7 @@ async function createFromSource(
     }
     io.stdout.write(
       `\nNext:\n  cd ${directory}\n${options.install ? '' : `  ${pm} install\n`}${
-        options.desktop
+        framed
           ? `  ${pm} run dev        in the ACRYL frame, in the browser\n  ${pm} run desktop    in the ACRYL frame, in its own window\n  ${pm} start          the app on its own\n`
           : `  ${existsSync(join(target, 'README.md')) ? 'see README.md or the package.json scripts' : 'see the package.json scripts'}\n`
       }`,

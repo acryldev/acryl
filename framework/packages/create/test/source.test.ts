@@ -483,6 +483,28 @@ describe('starters from a registry', () => {
     expect(bare.out()).not.toContain('README')
   })
 
+  it('leaves an ACRYL CORE starter (edition core) without the frame unless --desktop asks for it, and refuses another edition', async () => {
+    const root = registry()
+    const marker = join(root, 'blends', 'acrylblends.notes-desktop', 'acryl.template.json')
+    const write = (edition: string) =>
+      writeFileSync(marker, JSON.stringify({ name: 'Notes', description: 'd', edition }))
+    const make = async (name: string, ...flags: string[]) => {
+      const s = fakeIo()
+      const args = [name, '--from', 'acrylblends.notes-desktop', '--registry', root, '-y', ...flags]
+      return { code: await runCreate(args, s.io), s }
+    }
+    write('core')
+    const core = await make('core-app')
+    expect(core.code, core.s.err()).toBe(0)
+    expect(core.s.runs).toHaveLength(0)
+    expect(core.s.out()).not.toContain('npm run desktop')
+    expect((await make('core-framed', '--desktop')).s.runs).toHaveLength(2)
+    write('tiny')
+    const wrong = await make('core-wrong')
+    expect(wrong.code).toBe(1)
+    expect(wrong.s.err()).toContain('"edition"')
+  })
+
   it('gives an app made from another app its own name and its own repository with one first commit', async () => {
     // The starter is an app called "notes", a common word: its name changes where the scaffold wrote it, never in its code's routes or prose.
     const starter: Record<string, string> = {
