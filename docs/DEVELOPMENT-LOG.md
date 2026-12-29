@@ -1,3 +1,7 @@
+## 2026-12-30 - Rune and Blood: an experiment is planned (spec 059)
+
+- `967a607a0e42593f3069d48aef82efb5ab605b4b`: spec 059 plans five small experiments with Rune (a native Rust UI framework) and Blood (a new language that also compiles to WebAssembly). The idea is an optional Rune window beside web and desktop, first for the Small CRM (CORE) Blend. E1, the same screen in Rune and in Electron, decides whether the rest happens. Nothing is built, and the stable core will not depend on either.
+
 ## 2026-12-20 - T108: a shared terminal fits the smallest driving view
 
 - `05160305f6f753c71a203a0ae7c931e78c354bec`: in a shared box several people can drive one workspace terminal. `plugins/workspace/src/pty/service.ts` now keeps each driving stream view's last requested size (`resizeView`/`releaseView`) and applies the minimum columns and rows across them instead of the last resize winning; when a driving view closes the terminal grows back to the smallest remaining view's size (and keeps its current size when none remain). `plugins/workspace/src/pty/stream.ts` gives each driving WebSocket its own view id and releases it on close; watchers (`/pty/watch`) still send nothing and never constrain the terminal. Test in `plugins/workspace/tests/pty/stream.spec.ts` covers two drivers and a watcher: the minimum, a larger resize ignored while a smaller view is attached, a driver leaving, and the last driver closing. **Checks:** `corepack pnpm --filter @acryldev/workspace run check` (1046 passed, 1 skipped), `lint:library`, full z370n gate `GATE_EXIT=0` (36 min).
