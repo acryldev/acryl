@@ -1,3 +1,11 @@
+## 2026-12-30 - ACRYL CORE apps carry only CORE's files and tools (spec 058)
+
+- `6be41752a95ec78132b26e60d96af4d624dc4f40` (T005): a new CORE app has no `frame/` folder, no `src/frame.ts` and an `AGENTS.md` of its own that does not speak of the frame. Apps from the published `create-blends` 1.7.63 still carry the two unused files until the next release.
+- `9b8338b74fe6389902a379d106bf7174519b0ef4` (T010): the door offers the `frame`, `window` and `menu` verbs only when something provides them, read at each call: 11 tools in a CORE app, all 19 in a full one.
+- `37bde41cdede2bc8606e6a9185d2b7524996a291` (T011): a plugin that imports the framework by a relative path is refused with the package import to use instead.
+- `4c6e8b0caabd7500216f075957f9fb05d7060c43`: the framework gate's Settings check waited for the last-registered section only and failed on a slow Mac when another section came later; it now waits for all of them. Mac jobs for three templates were not run to the end before the merge (GitHub's Mac queue).
+- `28461824b78aa5d095a257f6af7c40f9dbe690b6` (#61): framed apps open the agent-control page channel as an event stream and no longer log a WebSocket 404; `acryl --help` says where new apps go.
+
 ## 2026-12-30 - Rune and Blood: an experiment is planned (spec 059)
 
 - `967a607a0e42593f3069d48aef82efb5ab605b4b`: spec 059 plans five small experiments with Rune (a native Rust UI framework) and Blood (a new language that also compiles to WebAssembly). The idea is an optional Rune window beside web and desktop, first for the Small CRM (CORE) Blend. E1, the same screen in Rune and in Electron, decides whether the rest happens. Nothing is built, and the stable core will not depend on either.

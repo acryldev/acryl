@@ -11,13 +11,13 @@ State on 2026-12-28. `[x]` done and proven, `[~]` partly, `[ ]` open.
 - [ ] T004 `--bare` with any registry Blend installs with npm: the vendored framework plugins and their pins move to the release that `create-blends` belongs to,
   as the full path's `upgrade` does. Today older entries stop with `ERESOLVE`.
   Done when: every `acrylblends` entry of the registry that has no frame dependency installs and passes its own tests with `--bare`.
-- [ ] T005 A new CORE app carries only CORE's files: no `frame/`, no `src/frame.ts`, and an `AGENTS.md` that does not speak of the frame.
+- [x] T005 A new CORE app carries only CORE's files: no `frame/`, no `src/frame.ts`, and an `AGENTS.md` that does not speak of the frame.
 - [ ] T006 `@acryldev/core` as a package an app depends on in place of copied source. Needs the owner's yes on the boundary.
 
 ## B. Driven by the person's own agent
 
-- [ ] T010 The door offers `frame`, `window` and `menu` verbs only when something provides them. Done when: a CORE app's `tools/list` has 11 tools.
-- [ ] T011 The refusal of a plugin with a relative framework import names the package import to use.
+- [x] T010 The door offers `frame`, `window` and `menu` verbs only when something provides them. Done when: a CORE app's `tools/list` has 11 tools.
+- [x] T011 The refusal of a plugin with a relative framework import names the package import to use.
 - [ ] T012 `brief` answers with the plugin guide an agent needs before it writes one, so an agent that has only MCP and no files can start.
 - [ ] T013 The same job as T001 with a second agent (Codex), and the ready setup lines for both in the docs.
 - [ ] T014 `look` without a person's browser: a headless page the app opens on request, off by default.
