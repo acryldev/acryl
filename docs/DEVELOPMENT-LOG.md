@@ -1,3 +1,9 @@
+## 2026-12-30 - The three packages behind the open security alerts are raised (tar, parse5, http-cache-semantics)
+
+- `ac363c13e977e7ca95d210a6eedd75366e65cf0a`: `tar` 8.2.3, `parse5` 8.1.1 and `http-cache-semantics` 4.3.0 in this workspace. The harness's upstream-skills package used tar 7's streaming `list()`, which tar 8 dropped; a pnpm patch moves it to tar 8's `Parser` with the same path, type, size and digest checks. Its test, skipped until now, runs again and also refuses a kept symlink and a zstd archive. The package reads archives in memory and never extracts them, so the extraction advisories could not reach it.
+- `c2885792c00d1fd94450977ee058f434f8e26b41`: the layout policy names the three overrides.
+- Open: apps people make get their overrides from the published `@acryldev/blends` and cannot use our patch, so they keep `tar` 7.5.24 until the harness itself ships the change.
+
 ## 2026-12-30 - ACRYL CORE apps carry only CORE's files and tools (spec 058)
 
 - `6be41752a95ec78132b26e60d96af4d624dc4f40` (T005): a new CORE app has no `frame/` folder, no `src/frame.ts` and an `AGENTS.md` of its own that does not speak of the frame. Apps from the published `create-blends` 1.7.63 still carry the two unused files until the next release.
