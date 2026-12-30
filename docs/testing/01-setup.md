@@ -33,7 +33,7 @@ npm install -g acryl@latest        # optional: puts `acryl` on your PATH, so the
 acryl --version                     # the selector's version (0.3.3 or later)
 ```
 
-Everything ACRYL keeps is under `~/.acryl`; new apps go in `~/ACRYL`.
+Everything ACRYL keeps is under `~/.acryl`. `acryl new` and `acryl make` put the app in the folder you are in; Control Center suggests `~/ACRYL`.
 
 Enter your model key once, without echo: `acryl model set deepseek` (or in Control Center, the model key screen). Every app started from ACRYL gets it.
 
