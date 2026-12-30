@@ -24,11 +24,11 @@ const rpcError = (id: JsonRpcRequest['id'], code: number, message: string) => ({
 const result = (id: JsonRpcRequest['id'], value: unknown) => ({ jsonrpc: '2.0', id: id ?? null, result: value })
 
 /** The verbs as MCP tools. */
-export function mcpTools(): Array<{ name: Verb; description: string; inputSchema: unknown }> {
-  return VERBS.map(verb => ({ name: verb, description: VERB_SPECS[verb].description, inputSchema: VERB_SPECS[verb].arguments }))
+export function mcpTools(verbs: readonly Verb[] = VERBS): Array<{ name: Verb; description: string; inputSchema: unknown }> {
+  return verbs.map(verb => ({ name: verb, description: VERB_SPECS[verb].description, inputSchema: VERB_SPECS[verb].arguments }))
 }
 
-const isVerb = (name: unknown): name is Verb => typeof name === 'string' && (VERBS as readonly string[]).includes(name)
+const isVerb = (name: unknown, verbs: readonly Verb[]): name is Verb => typeof name === 'string' && (verbs as readonly string[]).includes(name)
 
 /** One JSON-RPC message; `undefined` for a notification (no answer owed). */
 async function answer(message: JsonRpcRequest, door: Door, signal: AbortSignal): Promise<Record<string, unknown> | undefined> {
@@ -42,11 +42,12 @@ async function answer(message: JsonRpcRequest, door: Door, signal: AbortSignal):
     case 'ping':
       return isNotification ? undefined : result(message.id, {})
     case 'tools/list':
-      return result(message.id, { tools: mcpTools() })
+      return result(message.id, { tools: mcpTools(door.availableVerbs()) })
     case 'tools/call': {
       // MCP allows extra fields on params (`_meta`, a progress token); only `name` and `arguments` mean anything here.
       const params = typeof message.params === 'object' && message.params !== null ? message.params as Record<string, unknown> : {}
-      if (!isVerb(params.name)) return rpcError(message.id, -32602, `unknown tool ${JSON.stringify(params.name)}; the tools are ${VERBS.join(', ')}`)
+      const verbs = door.availableVerbs()
+      if (!isVerb(params.name, verbs)) return rpcError(message.id, -32602, `unknown tool ${JSON.stringify(params.name)}; the tools are ${verbs.join(', ')}`)
       try {
         const verbAnswer = await door.run(params.name, params.arguments ?? {}, signal)
         return result(message.id, { content: [{ type: 'text', text: verbAnswer.text }], structuredContent: { value: verbAnswer.value }, isError: false })

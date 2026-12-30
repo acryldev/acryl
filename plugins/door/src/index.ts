@@ -9,6 +9,7 @@
  * then the routes (their in-flight calls end), then closes the channel (every pending call settles).
  */
 
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
@@ -17,7 +18,7 @@ import type { UpgradeWebSocket } from '@acryldev/router/helpers'
 import { auditPath, AuditLog } from './host/audit.ts'
 import { UiChannel } from './host/channel.ts'
 import { registerChatTools, registerDshChatTools } from './host/chat-tools.ts'
-import { PAGE_VERBS, VERBS } from './host/verbs.ts'
+import { offeredVerbs, PAGE_VERBS, VERBS, type Verb } from './host/verbs.ts'
 import { Door, isDshTools, type DshToolsPort, type ExtensionsPort, type PluginSharePort, type ToolsPort } from './host/door.ts'
 import { assertDoorIsFree, newSecret, removeDoorFile, stateDir, writeDoorFile } from './host/door-file.ts'
 import { DOOR_PREFIX, privateApi } from './host/http.ts'
@@ -130,6 +131,17 @@ function loopbackUrl(url: string): string {
   return parsed.origin
 }
 
+/** Whether the app has the desktop shell (its copy or the package it depends on): the provider of the window and menu verbs. */
+function desktopShellInstalled(root: string): boolean {
+  if (existsSync(join(root, 'plugins', 'desktop-shell'))) return true
+  try {
+    const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as Record<string, Record<string, unknown> | undefined>
+    return ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'].some(field => pkg[field]?.['@acryldev/desktop-shell'] !== undefined)
+  } catch {
+    return false
+  }
+}
+
 const escapeHtml = (text: string): string => text.replace(/[&<>"']/gu, char => `&#${char.charCodeAt(0)};`)
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
 
@@ -171,6 +183,10 @@ export function apply(ctx: Context, rawConfig: Config = {}): void {
   const channel = new UiChannel({ attachWaitMs: 2000, requirePage: pageOnly })
   const shell = new ShellChannel()
   const audit = new AuditLog(auditPath(stateDir(app.root)))
+  // The frame and the desktop shell provide the frame, window and menu verbs: a CORE app has neither, so those verbs are not offered there.
+  const hasFrame = (): boolean => ctx.get('frameAppPlugins') !== undefined || ctx.get('appSnapshot') !== undefined || ctx.get('frame') !== undefined || existsSync(join(app.root, 'src', 'frame.ts'))
+  const hasDesktop = (): boolean => shell.connected || ctx.get('desktopShell') !== undefined || ctx.get('windows') !== undefined || ctx.get('menu') !== undefined || desktopShellInstalled(app.root)
+  const verbs = (): readonly Verb[] => offeredVerbs(pageOnly ? PAGE_VERBS : VERBS, { frame: hasFrame(), desktop: hasDesktop() })
   // Where the app's pages answer under this host (`/app` in the frame): `act navigate` sends an app path there, and a page may read it from the
   // head. The app's own server has no prefix and no meta.
   const rawBase = typeof config.appBase === 'string' ? config.appBase.trim() : ''
@@ -185,6 +201,7 @@ export function apply(ctx: Context, rawConfig: Config = {}): void {
     extensions: () => ctx.get('extensions') as unknown as ExtensionsPort | undefined,
     pluginShare: () => ctx.get('pluginShare') as unknown as PluginSharePort | undefined,
     tools: () => ctx.get('tools') as unknown as ToolsPort | DshToolsPort | undefined,
+    verbs,
     expose: config.tools?.expose ?? [],
     reloadOnChange: config.reloadOnChange !== false,
   })
@@ -322,9 +339,9 @@ export function apply(ctx: Context, rawConfig: Config = {}): void {
   ctx.inject(['tools'], (inner) => {
     inner.effect(() => {
       const tools: unknown = inner.get('tools')
-      const verbs = pageOnly ? PAGE_VERBS : VERBS
+      const offered = verbs()
       // DSH's registry (the ACRYL chat in a framed app and in ADE) takes definition objects; the framework agent's takes a name and a tool.
-      return isDshTools(tools) ? registerDshChatTools(tools, door, verbs) : registerChatTools(tools as ToolsPort, door, verbs)
+      return isDshTools(tools) ? registerDshChatTools(tools, door, offered) : registerChatTools(tools as ToolsPort, door, offered)
     }, '@acryldev/door: the verbs in the tools registry')
   })
   ctx.effect(function* () {
@@ -349,7 +366,7 @@ export function apply(ctx: Context, rawConfig: Config = {}): void {
 }
 
 export { Door, DoorError, type VerbAnswer } from './host/door.ts'
-export { chatToolName, PAGE_VERBS, VERB_SPECS, VERBS, type Verb, type VerbSpec } from './host/verbs.ts'
+export { chatToolName, DESKTOP_VERBS, FRAME_VERBS, offeredVerbs, PAGE_VERBS, VERB_SPECS, VERBS, type Verb, type VerbProviders, type VerbSpec } from './host/verbs.ts'
 export { mcpTools } from './host/mcp-routes.ts'
 export { DOOR_PREFIX } from './host/http.ts'
 export { assertDoorIsFree, doorFilePath, readDoorFile, STATE_DIR, type DoorFile } from './host/door-file.ts'

@@ -9,7 +9,6 @@ import { Acryl } from '@acryldev/router'
 import { UiControlError } from '../page/protocol.ts'
 import { Door, DoorError, type PublishPlanView } from './door.ts'
 import { error, INVALID_JSON, jsonBody, operatorOnly, readJson, type ReportError } from './http.ts'
-import { VERBS } from './verbs.ts'
 
 export type CallResponse =
   | { readonly ok: true; readonly value: unknown; readonly text: string }
@@ -17,7 +16,7 @@ export type CallResponse =
 
 export function operatorRoutes(prefix: string, secret: string, door: Door, reportError: ReportError): Acryl {
   return new Acryl()
-    .get(`${prefix}/verbs`, operatorOnly(secret), c => c.json({ verbs: VERBS }))
+    .get(`${prefix}/verbs`, operatorOnly(secret), c => c.json({ verbs: door.availableVerbs() }))
     .post(`${prefix}/call`, operatorOnly(secret), jsonBody, async (c) => {
       const body = await readJson(c)
       if (body === INVALID_JSON || typeof body !== 'object' || body === null || typeof (body as { verb?: unknown }).verb !== 'string') {

@@ -13,7 +13,7 @@ import type { AuditLog } from './audit.ts'
 import { ShellError, parseShellRequest, type ShellErrorCode, type ShellOp, type ShellRequest, type ShellResult } from '../shell/protocol.ts'
 import type { UiChannel } from './channel.ts'
 import { NO_DESKTOP, type ShellChannel } from './shell.ts'
-import { VERB_SPECS, VERBS } from './verbs.ts'
+import { VERB_SPECS, VERBS, type Verb } from './verbs.ts'
 
 export type DoorErrorCode = 'invalid' | 'unknown-verb' | 'unavailable' | 'not-exposed' | 'outside-app' | 'failed' | 'refused' | ShellErrorCode
 
@@ -152,6 +152,8 @@ export interface DoorDeps {
   /** Read at each call, as `extensions` is; absent where the app has no plugin-share row. */
   readonly pluginShare?: () => PluginSharePort | undefined
   readonly tools: () => ToolsPort | DshToolsPort | undefined
+  /** The verbs offered at this call: omitted means every verb (a direct door in tests); the plugin passes the ones whose providers exist. */
+  readonly verbs?: () => readonly Verb[]
   /** The app tools the door offers; anything else is refused before it reaches the registry. */
   readonly expose: readonly string[]
   /** Reload the open pages after a plugin was added, removed or reloaded, so the page an agent looks at next is the new one. Default: true. */
@@ -195,6 +197,11 @@ export class Door {
     this.deps = deps
   }
 
+  /** The verbs this door offers now: read at each call, so a provider that comes or goes is seen. */
+  availableVerbs(): readonly Verb[] {
+    return this.deps.verbs?.() ?? VERBS
+  }
+
   /** A run asked for from the panel of this page is going: its verbs that name no window are for that page. @returns the function to call when the run ends. */
   driveFor(windowId: string): () => void {
     return this.deps.channel.driveFor(windowId)
@@ -202,6 +209,8 @@ export class Door {
 
   /** Run one verb. @throws DoorError or UiControlError. */
   async run(verb: string, args: unknown, signal: AbortSignal, scope: VerbScope = {}): Promise<VerbAnswer> {
+    const verbs = this.availableVerbs()
+    if (!(verbs as readonly string[]).includes(verb)) throw new DoorError('unknown-verb', `unknown verb ${JSON.stringify(verb)}; the verbs are ${verbs.join(', ')}`)
     const input = (typeof args === 'object' && args !== null && !Array.isArray(args) ? args : {}) as Record<string, unknown>
     switch (verb) {
       case 'brief': return this.brief()
@@ -254,13 +263,14 @@ export class Door {
       case 'tool-call': return this.callTool(input)
       case 'window-list': case 'window-open': case 'window-focus': case 'window-close': case 'window-resize': case 'menu-list': case 'menu-click':
         return this.desktop(verb, input, signal)
-      default: throw new DoorError('unknown-verb', `unknown verb ${JSON.stringify(verb)}; the verbs are ${VERBS.join(', ')}`)
+      default: throw new DoorError('unknown-verb', `unknown verb ${JSON.stringify(verb)}; the verbs are ${verbs.join(', ')}`)
     }
   }
 
   brief(): VerbAnswer {
     const { name, root, url } = this.deps.app
     const read = SELF_KNOWLEDGE.filter(path => existsSync(resolve(root, path)))
+    const verbs = this.availableVerbs()
     const value = {
       app: name,
       root,
@@ -268,7 +278,7 @@ export class Door {
       read,
       page: this.deps.channel.connected ? 'open' : 'not open',
       plugins: this.deps.extensions() === undefined ? 'unavailable' : 'available',
-      verbs: VERBS.map(verb => VERB_SPECS[verb].usage),
+      verbs: verbs.map(verb => VERB_SPECS[verb].usage),
     }
     const text = [
       `App ${name} in ${root}.`,
@@ -276,7 +286,9 @@ export class Door {
       read.length === 0 ? 'No AGENTS.md or skill in the folder.' : `Read first: ${read.join(', ')}.`,
       `Page: ${value.page}${value.page === 'not open' ? ' (open the app in a browser to look and act)' : ''}.`,
       `Live plugins: ${value.plugins}.`,
-      'Asked to click, open, close, collapse, show or type on screen? Operate the interface (look, then act inside the page, frame for the ACRYL frame around it); never edit code for it unless the person asks to change the app.',
+      verbs.includes('frame')
+        ? 'Asked to click, open, close, collapse, show or type on screen? Operate the interface (look, then act inside the page, frame for the ACRYL frame around it); never edit code for it unless the person asks to change the app.'
+        : 'Asked to click, open, close, collapse, show or type on screen? Operate the interface (look, then act inside the page); never edit code for it unless the person asks to change the app.',
       'Verbs:',
       ...value.verbs.map(line => `  ${line}`),
     ].join('\n')

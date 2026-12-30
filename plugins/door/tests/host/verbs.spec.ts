@@ -157,6 +157,26 @@ describe('one verb list', () => {
   })
 })
 
+describe('verbs only when something provides them', () => {
+  it('a CORE app lists 11 tools (no frame, window or menu verbs); a full app keeps all 19', async () => {
+    const core = await app({ core: true })
+    const coreList = await mcp(core, { jsonrpc: '2.0', id: 2, method: 'tools/list' })
+    const coreNames = ((await coreList.json()) as { result: { tools: Array<{ name: string }> } }).result.tools.map(tool => tool.name)
+    const coreVerbs = VERBS.filter(verb => verb !== 'frame' && !verb.startsWith('window-') && !verb.startsWith('menu-'))
+    expect(coreVerbs).toHaveLength(11)
+    expect(coreNames).toEqual(coreVerbs)
+    const cli = JSON.parse((await runCommand(core.root, ['verbs', '--json'], { cwd: core.root })).out) as string[]
+    expect(cli).toEqual(coreVerbs)
+    const chat = core.tools.list().filter(tool => isDoorToolName(tool.name)).map(tool => VERBS.find(verb => chatToolName(verb) === tool.name))
+    expect(chat).toEqual(coreVerbs)
+
+    const full = await app()
+    const fullList = await mcp(full, { jsonrpc: '2.0', id: 2, method: 'tools/list' })
+    const fullNames = ((await fullList.json()) as { result: { tools: Array<{ name: string }> } }).result.tools.map(tool => tool.name)
+    expect(fullNames).toEqual([...VERBS])
+  })
+})
+
 describe('the MCP route', () => {
   it('needs this run\'s secret, answers a notification with 202, and names an unknown tool', async () => {
     const running = await app()

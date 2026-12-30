@@ -12,6 +12,20 @@ export const PAGE_VERBS = ['look', 'act', 'frame'] as const satisfies readonly V
 export const VERBS = ['brief', 'look', 'act', 'frame', 'plugin-list', 'plugin-add', 'plugin-pull', 'plugin-publish', 'plugin-remove', 'plugin-reload', 'tool-list', 'tool-call', 'window-list', 'window-open', 'window-focus', 'window-close', 'window-resize', 'menu-list', 'menu-click'] as const
 export type Verb = (typeof VERBS)[number]
 
+/** The verbs that need a provider: the frame around the page, and the desktop shell's windows and menu. */
+export const FRAME_VERBS: readonly Verb[] = ['frame']
+export const DESKTOP_VERBS: readonly Verb[] = ['window-list', 'window-open', 'window-focus', 'window-close', 'window-resize', 'menu-list', 'menu-click']
+
+export interface VerbProviders {
+  readonly frame: boolean
+  readonly desktop: boolean
+}
+
+/** The verbs offered now: the base list without the frame verbs when no frame exists, and without the window and menu verbs when no desktop shell does. */
+export function offeredVerbs(base: readonly Verb[], providers: VerbProviders): Verb[] {
+  return base.filter(verb => (!FRAME_VERBS.includes(verb) || providers.frame) && (!DESKTOP_VERBS.includes(verb) || providers.desktop))
+}
+
 /** The JSON Schema of a verb's arguments, as MCP lists it. */
 export interface ArgumentsSchema {
   readonly type: 'object'

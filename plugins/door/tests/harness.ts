@@ -51,7 +51,7 @@ export function removeFolders(): void {
 }
 
 /** Start the app with the door. `services` are provided before it (e.g. a fake `extensions`). */
-export async function startApp(options: { root?: string; config?: door.Config; services?: Record<string, unknown>; withServer?: boolean } = {}): Promise<Running> {
+export async function startApp(options: { root?: string; config?: door.Config; services?: Record<string, unknown>; withServer?: boolean; core?: boolean } = {}): Promise<Running> {
   const root = options.root ?? appFolder()
   const ctx = new Context()
   ctx.plugin(router)
@@ -59,7 +59,9 @@ export async function startApp(options: { root?: string; config?: door.Config; s
     name: 'app-instance',
     apply: (inner: Context) => { inner.effect(function* () { yield inner.reflect.provide('appInstance', { root, name: 'demo' }) }) },
   })
-  for (const [name, value] of Object.entries(options.services ?? {})) {
+  // By default the test app is a full app: the frame and the desktop shell are provided. A test of a CORE app passes core: true and gets neither.
+  const services = { ...(options.core === true ? {} : { frameAppPlugins: {}, desktopShell: {} }), ...options.services }
+  for (const [name, value] of Object.entries(services)) {
     ctx.plugin({ name: `service-${name}`, apply: (inner: Context) => { inner.effect(function* () { yield inner.reflect.provide(name, value) }) } })
   }
   if (options.withServer !== false) ctx.plugin(nodeServer, { port: 0 })
