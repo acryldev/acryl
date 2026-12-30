@@ -1,3 +1,10 @@
+## 2026-12-30 - Share live: an app's own second port for visitors (spec 060)
+
+- `faaefa174f91830071398a3fbe6d8e5d40ed66a0`, `df24aead45b534ed05223fc3a9ec55d12092e3f4`, `3c166a9535c27b317f0f115e67ea1d46c0b79119`, `3f0896ab15090fab0abd4974bda64df297568b3d`: while somebody shares an app, the Host opens a second loopback listener that serves only the app's own routes, pages and live state. The frame, chats, terminals, settings, plugin administration and the agent door are not on it: a route counts as the app's own by the plugin that registered it (per Fiber), not by its path. Visitors have level 0 and nobody's identity.
+- On the normal port `GET /__acryl/share` answers a loopback caller `{"acryl":true}`, so the coming `share <port>` command refuses a full ACRYL app instead of opening its controls to everybody.
+- Nothing shares yet: the relay, the command and the Control Center button follow (webboxes.ai spec 042).
+- CI is green; the framework gate is green except one Mac job (`nodejs` template) that was still waiting for a machine at the merge; the same job passed on Linux and Windows.
+
 ## 2026-12-30 - The three packages behind the open security alerts are raised (tar, parse5, http-cache-semantics)
 
 - `ac363c13e977e7ca95d210a6eedd75366e65cf0a`: `tar` 8.2.3, `parse5` 8.1.1 and `http-cache-semantics` 4.3.0 in this workspace. The harness's upstream-skills package used tar 7's streaming `list()`, which tar 8 dropped; a pnpm patch moves it to tar 8's `Parser` with the same path, type, size and digest checks. Its test, skipped until now, runs again and also refuses a kept symlink and a zstd archive. The package reads archives in memory and never extracts them, so the extraction advisories could not reach it.
