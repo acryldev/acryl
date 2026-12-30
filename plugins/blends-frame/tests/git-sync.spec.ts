@@ -224,9 +224,12 @@ describe('the git sync API and routes', () => {
   })
   const api = createGitSyncApi(async (input, init) => app.fetch(call(input, init?.method ?? 'GET', typeof init?.body === 'string' ? init.body : '{}'), connection))
 
-  it('reads the state, fetching only when asked', async () => {
+  it('reads the state, fetching only when asked with a POST; a GET never fetches', async () => {
     expect(await api.remote(true)).toEqual({ kind: 'no-remote' })
     expect(await api.remote(false)).toEqual({ kind: 'no-remote' })
+    expect(fetched).toEqual([true, false])
+    const sneaky = await app.fetch(call(`${FRAME_GIT_REMOTE_PATH}?fetch=1`), connection)
+    expect(sneaky.status).toBe(400)
     expect(fetched).toEqual([true, false])
   })
 

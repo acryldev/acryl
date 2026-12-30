@@ -86,7 +86,7 @@ test('in production the door, the agent panel and the PTY driver start nothing: 
     await (await app.router.request('/')).text(),
     /agent-panel|\.acryl|driver-pty/u,
   )
-  assert.equal((await app.router.request('/api/agent-panel/session', { headers: OWN })).status, 404)
+  assert.equal((await app.router.request('/api/agent-panel/session', { method: 'POST', headers: OWN })).status, 404)
   assert.equal(
     (
       await app.router.request('/api/driver-pty/sessions', {
@@ -104,7 +104,7 @@ test('the same app in development has all three (so the test above is sensitive)
   assert.ok((app as unknown as { door?: unknown }).door !== undefined, 'the door is mounted')
   assert.equal(existsSync(join(root, '.acryl', 'door.json')), true)
   assert.match(await (await app.router.request('/')).text(), /agent-panel/u)
-  assert.equal((await app.router.request('/api/agent-panel/session', { headers: OWN })).status, 200)
+  assert.equal((await app.router.request('/api/agent-panel/session', { method: 'POST', headers: OWN })).status, 200)
 })
 
 test('every template leaves the door and plugin sharing out in production and starts its plugins read-only (their features stay, nothing can be installed); the agent template keeps extensions', () => {

@@ -104,8 +104,14 @@ test("a hosted app keeps the panel under its mount: the root's /api path is not 
     page,
     /<script type="module" src="\/app\/api\/agent-panel\/panel\.js"><\/script><\/body>/u,
   )
-  assert.equal((await app.router.request('/api/agent-panel/session', { headers: OWN })).status, 404)
-  const session = await app.router.request('/app/api/agent-panel/session', { headers: OWN })
+  assert.equal(
+    (await app.router.request('/api/agent-panel/session', { method: 'POST', headers: OWN })).status,
+    404,
+  )
+  const session = await app.router.request('/app/api/agent-panel/session', {
+    method: 'POST',
+    headers: OWN,
+  })
   assert.equal(session.status, 200)
   const loader = await (await app.router.request('/app/api/agent-panel/panel.js')).text()
   assert.match(loader, /start\("\/app\/api\/agent-panel"\)/u)
@@ -124,17 +130,21 @@ test('the mount must be empty or an absolute path without a trailing slash', asy
 
 test("only the app's own page gets a session, and the token is needed to ask", async () => {
   const { app } = await boot()
-  assert.equal((await app.router.request('/api/agent-panel/session')).status, 403)
+  assert.equal(
+    (await app.router.request('/api/agent-panel/session', { method: 'POST' })).status,
+    403,
+  )
   assert.equal(
     (
       await app.router.request('/api/agent-panel/session', {
+        method: 'POST',
         headers: { 'sec-fetch-site': 'cross-site' },
       })
     ).status,
     403,
   )
   const session = (await (
-    await app.router.request('/api/agent-panel/session', { headers: OWN })
+    await app.router.request('/api/agent-panel/session', { method: 'POST', headers: OWN })
   ).json()) as { token: string; drivers: Array<{ name: string; kind: string }> }
   assert.deepEqual(session.drivers, [{ name: 'agent', kind: 'chat' }])
   assert.match(session.token, /^[\w-]{32}$/u)
@@ -158,7 +168,7 @@ test("only the app's own page gets a session, and the token is needed to ask", a
 test('a message makes the agent build a feature live: tool events, a change event, and the page of the running app serves it', async () => {
   const { app, root } = await boot()
   const session = (await (
-    await app.router.request('/api/agent-panel/session', { headers: OWN })
+    await app.router.request('/api/agent-panel/session', { method: 'POST', headers: OWN })
   ).json()) as { token: string }
   assert.equal((await app.router.request('/hello')).status, 404)
   const response = await app.router.request('/api/agent-panel/ask', {
@@ -206,7 +216,8 @@ test('it is a development tool: with NODE_ENV=production or ACRYL_DOOR=off it ad
     const { app, root } = await boot(env)
     assert.doesNotMatch(await (await app.router.request('/')).text(), /agent-panel/u)
     assert.equal(
-      (await app.router.request('/api/agent-panel/session', { headers: OWN })).status,
+      (await app.router.request('/api/agent-panel/session', { method: 'POST', headers: OWN }))
+        .status,
       404,
     )
     assert.equal(existsSync(join(root, '.acryl')), false)
@@ -217,7 +228,9 @@ test('it is a development tool: with NODE_ENV=production or ACRYL_DOOR=off it ad
 test('another plugin adds a chat driver to the registry; the panel lists it, runs it, and drops it when the plugin goes', async () => {
   const { app } = await boot()
   const session = async () =>
-    (await (await app.router.request('/api/agent-panel/session', { headers: OWN })).json()) as {
+    (await (
+      await app.router.request('/api/agent-panel/session', { method: 'POST', headers: OWN })
+    ).json()) as {
       token: string
       drivers: Array<{ name: string; kind: string }>
     }
@@ -339,7 +352,7 @@ test('a run belongs to the app: it goes on when the page that asked goes away, a
   })
   await fiber.await()
   const { token } = (await (
-    await app.router.request('/api/agent-panel/session', { headers: OWN })
+    await app.router.request('/api/agent-panel/session', { method: 'POST', headers: OWN })
   ).json()) as { token: string }
   const headers = { 'content-type': 'application/json', ...OWN, 'x-agent-panel-token': token }
   assert.equal(
@@ -457,7 +470,10 @@ test("as the Assistant every visitor is their own: their own cookie, token, run,
   })
 
   const visit = async () => {
-    const response = await app.router.request('/api/agent-panel/session', { headers: OWN })
+    const response = await app.router.request('/api/agent-panel/session', {
+      method: 'POST',
+      headers: OWN,
+    })
     const cookie = (response.headers.get('set-cookie') ?? '').split(';')[0] ?? ''
     const session = (await response.json()) as { token: string; drivers: Array<{ name: string }> }
     const headers = {

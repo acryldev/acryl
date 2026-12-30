@@ -30,6 +30,25 @@ const accept = (port: number): Promise<boolean> => new Promise(resolve => {
   socket.setTimeout(500, () => { socket.destroy(); resolve(false) })
 })
 
+function http(port: number, method: string, path: string, headers: Record<string, string>, body = ''): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const socket = connect(port, '127.0.0.1', () => {
+      const all = body === '' ? headers : { ...headers, 'Content-Length': String(Buffer.byteLength(body)) }
+      socket.write(`${method} ${path} HTTP/1.1\r\n${Object.entries(all).map(([k, v]) => `${k}: ${v}`).join('\r\n')}\r\nConnection: close\r\n\r\n${body}`)
+    })
+    let data = ''
+    socket.setEncoding('utf8')
+    socket.on('data', d => { data += d })
+    socket.on('end', () => {
+      const split = data.indexOf('\r\n\r\n')
+      const head = split === -1 ? data : data.slice(0, split)
+      const status = Number(/^HTTP\/1\.[01] (\d{3})/u.exec(head)?.[1])
+      resolve({ status, body: split === -1 ? '' : data.slice(split + 4) })
+    })
+    socket.on('error', reject)
+  })
+}
+
 function raw(port: number, line: string, headers: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const socket = connect(port, '127.0.0.1', () => { socket.write(`${line}\r\n${headers}Connection: close\r\n\r\n`) })
@@ -161,19 +180,20 @@ describe('shared visitor listener review points', () => {
       },
     })
     const port = await ctx.sharedApp.start({ origin: 'https://crm.example.test' })
-    const base = `http://127.0.0.1:${String(port)}`
-    const where = await (await fetch(`${base}/where`, { headers: { origin: 'https://crm.example.test' } })).json() as { url: string; host: string; protocol: string }
+    const where = JSON.parse((await http(port, 'GET', '/where', { Host: 'crm.example.test', Origin: 'https://crm.example.test' })).body) as { url: string; host: string; protocol: string }
     expect(where.url).toBe('https://crm.example.test/where')
     expect(where.host).toBe('crm.example.test')
     expect(where.protocol).toBe('https:')
-    const good = await fetch(`${base}/form`, { method: 'POST', headers: { origin: 'https://crm.example.test', 'content-type': 'application/x-www-form-urlencoded' }, body: 'a=1' })
+    const good = await http(port, 'POST', '/form', { Host: 'crm.example.test', Origin: 'https://crm.example.test', 'Content-Type': 'application/x-www-form-urlencoded' }, 'a=1')
     expect(good.status).toBe(200)
-    const foreign = await fetch(`${base}/form`, { method: 'POST', headers: { origin: 'https://evil.example', 'content-type': 'application/x-www-form-urlencoded' }, body: 'a=1' })
+    const foreign = await http(port, 'POST', '/form', { Host: 'crm.example.test', Origin: 'https://evil.example', 'Content-Type': 'application/x-www-form-urlencoded' }, 'a=1')
     expect(foreign.status).toBe(403)
+    const wrongHost = await http(port, 'GET', '/where', { Host: '127.0.0.1:' + String(port), Origin: 'https://crm.example.test' })
+    expect(wrongHost.status).toBe(403)
     await ctx.sharedApp.stop()
     const loop = await ctx.sharedApp.start()
     const badHost = await raw(loop, 'GET /where HTTP/1.1', 'Host: evil.example\r\n')
-    expect(badHost.startsWith('HTTP/1.1 400')).toBe(true)
+    expect(badHost.startsWith('HTTP/1.1 403')).toBe(true)
     const loopHost = await raw(loop, 'GET /where HTTP/1.1', `Host: 127.0.0.1:${String(loop)}\r\n`)
     expect(loopHost.startsWith('HTTP/1.1 200')).toBe(true)
   })

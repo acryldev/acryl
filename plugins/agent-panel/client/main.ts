@@ -252,7 +252,7 @@ export async function start(prefix: string = '/api/agent-panel'): Promise<void> 
   activeSocket?.close()
   activeSocket = undefined
   document.getElementById('agent-panel')?.remove()
-  const reply = await fetch(`${PREFIX}/session`)
+  const reply = await fetch(`${PREFIX}/session`, { method: 'POST' })
   if (!reply.ok) return
   let session = (await reply.json()) as Session
 
@@ -449,7 +449,7 @@ export async function start(prefix: string = '/api/agent-panel'): Promise<void> 
    * does not know. Ask for the session again; the caller tries once more with what it gets.
    */
   const refreshSession = async (): Promise<void> => {
-    const reply = await fetch(`${PREFIX}/session`)
+    const reply = await fetch(`${PREFIX}/session`, { method: 'POST' })
     if (!reply.ok) return
     session = (await reply.json()) as Session
     headers['x-agent-panel-token'] = session.token

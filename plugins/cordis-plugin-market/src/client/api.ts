@@ -64,6 +64,8 @@ export async function readMarketCatalog(
   const url = marketCatalogUrl(sourceRecordId, q, locale, categories)
   if (refresh) url.searchParams.set('refresh', '1')
   return await readJson(await fetch(url, {
+    // A refresh asks every source again and writes the cache: a POST. The plain read stays GET.
+    ...(refresh ? { method: 'POST' } : {}),
     cache: 'no-store',
     ...(signal === undefined ? {} : { signal }),
   }))
@@ -111,6 +113,7 @@ export async function readMarketInstallable(
   url.searchParams.set('locale', locale)
   if (refresh) url.searchParams.set('refresh', '1')
   return await readJson(await fetch(url, {
+    ...(refresh ? { method: 'POST' } : {}),
     cache: 'no-store',
     ...(signal === undefined ? {} : { signal }),
   }))

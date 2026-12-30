@@ -55,6 +55,15 @@ async function readRoute(server: MarketServer, path: string, signal?: AbortSigna
   })
 }
 
+/** A refresh asks the sources again and writes the cache: it is a POST, as the routes require. */
+async function refreshRoute(server: MarketServer, path: string, signal?: AbortSignal): Promise<Response> {
+  return await fetch(`${server.baseUrl}${path}`, {
+    method: 'POST',
+    headers: localHeaders(server),
+    ...(signal === undefined ? {} : { signal }),
+  })
+}
+
 async function mutateSource(server: MarketServer, mutation: unknown, origin = server.baseUrl): Promise<Response> {
   return await fetch(`${server.baseUrl}${marketRoutes.sources}`, {
     method: 'POST',
@@ -316,7 +325,7 @@ describe('community market Host routes', () => {
       expect(requests).toBe(2)
 
       const refreshController = new AbortController()
-      const refresh = readRoute(
+      const refresh = refreshRoute(
         second,
         `${marketRoutes.catalog}?sourceRecordId=${activeSource.sourceRecordId}&limit=50&locale=en&refresh=1`,
         refreshController.signal,
@@ -602,7 +611,7 @@ describe('community market Host routes', () => {
     const server = await startMarketServer([standardSource({ enabled: true, order: 0 })])
     const controller = new AbortController()
     try {
-      const request = readRoute(
+      const request = refreshRoute(
         server,
         `${marketRoutes.catalog}?q=plugin&refresh=1`,
         controller.signal,

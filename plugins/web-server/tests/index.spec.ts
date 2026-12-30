@@ -75,8 +75,9 @@ describe('@acryldev/web-server', () => {
     })
     const upgrade = async (): Promise<void> =>
       await new Promise<void>((resolve) => {
-        const client = connect(Number(new URL(ctx.nodeServer.url).port), '127.0.0.1', () => {
-          client.write('GET /api/socket HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n')
+        const port = Number(new URL(ctx.nodeServer.url).port)
+        const client = connect(port, '127.0.0.1', () => {
+          client.write(`GET /api/socket HTTP/1.1\r\nHost: 127.0.0.1:${String(port)}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`)
         })
         const done = (): void => { client.destroy(); resolve() }
         client.once('close', done)
@@ -105,8 +106,9 @@ describe('@acryldev/web-server', () => {
     })
     const raw = await new Promise<string>((resolve) => {
       let received = ''
-      const client = connect(Number(new URL(ctx.nodeServer.url).port), '127.0.0.1', () => {
-        client.write('GET /api/socket HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nAccept-Encoding: br, gzip\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n')
+      const port = Number(new URL(ctx.nodeServer.url).port)
+      const client = connect(port, '127.0.0.1', () => {
+        client.write(`GET /api/socket HTTP/1.1\r\nHost: 127.0.0.1:${String(port)}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nAccept-Encoding: br, gzip\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`)
       })
       client.on('data', (chunk: Buffer) => { received += chunk.toString('utf8') })
       client.once('end', () => { client.destroy(); resolve(received) })
@@ -136,7 +138,7 @@ describe('@acryldev/web-server', () => {
     expect(ctx.webServer.liveUpgrades('/api/live-count')).toBe(0)
     const client = connect(port, '127.0.0.1')
     const opened = new Promise<void>((resolve) => { client.once('data', () => { resolve() }) })
-    client.write('GET /api/live-count HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n')
+    client.write(`GET /api/live-count HTTP/1.1\r\nHost: 127.0.0.1:${String(port)}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`)
     await opened
     expect(ctx.webServer.liveUpgrades('/api/live-count')).toBe(1)
     client.resetAndDestroy()

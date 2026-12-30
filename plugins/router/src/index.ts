@@ -1,4 +1,5 @@
 export { Router, Config, apply, name, isAppFiber, markAppFiber, type MountableApp, type MountInfo, type RouteOptions, type RouterHttpService, type SharedRisk, type SharedRouteRisk, type TrailingSlash } from './service.ts'
+export { ALLOWED_HOSTS_SETTING, allowedHostsFromEnv, browserRequest, checkRequestPolicy, policyRefusalResponse, policyRefusalWire, type OpenRoute, type PolicyDecision, type PolicyRefusal, type PolicyRefusalCode, type PolicyRequest, type RequestPolicyOptions } from './policy.ts'
 export { connectionOf, getConnInfo, type ConnectionInfo, type RouterBindings, type RouterEnv } from './connection.ts'
 export { Acryl, Context } from './core/index.ts'
 export type { AcrylRequest, ContextRenderer, ContextVariableMap, Env, ErrorHandler, ExecutionContext, Handler, Input, MiddlewareHandler, Next, NotFoundHandler, NotFoundResponse, Schema, ToSchema, TypedResponse, ValidationTargets } from './core/index.ts'

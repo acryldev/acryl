@@ -93,8 +93,9 @@ describe('raw node routes', () => {
     const server = ctx.nodeServer
     // No hub and no raw claim: nobody owns this upgrade. The transport refuses it; the HTTP fetch path never writes a second answer.
     const answer = await new Promise<string>((resolve, reject) => {
-      const client = connect(Number(new URL(server.url).port), '127.0.0.1', () => {
-        client.write('GET /nothing HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n')
+      const port = Number(new URL(server.url).port)
+      const client = connect(port, '127.0.0.1', () => {
+        client.write(`GET /nothing HTTP/1.1\r\nHost: 127.0.0.1:${String(port)}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`)
       })
       let data = ''
       client.on('data', (chunk) => { data += chunk.toString() })
@@ -122,8 +123,9 @@ describe('raw node routes', () => {
       handler: (req, socket) => { upgraded = req.url ?? ''; socket.destroy() },
     })
     await new Promise<void>((resolve, reject) => {
-      const client = connect(Number(new URL(server.url).port), '127.0.0.1', () => {
-        client.write('GET /raw/socket HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n')
+      const port = Number(new URL(server.url).port)
+      const client = connect(port, '127.0.0.1', () => {
+        client.write(`GET /raw/socket HTTP/1.1\r\nHost: 127.0.0.1:${String(port)}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`)
       })
       client.once('error', reject)
       client.once('close', () => { resolve() })

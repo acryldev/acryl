@@ -6,10 +6,10 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
-import type { RouterHttpService } from '@acryldev/router'
+import { allowedHostsFromEnv, checkRequestPolicy, policyRefusalResponse, type ConnectionInfo, type RouterHttpService } from '@acryldev/router'
 import type { UpgradeWebSocket } from '@acryldev/router/helpers'
 import { Context, Service } from '@deepseek-ai/cordis'
-import { UpgradeEmitter, UpgradeHub } from '@acryldev/node-server'
+import { UpgradeEmitter, UpgradeHub, type UpgradeRouter } from '@acryldev/node-server'
 import { serve } from './serve.ts'
 
 /** Stable Cordis plugin name, equal to the package name and the Loader row id. */
@@ -52,12 +52,15 @@ export class RouterHttp extends Service implements RouterHttpService {
   /** The adapter's own context: the hub lives as long as the adapter, whichever plugin asked for it first (`this.ctx` is the caller's). */
   private readonly home: Context
   private readonly upgradesIn = new UpgradeEmitter()
+  /** Exact host:port entries from ACRYL_ALLOWED_HOSTS, read once (an invalid entry throws: fail closed). */
+  private readonly allowedHosts: readonly string[]
 
   constructor(ctx: Context) {
     super(ctx, 'routerHttp')
     this.home = ctx
     this.router = ctx.router
     this.web = ctx.get('webServer') as WebServerPort
+    this.allowedHosts = allowedHostsFromEnv(process.env)
   }
 
   /**
@@ -93,7 +96,7 @@ export class RouterHttp extends Service implements RouterHttpService {
           kind: 'prefix',
           path: prefix,
           auth: 'anonymous',
-          handler: (req, res) => serve(this.router, req, res),
+          handler: (req, res) => serve(this.router, req, res, { allowedHosts: this.allowedHosts }),
         }),
       )
     } catch (error) {
@@ -131,7 +134,27 @@ export class RouterHttp extends Service implements RouterHttpService {
   private ensureHub(): UpgradeHub {
     if (!this.hub) {
       const hub = new UpgradeHub()
-      hub.attach(this.upgradesIn, this.router)
+      // The request policy runs before the router sees an upgrade: same authority and Origin rules as HTTP, with the Origin checked like a change.
+      const guarded: UpgradeRouter = {
+        fetch: (request, connection, bindings) => {
+          const header = (name: string): string | undefined => request.headers.get(name) ?? undefined
+          let pathname = '/'
+          try { pathname = new URL(request.url).pathname } catch { pathname = '/' }
+          const decision = checkRequestPolicy(
+            {
+              method: request.method,
+              pathname,
+              header,
+              connection: connection as ConnectionInfo,
+              upgrade: true,
+            },
+            { allowedHosts: this.allowedHosts, isOpen: (method, path) => this.router.isOpenRoute(method, path) },
+          )
+          if (!decision.ok) return Promise.resolve(policyRefusalResponse(decision, header))
+          return this.router.fetch(request, connection, bindings)
+        },
+      }
+      hub.attach(this.upgradesIn, guarded)
       this.hub = hub
       this.home.effect(() => () => hub.close(), '@acryldev/router-http: WebSocket hub')
     }

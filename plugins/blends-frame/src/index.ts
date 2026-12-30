@@ -521,7 +521,7 @@ export function frameRoutes({ state, report = () => {}, plugins, graph, feedback
       return validTab(tab) ? { tab, id: person?.id, name: person?.name, level: person?.level, ...attached } : undefined
     }
     // Asking is being here: a page sends its own id each time; `leave=1` says it is going (closed, detached).
-    app.get(FRAME_PRESENCE_PATH, ownPage, async (c) => {
+    app.post(FRAME_PRESENCE_PATH, ownPage, async (c) => {
       const asker = askerOf(name => c.req.query(name))
       if (asker !== undefined && c.req.query('leave') === '1') {
         presence.left(asker.tab)
@@ -574,7 +574,16 @@ export function frameRoutes({ state, report = () => {}, plugins, graph, feedback
   }
   if (gitSync !== undefined) {
     const failed = (cause: unknown, fallback: string): string => cause instanceof Error && cause.message !== '' ? cause.message : fallback
+    // A read; asking the remote (git fetch) changes the repository, so only POST does it.
     app.get(FRAME_GIT_REMOTE_PATH, ownPage, async (c) => {
+      if (c.req.query('fetch') === '1') return c.json(error('asking the remote is a POST'), 400)
+      try {
+        return c.json(await gitSync.state({ fetch: false }))
+      } catch (cause) {
+        return c.json(error(failed(cause, 'the remote state could not be read')), 409)
+      }
+    })
+    app.post(FRAME_GIT_REMOTE_PATH, ownPage, async (c) => {
       try {
         return c.json(await gitSync.state({ fetch: c.req.query('fetch') === '1' }))
       } catch (cause) {

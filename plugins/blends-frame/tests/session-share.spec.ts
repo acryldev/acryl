@@ -66,7 +66,7 @@ describe('the session routes', () => {
     const beat = await post(`?tab=${TAB}&agent=Claude%20Code&status=working&visibility=2`, { events: [ev(1), ev(2)] })
     expect(beat.status).toBe(200)
     expect(await beat.json()).toEqual({ last: 2 })
-    const people = parsePresenceView(await (await runAs(alex, () => app.fetch(new Request(`http://127.0.0.1:43120${FRAME_PRESENCE_PATH}`, { headers }), connection))).json()).people
+    const people = parsePresenceView(await (await runAs(alex, () => app.fetch(new Request(`http://127.0.0.1:43120${FRAME_PRESENCE_PATH}`, { method: 'POST', headers }), connection))).json()).people
     expect(people).toMatchObject([{ id: ALEX, agent: 'Claude Code', status: 'working' }])
     expect((await get(`?owner=${ALEX}&tab=${TAB}&after=1`, { id: DANA, name: 'Dana', level: 1 })).status).toBe(403)
     const read = await get(`?owner=${ALEX}&tab=${TAB}&after=1`, { id: DANA, name: 'Dana', level: 2 })

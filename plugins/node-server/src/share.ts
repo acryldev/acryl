@@ -14,7 +14,7 @@ import type { IncomingHttpHeaders, IncomingMessage, Server } from 'node:http'
 import type { Duplex } from 'node:stream'
 import type { AddressInfo } from 'node:net'
 import { Context, Service } from '@deepseek-ai/cordis'
-import type { ConnectionInfo, Router, SharedRisk } from '@acryldev/router'
+import { checkRequestPolicy, policyRefusalResponse, policyRefusalWire, type ConnectionInfo, type Router, type SharedRisk } from '@acryldev/router'
 import { createAdaptorServer } from './adapter/server.ts'
 import { RAW_UPGRADE_HANDLED, type RawUpgradeRequest } from './adapter/raw.ts'
 import { UpgradeHub } from './upgrade-hub.ts'
@@ -235,6 +235,26 @@ export class SharedAppServer extends Service {
 
   private async handleRequest(request: Request): Promise<Response> {
     if (this.refusedByGate()) return unavailable()
+    let parsed: URL
+    try {
+      parsed = new URL(request.url)
+    } catch {
+      return badRequest()
+    }
+    const mapped = this.visitorPath(parsed.pathname, parsed.search)
+    let mappedPath = '/'
+    try {
+      mappedPath = new URL(mapped, 'http://127.0.0.1').pathname
+    } catch {
+      mappedPath = '/'
+    }
+    const header = (name: string): string | undefined => request.headers.get(name) ?? undefined
+    // The visitor listener has its own authority: the public origin it was started with (or the loopback Host when none), never ACRYL_ALLOWED_HOSTS.
+    const decision = checkRequestPolicy(
+      { method: request.method.toUpperCase(), pathname: mappedPath, header, connection: this.visitorConnection() },
+      { allowedHosts: [], front: undefined, isOpen: (method, path) => this.ctx.router.isOpenRoute(method, path) },
+    )
+    if (!decision.ok) return policyRefusalResponse(decision, header)
     const body = request.method === 'GET' || request.method === 'HEAD' ? new Uint8Array() : await limitedBody(request, this.limits.maxBodyBytes)
     if (body instanceof Response) return body
     const headers = sanitizeHeaders(request.headers)
@@ -247,9 +267,8 @@ export class SharedAppServer extends Service {
     headers.set('host', effectiveHost)
     let url: URL
     try {
-      const parsed = new URL(request.url)
       const base = this.origin ?? `http://${effectiveHost}`
-      url = new URL(this.visitorPath(parsed.pathname, parsed.search), base)
+      url = new URL(mapped, base)
     } catch {
       return badRequest()
     }
@@ -302,6 +321,23 @@ export class SharedAppServer extends Service {
     server.keepAliveTimeout = Math.min(limits.idleTimeoutMs, 5000)
     server.on('timeout', (socket) => { socket.destroy() })
     server.prependListener('upgrade', (request: IncomingMessage) => {
+      const upgradeHeader = (name: string): string | undefined => { const value = request.headers[name]; return Array.isArray(value) ? value[0] : value }
+      let upgradePath = '/'
+      try {
+        const parsed = new URL(request.url ?? '/', 'http://127.0.0.1')
+        upgradePath = this.visitorPath(parsed.pathname, '')
+      } catch {
+        upgradePath = '/'
+      }
+      const upgradeDecision = checkRequestPolicy(
+        { method: (request.method ?? 'GET').toUpperCase(), pathname: upgradePath, header: upgradeHeader, connection: this.visitorConnection(), upgrade: true },
+        { allowedHosts: [], front: undefined, isOpen: (method, path) => this.ctx.router.isOpenRoute(method, path) },
+      )
+      if (!upgradeDecision.ok) {
+        ;(request as RawUpgradeRequest)[RAW_UPGRADE_HANDLED] = true
+        request.socket.end(policyRefusalWire(upgradeDecision, upgradeHeader))
+        return
+      }
       this.dropIncoming(request)
       const origin = this.origin
       const originHost = this.originHost()

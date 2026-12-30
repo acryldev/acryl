@@ -4,7 +4,7 @@
  * shows with no restart. The drivers are entries of the `drivers` service this plugin provides (`@acryldev/drivers`): chat drivers here, and other plugins (`driver-pty`) add more.
  *
  * - A middleware appends one script tag (`/api/agent-panel/panel.js`) to every HTML response of the routes mounted after it, so no page is edited.
- * - `GET /api/agent-panel/session` gives the page the drivers it may use and a token; `POST /api/agent-panel/ask` runs one message and answers server-sent events:
+ * - `POST /api/agent-panel/session` gives the page the drivers it may use and a token and makes its visitor; `POST /api/agent-panel/ask` runs one message and answers server-sent events:
  *   `text`, `tool`, `change`, `done`, `error`.
  * - Only the app's own page may ask (a same-origin request carrying the token), one run at a time, and every ask is written to `.acryl/audit/agent-panel.jsonl`.
  * - Who asks (`visitors.ts`): in development one person, the owner, whose pages share one token and one run. As the Assistant each visitor has their own token, run and
@@ -169,7 +169,7 @@ export function apply(ctx: Context, config: PanelConfig = {}): void {
       ),
     )
     .route(`${PANEL_PATH}/client`, clientModules({ root: CLIENT_DIR, mount: `${PREFIX}/client` }))
-    .get(`${PANEL_PATH}/session`, (c) => {
+    .post(`${PANEL_PATH}/session`, (c) => {
       if (!fromOwnPage(c.req.raw.headers))
         return c.json({ error: "only the app's own page may use the panel" }, 403)
       const { visitor, setCookie } = visitors.session(

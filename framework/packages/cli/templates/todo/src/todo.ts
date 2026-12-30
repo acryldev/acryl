@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { Acryl, HTTPException } from '../plugins/router/src/index.ts'
-import { bodyLimit, loopbackOnly, trimTrailingSlash } from '../plugins/router/src/middleware/index.ts'
+import { bodyLimit, trimTrailingSlash } from '../plugins/router/src/middleware/index.ts'
 import { schemaValidator, streamSSE, type StandardSchema } from '../plugins/router/src/helpers/index.ts'
 import type {} from '../plugins/state/src/index.ts'
 import { pageHtml } from './page.ts'
@@ -101,7 +101,8 @@ export function apply(ctx: Context, config: Config = {}): void {
   // `/todo/` is what people type: trimTrailingSlash answers a GET for an unknown path ending in `/` with a 301 to the path without it,
   // so the page is found either way while each route keeps one canonical path (the router itself treats `/a` and `/a/` as different).
   const api = new Acryl()
-    .use(loopbackOnly({ inProcess: 'allow' }), bodyLimit({ maxSize: MAX_BODY_BYTES }), trimTrailingSlash())
+    // The server's request policy (safe by default, in @acryldev/node-server) guards every app route; the app needs no loopbackOnly of its own.
+    .use(bodyLimit({ maxSize: MAX_BODY_BYTES }), trimTrailingSlash())
     .get('/', c => c.html(pageHtml(prefix)))
     .get('/api', c => c.json(todos.get()))
     .post('/api', schemaValidator('json', NewTodo), c => {

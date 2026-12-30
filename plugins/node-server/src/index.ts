@@ -16,7 +16,7 @@ import { isIP, type AddressInfo } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import { isAppFiber, type ConnectionInfo, type Router } from '@acryldev/router'
+import { allowedHostsFromEnv, checkRequestPolicy, isAppFiber, policyRefusalResponse, policyRefusalWire, type ConnectionInfo, type Router } from '@acryldev/router'
 import { Request as AdapterRequest } from './adapter/request.ts'
 import { RAW_RESPONSE_HANDLED, RAW_UPGRADE_HANDLED, type RawUpgradeRequest } from './adapter/raw.ts'
 import { createAdaptorServer } from './adapter/server.ts'
@@ -46,17 +46,21 @@ export { SharedAppServer, isDroppedHeader, type PublicRoute, type SharedAppOptio
 export const name = 'acryl-node-server'
 export const inject = ['router']
 
-/** A raw node handler: the request and response are the platform's, and the adapter writes nothing for them. */
+/** A raw node handler: the request and response are the platform's, and the adapter writes nothing for them. `open` opts out of the request policy and needs a reason. */
 export interface RawRoute {
   readonly kind: 'prefix' | 'exact'
   readonly path: string
   readonly handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>
+  readonly open?: boolean
+  readonly reason?: string
 }
 
-/** A raw upgrade handler: the socket is the handler's once the path matches; the router never sees the upgrade. */
+/** A raw upgrade handler: the socket is the handler's once the path matches; the router never sees the upgrade. `open` opts out of the request policy and needs a reason. */
 export interface RawUpgradeRoute {
   readonly path: string
   readonly handler: (req: IncomingMessage, socket: Duplex, head: Buffer) => void | Promise<void>
+  readonly open?: boolean
+  readonly reason?: string
 }
 
 /**
@@ -100,6 +104,8 @@ export interface RawRegistration {
   readonly path: string
   readonly owner: string
   readonly appOwned: boolean
+  /** True when the registration opted out of the request policy with a reason. */
+  readonly open?: boolean
 }
 
 /** Every field has a default, so a caller passes only what it changes: `ctx.plugin(plugin, { ... })` takes the partial shape. */
@@ -158,12 +164,15 @@ export class NodeServer extends Service {
   private served = false
   /** ACRYL_TIMING=1, decided once here: the request path is untouched when it is off. */
   private readonly timing: boolean
+  /** Exact host:port entries from ACRYL_ALLOWED_HOSTS, read once (an invalid entry throws: fail closed). */
+  private readonly allowedHosts: readonly string[]
 
   constructor(ctx: Context, config: Config) {
     super(ctx, 'nodeServer')
     this.config = config
     this.hostname = config.hostname
     this.timing = process.env.ACRYL_TIMING === '1'
+    this.allowedHosts = allowedHostsFromEnv(process.env)
     const router = ctx.router
     this.router = router
     // The handler sees the router's bindings (`c.env.connection`), not the raw `incoming`/`outgoing` pair. The global `Request` and
@@ -183,6 +192,16 @@ export class NodeServer extends Service {
         }
         outgoing.once('finish', settle)
         outgoing.once('close', settle)
+        // Safe by default: the request policy runs before the upgrade sentinel, gates, raw routes and the router.
+        const header = (name: string): string | undefined => { const value = incoming.headers[name]; return Array.isArray(value) ? value[0] : value }
+        const policyMethod = (incoming.method ?? 'GET').toUpperCase()
+        const policyPath = pathnameOf(incoming.url)
+        const policyConnection: ConnectionInfo = { remoteAddress: incoming.socket.remoteAddress, localPort: incoming.socket.localPort }
+        const decision = checkRequestPolicy(
+          { method: policyMethod, pathname: policyPath, header, connection: policyConnection },
+          { allowedHosts: this.allowedHosts, isOpen: (method, pathname) => router.isOpenRoute(method, pathname) || this.rawOpen(pathname) },
+        )
+        if (!decision.ok) return policyRefusalResponse(decision, header)
         // A raw route owns the node response: start it and return the sentinel synchronously, so the adapter (which checks the
         // sentinel before treating the result as a promise) writes nothing. The handler's own failure becomes a 500 here.
         // An upgrade that reaches the HTTP fetch path has no WebSocket listener to claim it (a provider transition, or no hub at all): refuse it
@@ -260,6 +279,23 @@ export class NodeServer extends Service {
       // reads a store) when the client resets: without a listener of its own, that ECONNRESET would throw and stop the whole server. The socket
       // is simply gone; its owner, if it has one yet, sees the close.
       socket.on('error', () => { socket.destroy() })
+      // The request policy runs before any upgrade claim: the Host must be this app's own and the Origin, when present, its own too.
+      const upgradeHeader = (name: string): string | undefined => { const value = request.headers[name]; return Array.isArray(value) ? value[0] : value }
+      const upgradeDecision = checkRequestPolicy(
+        {
+          method: (request.method ?? 'GET').toUpperCase(),
+          pathname: pathnameOf(request.url),
+          header: upgradeHeader,
+          connection: { remoteAddress: request.socket.remoteAddress, localPort: request.socket.localPort },
+          upgrade: true,
+        },
+        { allowedHosts: this.allowedHosts, isOpen: (method, pathname) => this.rawOpen(pathname) || this.router.isOpenRoute(method, pathname) },
+      )
+      if (!upgradeDecision.ok) {
+        ;(request as RawUpgradeRequest)[RAW_UPGRADE_HANDLED] = true
+        socket.end(policyRefusalWire(upgradeDecision, upgradeHeader))
+        return
+      }
       const websocket = request.headers.upgrade?.toLowerCase() === 'websocket'
       // The same person check as for a request, before a raw claim or the router's hub: a watcher does not open the page driver's socket.
       const person = personOf(request.headers)
@@ -354,15 +390,20 @@ export class NodeServer extends Service {
    * throws. The returned remover restores the path (the server itself goes on serving the rest).
    */
   registerRaw(route: RawRoute): () => void {
+    if (route.open === true && (typeof route.reason !== 'string' || route.reason.trim() === '')) {
+      throw new Error(`@acryldev/node-server: the open raw route ${route.path} needs a reason`)
+    }
     const table = route.kind === 'exact' ? this.rawExact : this.rawPrefix
     if (table.has(route.path)) throw new Error(`@acryldev/node-server: ${route.path} is already served`)
     table.set(route.path, route.handler)
     const key = `${route.kind}:${route.path}`
+    if (route.open === true) this.ctx.logger.info(`@acryldev/node-server: open raw route ${route.path} (${route.reason?.trim() ?? ''})`)
     this.rawInfo.set(key, {
       kind: route.kind === 'exact' ? 'raw-exact' : 'raw-prefix',
       path: route.path,
       owner: (this.ctx.fiber?.runtime?.name ?? 'anonymous') as string,
       appOwned: isAppFiber(this.ctx.fiber),
+      ...(route.open === true ? { open: true } : {}),
     })
     return () => {
       if (table.get(route.path) === route.handler) {
@@ -422,21 +463,37 @@ export class NodeServer extends Service {
    * listener exists for the server's whole lifetime and consults this registry, so claims coming and going never add or remove a listener.
    */
   registerRawUpgrade(route: RawUpgradeRoute): () => void {
+    if (route.open === true && (typeof route.reason !== 'string' || route.reason.trim() === '')) {
+      throw new Error(`@acryldev/node-server: the open raw upgrade ${route.path} needs a reason`)
+    }
     if (this.rawUpgrades.has(route.path))
       throw new Error(`@acryldev/node-server: the upgrade path ${route.path} is already claimed`)
     this.rawUpgrades.set(route.path, route.handler)
     const key = `upgrade:${route.path}`
+    if (route.open === true) this.ctx.logger.info(`@acryldev/node-server: open raw upgrade ${route.path} (${route.reason?.trim() ?? ''})`)
     this.rawInfo.set(key, {
       kind: 'raw-upgrade',
       path: route.path,
       owner: (this.ctx.fiber?.runtime?.name ?? 'anonymous') as string,
       appOwned: isAppFiber(this.ctx.fiber),
+      ...(route.open === true ? { open: true } : {}),
     })
     return () => {
       if (this.rawUpgrades.get(route.path) !== route.handler) return
       this.rawUpgrades.delete(route.path)
       this.rawInfo.delete(key)
     }
+  }
+
+  /** Whether a raw registration at this pathname opted out of the request policy. */
+  private rawOpen(pathname: string): boolean {
+    for (const entry of this.rawInfo.values()) {
+      if (entry.open !== true) continue
+      if (entry.kind === 'raw-exact' && entry.path === pathname) return true
+      if (entry.kind === 'raw-prefix' && (pathname === entry.path || pathname.startsWith(`${entry.path}/`))) return true
+      if (entry.kind === 'raw-upgrade' && entry.path === pathname) return true
+    }
+    return false
   }
 
   /** The raw handler for a request: an exact path first, then the longest matching prefix. */

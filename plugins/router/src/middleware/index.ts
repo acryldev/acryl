@@ -25,4 +25,5 @@ export { NONCE, secureHeaders, type SecureHeadersVariables } from '../core/middl
 export { timeout } from '../core/middleware/timeout/index.ts'
 export { endTime, setMetric, startTime, timing, wrapTime, type TimingVariables } from '../core/middleware/timing/index.ts'
 export { appendTrailingSlash, trimTrailingSlash } from '../core/middleware/trailing-slash/index.ts'
+export { ALLOWED_HOSTS_SETTING, allowedHostsFromEnv, browserRequest, checkRequestPolicy, policyRefusalResponse, policyRefusalWire, type OpenRoute, type PolicyDecision, type PolicyRefusal, type PolicyRefusalCode, type PolicyRequest, type RequestPolicyOptions } from '../policy.ts'
 export { LOOPBACK_HOSTNAMES, frontAuthority, fromOwnPage, loopbackAuthority, loopbackOnly, pageAuthority, sameOrigin, trustedFront, trustedFrontFromEnv, type LoopbackOptions, type TrustedFront } from './loopback-only.ts'

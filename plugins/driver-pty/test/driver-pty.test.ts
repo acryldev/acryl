@@ -105,7 +105,7 @@ async function boot(config: driverPty.DriverPtyConfig, mountPanel = true) {
   const token = mountPanel
     ? (
         (await (
-          await app.router.request(`${base}/api/agent-panel/session`, { headers: OWN })
+          await app.router.request(`${base}/api/agent-panel/session`, { method: 'POST', headers: OWN })
         ).json()) as {
           token: string
         }
@@ -174,7 +174,7 @@ const alive = (pid: number) => {
 test('the panel lists the PTY drivers next to the chat ones, by kind', async () => {
   const { app } = await boot({ spawn: fakeSpawn().spawn, programs: { claude: [] } })
   const session = (await (
-    await app.router.request('/api/agent-panel/session', { headers: OWN })
+    await app.router.request('/api/agent-panel/session', { method: 'POST', headers: OWN })
   ).json()) as { drivers: Array<{ name: string; kind: string }> }
   assert.deepEqual(session.drivers, [
     { name: 'agent', kind: 'chat' },
@@ -205,7 +205,7 @@ test('a hosted app keeps the terminal under its mount: the routes answer at /app
     404,
   )
   const session = (await (
-    await app.router.request('/app/api/agent-panel/session', { headers: OWN })
+    await app.router.request('/app/api/agent-panel/session', { method: 'POST', headers: OWN })
   ).json()) as { drivers: Array<{ name: string; kind: string }> }
   assert.deepEqual(session.drivers, [
     { name: 'agent', kind: 'chat' },

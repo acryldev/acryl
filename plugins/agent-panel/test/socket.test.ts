@@ -63,6 +63,7 @@ async function boot() {
   )
   const session = (await (
     await fetch(`${origin}/api/agent-panel/session`, {
+      method: 'POST',
       headers: { 'sec-fetch-site': 'same-origin' },
     })
   ).json()) as { token: string }

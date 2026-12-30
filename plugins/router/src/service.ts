@@ -20,6 +20,7 @@ import { TrieRouter } from './core/router/trie-router/index.ts'
 import { COMPOSED_HANDLER } from './core/utils/constants.ts'
 import { mergePath } from './core/utils/url.ts'
 import type { ErrorHandler, H, NotFoundHandler } from './core/types.ts'
+import type { OpenRoute } from './policy.ts'
 
 const DEFAULT_DISPOSE_GRACE_MS = 2000
 
@@ -57,10 +58,11 @@ export interface SharedRouteRisk {
   readonly risk: SharedRisk
 }
 
-/** Mount options: `app` marks app code; `sharedRisk` declares what a public route can do, so Share live can warn before it is public. */
+/** Mount options: `app` marks app code; `sharedRisk` declares what a public route can do, so Share live can warn before it is public; `open` lists routes that opt out of the request policy, each with the reason a person can read. */
 export interface RouteOptions {
   readonly app?: boolean
   readonly sharedRisk?: readonly SharedRouteRisk[]
+  readonly open?: readonly OpenRoute[]
 }
 
 /** Validated plugin configuration. */
@@ -150,6 +152,8 @@ export interface MountInfo {
   readonly appOwned: boolean
   readonly support: boolean
   readonly routes: readonly { readonly method: string; readonly path: string; readonly risk?: SharedRisk }[]
+  /** Routes that opted out of the request policy, with the full request path and the reason; absent when none. */
+  readonly open?: readonly OpenRoute[]
 }
 
 interface Mount {
@@ -159,6 +163,7 @@ interface Mount {
   readonly support: boolean
   readonly owner: string
   readonly routes: readonly { readonly method: string; readonly path: string; readonly risk?: SharedRisk }[]
+  readonly open: readonly OpenRoute[]
 }
 
 interface RouterState {
@@ -244,7 +249,7 @@ export class Router extends Service {
   route(path: string, app: MountableApp, options: RouteOptions = {}): () => void {
     const caller = (this.ctx.fiber?.runtime?.name ?? 'anonymous') as string
     const appOwned = options.app === true || isAppFiber(this.ctx.fiber)
-    const mount = this.snapshot(path, app, appOwned, false, caller, options.sharedRisk)
+    const mount = this.snapshot(path, app, appOwned, false, caller, options.sharedRisk, options.open)
     this.state.mounts.add(mount)
     this.state.composed = undefined
     this.state.appComposed = undefined
@@ -306,7 +311,19 @@ export class Router extends Service {
       appOwned: mount.appOwned,
       support: mount.support,
       routes: mount.routes,
+      ...(mount.open.length === 0 ? {} : { open: mount.open }),
     }))
+  }
+
+  /** Whether a route at this method and pathname declared an opt-out with a reason (the policy lets it through). */
+  isOpenRoute(method: string, pathname: string): boolean {
+    const wanted = method.toUpperCase()
+    for (const mount of this.state.mounts) {
+      for (const entry of mount.open) {
+        if (entry.method === wanted && routePatternMatches(entry.path, pathname)) return true
+      }
+    }
+    return false
   }
 
   /**
@@ -332,7 +349,7 @@ export class Router extends Service {
    * The mount's own copy of `app`'s routes as they are now (like the core's `app.route`), each handler wrapped so the router knows which
    * mount's code a request is in. The core's `app.route` runs first so a sub-app's own `onError` still applies to its routes.
    */
-  private snapshot(path: string, app: MountableApp, appOwned: boolean, support: boolean, owner: string, sharedRisk?: readonly SharedRouteRisk[]): Mount {
+  private snapshot(path: string, app: MountableApp, appOwned: boolean, support: boolean, owner: string, sharedRisk?: readonly SharedRouteRisk[], open?: readonly OpenRoute[]): Mount {
     const copy = copyRoutes(app)
     const tagged = new Acryl()
     const declared = new Map((sharedRisk ?? []).map(entry => [`${entry.method.toUpperCase()} ${entry.path}`, entry.risk]))
@@ -345,7 +362,26 @@ export class Router extends Service {
         throw new Error(`@acryldev/router: sharedRisk names ${entry.method.toUpperCase()} ${entry.path}, which the mount at ${path} does not serve`)
       }
     }
-    const mount: Mount = { path, app: tagged, appOwned, support, owner, routes }
+    const openRoutes: OpenRoute[] = []
+    for (const entry of open ?? []) {
+      const method = typeof entry.method === 'string' ? entry.method.toUpperCase() : ''
+      const entryPath = typeof entry.path === 'string' ? entry.path : ''
+      const reason = typeof entry.reason === 'string' ? entry.reason.trim() : ''
+      if (method === '' || !entryPath.startsWith('/')) {
+        throw new Error(`@acryldev/router: open names a route as { method, path, reason } (got ${String(entry.method)} ${String(entry.path)})`)
+      }
+      if (reason === '') {
+        throw new Error(`@acryldev/router: open route ${method} ${entryPath} needs a reason`)
+      }
+      if (!routes.some(route => route.method.toUpperCase() === method && route.path === entryPath)) {
+        throw new Error(`@acryldev/router: open names ${method} ${entryPath}, which the mount at ${path} does not serve`)
+      }
+      openRoutes.push({ method, path: mergePath(path, entryPath), reason })
+    }
+    if (openRoutes.length > 0) {
+      for (const entry of openRoutes) this.ctx.logger.info(`@acryldev/router: open route ${entry.method} ${entry.path} (${entry.reason})`)
+    }
+    const mount: Mount = { path, app: tagged, appOwned, support, owner, routes, open: openRoutes }
     for (const route of copy.routes) {
       const inner = route.handler
       const handler: H = async (c, next) => {
@@ -605,6 +641,38 @@ export class Router extends Service {
       end: endEarly,
     }
   }
+}
+
+/** Match a route path pattern (literal segments, `:param`, optional trailing `:param?`, trailing `*`) against a request pathname. */
+function routePatternMatches(pattern: string, pathname: string): boolean {
+  if (pattern === pathname) return true
+  const parts = pattern.split('/')
+  const path = pathname.split('/')
+  let i = 0
+  let j = 0
+  while (i < parts.length) {
+    const part = parts[i] as string
+    if (part.endsWith('*')) {
+      const prefix = part === '*' ? parts.slice(0, i).join('/') : `${parts.slice(0, i).join('/')}/${part.slice(0, -1)}`
+      return pathname === prefix || pathname.startsWith(prefix.endsWith('/') ? prefix : `${prefix}/`)
+    }
+    if (part.startsWith(':')) {
+      const optional = part.endsWith('?')
+      if (j >= path.length || (optional && j === path.length - 1 && path[j] === '')) {
+        if (!optional) return false
+        i += 1
+        continue
+      }
+      if (path[j] === '') return false
+      i += 1
+      j += 1
+      continue
+    }
+    if (j >= path.length || path[j] !== part) return false
+    i += 1
+    j += 1
+  }
+  return j === path.length
 }
 
 export function apply(ctx: Context, config: Partial<Config> = {}): void {

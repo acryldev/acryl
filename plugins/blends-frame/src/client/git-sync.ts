@@ -46,7 +46,9 @@ export function createGitSyncApi(fetcher: FetchLike = (input, init) => fetch(inp
   }
   return {
     async remote(fetchFirst) {
-      const response = await fetcher(`${FRAME_GIT_REMOTE_PATH}${fetchFirst ? '?fetch=1' : ''}`, {
+      // Asking the remote is git fetch: a POST. The plain read stays GET.
+      if (fetchFirst) return parseGitRemoteState(await post(`${FRAME_GIT_REMOTE_PATH}?fetch=1`, 'The remote state could not be read'))
+      const response = await fetcher(FRAME_GIT_REMOTE_PATH, {
         credentials: 'same-origin',
         headers: { Accept: 'application/json' },
       })

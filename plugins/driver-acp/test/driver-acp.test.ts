@@ -315,7 +315,7 @@ test('through the real agent panel: the page asks acp:fake and gets its text, it
   })
   const own = { 'sec-fetch-site': 'same-origin' }
   const session = (await (
-    await app.router.request('/api/agent-panel/session', { headers: own })
+    await app.router.request('/api/agent-panel/session', { method: 'POST', headers: own })
   ).json()) as {
     token: string
     drivers: Array<{ name: string; kind: string }>

@@ -1,4 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { allowedHostsFromEnv, checkRequestPolicy, policyRefusalResponse, type ConnectionInfo } from '@acryldev/router'
+import type { TrustedFront } from '@acryldev/router/middleware'
 import { sendResponse, toRequest } from './bridge.ts'
 
 /** The slice of the router this adapter needs; `@acryldev/router`'s `Router` satisfies it. */
@@ -35,17 +37,43 @@ export function settleRequestBody(req: IncomingMessage, ms: number = REQUEST_BOD
   })
 }
 
+/** Policy settings for this mount: exact allowed hosts (default ACRYL_ALLOWED_HOSTS) and an explicit trusted front (default: the environment's). */
+export interface ServePolicy {
+  readonly allowedHosts?: readonly string[]
+  readonly front?: TrustedFront | undefined
+}
+
 /**
  * Serve one node request through the router and write the result. The request's abort signal fires when the client
  * disconnects before the response finished; the socket's peer address and local port travel as connection info, never in the request.
+ * The request policy runs first: a refused request never reaches the router.
  */
-export async function serve(router: FetchRouter, req: IncomingMessage, res: ServerResponse): Promise<void> {
+export async function serve(router: FetchRouter, req: IncomingMessage, res: ServerResponse, policy: ServePolicy = {}): Promise<void> {
   const controller = new AbortController()
   res.once('close', () => { if (!res.writableFinished) controller.abort() })
   const method = (req.method ?? 'GET').toUpperCase()
+  const connection: ConnectionInfo = { remoteAddress: req.socket.remoteAddress, localPort: req.socket.localPort }
+  const header = (name: string): string | undefined => { const value = req.headers[name]; return Array.isArray(value) ? value[0] : value }
+  let pathname = '/'
+  try { pathname = new URL(req.url ?? '/', 'http://localhost').pathname } catch { pathname = '/' }
+  const allowedHosts = policy.allowedHosts ?? allowedHostsFromEnv(process.env)
+  const decision = checkRequestPolicy(
+    { method, pathname, header, connection },
+    {
+      allowedHosts,
+      ...('front' in policy ? { front: policy.front } : {}),
+      isOpen: (m, p) => (router as FetchRouter & { isOpenRoute?: (method: string, path: string) => boolean }).isOpenRoute?.(m, p) === true,
+    },
+  )
+  if (!decision.ok) {
+    const answer = policyRefusalResponse(decision, header)
+    if (method !== 'GET' && method !== 'HEAD') await settleRequestBody(req)
+    await sendResponse(res, answer, method)
+    return
+  }
   let response: Response
   try {
-    response = await router.fetch(toRequest(req, controller.signal), { remoteAddress: req.socket.remoteAddress, localPort: req.socket.localPort })
+    response = await router.fetch(toRequest(req, controller.signal), connection)
   } catch {
     response = new Response('Internal Server Error', { status: 500 })
   }

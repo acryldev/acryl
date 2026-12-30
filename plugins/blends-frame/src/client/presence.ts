@@ -51,7 +51,7 @@ export class PresenceStore {
     const base = `${FRAME_PRESENCE_PATH}?tab=${encodeURIComponent(this.tab)}`
     while (!signal.aborted) {
       try {
-        const response = await this.fetchImpl(seq === undefined ? base : `${base}&after=${String(seq)}`, { credentials: 'same-origin', cache: 'no-store', signal })
+        const response = await this.fetchImpl(seq === undefined ? base : `${base}&after=${String(seq)}`, { method: 'POST', credentials: 'same-origin', cache: 'no-store', signal })
         // A Host without presence (an older frame): nothing to show.
         if (response.status === 404) return
         if (!response.ok) throw new Error(`HTTP ${String(response.status)}`)
@@ -68,7 +68,7 @@ export class PresenceStore {
 
   /** The page is going: tell the Host now rather than after the away time. */
   leave(): void {
-    void this.fetchImpl(`${FRAME_PRESENCE_PATH}?tab=${encodeURIComponent(this.tab)}&leave=1`, { credentials: 'same-origin', cache: 'no-store', keepalive: true }).catch(() => {})
+    void this.fetchImpl(`${FRAME_PRESENCE_PATH}?tab=${encodeURIComponent(this.tab)}&leave=1`, { method: 'POST', credentials: 'same-origin', cache: 'no-store', keepalive: true }).catch(() => {})
   }
 
   private set(next: PresenceSnapshot): void {

@@ -870,11 +870,12 @@ export function registerMarketRoutes(
     }
   })
   app.all(ROUTE_CATALOG, async c => {
-    if (!routeAllowed(c)) {
-      return jsonResponse(403, { error: 'market request authority rejected' })
+    const method = c.req.method
+    if (method !== 'GET' && method !== 'POST') {
+      return jsonResponse(405, { error: 'market catalog requires GET or POST for a refresh' })
     }
-    if (c.req.method !== 'GET') {
-      return jsonResponse(405, { error: 'market catalog requires GET' })
+    if (method === 'POST' ? !routeMutationAllowed(c) : !routeAllowed(c)) {
+      return jsonResponse(403, { error: 'market request authority rejected' })
     }
     const signal = AbortSignal.any([c.req.raw.signal, generationController.signal])
     let refreshPreviewKey: string | undefined
@@ -895,7 +896,11 @@ export function registerMarketRoutes(
       if (refreshValues.length > 1 || refreshValues.length === 1 && refreshValues[0] !== '1') {
         throw new Error('invalid catalog refresh flag')
       }
-      const force = refreshValues.length === 1
+      // Refreshing asks every source again and writes the cache: POST only. A GET reads the cache and never refreshes.
+      if ((method === 'POST') !== (refreshValues.length === 1)) {
+        throw new Error(method === 'POST' ? 'a catalog POST is a refresh and needs refresh=1' : 'refreshing the catalog is a POST')
+      }
+      const force = method === 'POST'
 
       const sourceRecordIds = requestUrl.searchParams.getAll('sourceRecordId')
       const cursors = requestUrl.searchParams.getAll('cursor')
@@ -1027,8 +1032,12 @@ export function registerMarketRoutes(
   }
   if (installProvider !== undefined) {
     app.all(ROUTE_INSTALLABLE, async c => {
-      if (c.req.method !== 'GET' || !routeAllowed(c)) {
-        return jsonResponse(405, { error: 'market installable catalog requires a local GET' })
+      const method = c.req.method
+      if (method !== 'GET' && method !== 'POST') {
+        return jsonResponse(405, { error: 'market installable catalog requires GET or POST for a refresh' })
+      }
+      if (method === 'POST' ? !routeMutationAllowed(c) : !routeAllowed(c)) {
+        return jsonResponse(403, { error: 'market request authority rejected' })
       }
       const install = installProvider.get()
       if (install === undefined) {
@@ -1044,7 +1053,10 @@ export function registerMarketRoutes(
           || refreshValues.length > 1
           || refreshValues.length === 1 && refreshValues[0] !== '1'
         ) throw new MarketInstallError('invalid-request', 'The installable catalog query was invalid.')
-        const force = refreshValues.length === 1
+        if ((method === 'POST') !== (refreshValues.length === 1)) {
+          throw new MarketInstallError('invalid-request', method === 'POST' ? 'A refresh needs refresh=1.' : 'Refreshing the installable catalog is a POST.')
+        }
+        const force = method === 'POST'
         const localeKey = localeValues[0] ?? ''
         const index = await service.scanCatalog(signal, {
           force,

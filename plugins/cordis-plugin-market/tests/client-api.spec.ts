@@ -52,6 +52,7 @@ describe('community market client API', () => {
     const url = fetch.mock.calls[0]?.[0] as URL
     expect(url.pathname).toBe('/api/community-market/catalog')
     expect(url.searchParams.get('refresh')).toBe('1')
+    expect((fetch.mock.calls[0]?.[1] as RequestInit | undefined)?.method).toBe('POST')
   })
 
   it('binds a later page to the same source and its opaque cursor', async () => {
@@ -184,6 +185,8 @@ describe('community market client API', () => {
     expect(cachedUrl.searchParams.get('locale')).toBe('zh-CN')
     expect(cachedUrl.searchParams.has('refresh')).toBe(false)
     expect(refreshedUrl.searchParams.get('refresh')).toBe('1')
+    expect((fetch.mock.calls[0]?.[1] as RequestInit | undefined)?.method).toBeUndefined()
+    expect((fetch.mock.calls[1]?.[1] as RequestInit | undefined)?.method).toBe('POST')
   })
 
   it('opens the terminal without a command and sends only the one-shot token when restarting', async () => {

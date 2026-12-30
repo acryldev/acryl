@@ -73,6 +73,7 @@ describe('who has the frame open', () => {
 describe('the presence route', () => {
   const connection = { connection: { remoteAddress: '127.0.0.1', localPort: 43120 } }
   const call = (query: string) => new Request(`http://127.0.0.1:43120${FRAME_PRESENCE_PATH}${query}`, {
+    method: 'POST',
     headers: { host: '127.0.0.1:43120', origin: 'http://127.0.0.1:43120', 'sec-fetch-site': 'same-origin' },
   })
   const state = () => Promise.reject(new Error('not asked'))
