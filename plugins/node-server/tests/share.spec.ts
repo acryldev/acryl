@@ -39,6 +39,22 @@ function rawRequest(port: number, line: string, headers = ''): Promise<string> {
 const statusOf = (raw: string): number => Number(/^HTTP\/1\.[01] (\d{3})/u.exec(raw)?.[1])
 
 describe('shared visitor listener', () => {
+  it('describe lists the declared risk of a public route and never guesses for the rest', async () => {
+    const ctx = await boot()
+    const pass = async (_c: unknown, next: () => Promise<void>) => { await next() }
+    ctx.router.route('/', new Acryl().get('/pages', c => c.text('pages')).post('/api/chat', pass as never, c => c.text('chat')), {
+      app: true,
+      sharedRisk: [{ method: 'POST', path: '/api/chat', risk: 'key' }],
+    })
+    ctx.router.route('/', new Acryl().get('/secret', c => c.text('secret')))
+    const routes = ctx.sharedApp.describe()
+    expect(routes.find(route => route.method === 'GET' && route.path === '/pages')?.risk).toBeUndefined()
+    expect(routes.filter(route => route.method === 'POST' && route.path === '/api/chat')).toHaveLength(1)
+    expect(routes.find(route => route.method === 'POST' && route.path === '/api/chat')?.risk).toBe('key')
+    expect(routes.some(route => route.path === '/secret')).toBe(false)
+    expect(() => ctx.router.route('/', new Acryl().get('/only', c => c.text('only')), { app: true, sharedRisk: [{ method: 'POST', path: '/missing', risk: 'owner' }] })).toThrow(/sharedRisk names POST \/missing/u)
+  })
+
   it('exists without listening and starts and stops on demand', async () => {
     const ctx = await boot()
     expect(ctx.sharedApp.port).toBe(0)

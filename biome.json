@@ -18,6 +18,7 @@
       "plugins/extensions/**",
       "plugins/feedback/**",
       "plugins/home/**",
+      "plugins/share-live/**",
       "plugins/instance/**",
       "plugins/manifest/**",
       "plugins/openai/**",

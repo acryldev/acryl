@@ -98,7 +98,7 @@ describe('LauncherService.updateSelf', () => {
       home: join(root, '.acryl'), appsFolder: join(root, 'ACRYL'), environment: () => ({}), exists: () => true, makeFolder: (path) => { mkdirSync(path, { recursive: true }) },
       runner: (command) => { commands.push(command); return { onOutput: () => {}, onEnd: () => {}, stop: () => {} } },
       blends: async () => [{ id: 'acryl.control-center', name: 'ACRYL Control Center', version: latest, category: '', description: '', origin: 'official' as const }],
-      door: { call: async () => ({ ok: true }), confirmPublish: async () => ({ ok: true }) },
+      door: { call: async () => ({ ok: true }), confirmPublish: async () => ({ ok: true }), shareLive: async () => ({ ok: true }) },
       self: { folder, name: 'ACRYL Control Center', files: nodeSelfFiles, startedAt: Date.now() },
     })
     const current = make('0.2.14')

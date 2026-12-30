@@ -84,6 +84,29 @@ button.acrylHomeApp { cursor: pointer; }
 .acrylHomePill { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 99px; background: var(--h-accent-dim); color: var(--h-accent); font-size: 11px; font-weight: 600; }
 .acrylHomePill[data-kind="agent"] { background: var(--h-warn-dim); color: var(--h-warn); }
 .acrylHomePill[data-kind="off"] { background: var(--h-fill); color: var(--h-dim); }
+.acrylHomePill[data-kind="live"] { background: var(--h-ok-dim); color: var(--h-ok); }
+.acrylHomeSrOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.acrylHomeShareWarn { display: flex; gap: 10px; align-items: flex-start; padding: 11px 12px; border: 1px solid var(--h-warn); border-radius: 10px; background: var(--h-warn-dim); color: var(--h-text); font-size: 13px; line-height: 20px; }
+.acrylHomeShareWarn > span:first-child { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; background: var(--h-warn); color: #111; font: 700 12px/1 inherit; }
+.acrylHomeShareWarn b { display: block; font-weight: 600; }
+.acrylHomeShareWarn div > span { display: block; margin-top: 2px; }
+.acrylHomeShareList { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 20px; max-width: 72ch; }
+.acrylHomeShareRoutes { margin: 0; }
+.acrylHomeShareRoutes summary { cursor: pointer; color: var(--h-dim); font-size: 12px; font-weight: 600; }
+.acrylHomeShareRoutes[open] summary { margin-bottom: 8px; }
+.acrylHomeRoutes { display: flex; flex-direction: column; border: 1px solid var(--h-border); border-radius: 10px; overflow: hidden; background: var(--h-bg); }
+.acrylHomeRoute { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--h-border); }
+.acrylHomeRoute:first-child { border-top: 0; }
+.acrylHomeMethod { display: inline-flex; justify-content: center; align-items: center; height: 20px; padding: 0 6px; border-radius: 5px; background: var(--h-fill); color: var(--h-dim); font: 600 10px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .03em; }
+.acrylHomeRoutePath { font: 12.5px/20px ui-monospace, "SF Mono", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.acrylHomeShareAddr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--h-border); border-radius: 10px; background: var(--h-bg); }
+.acrylHomeShareAddr code { flex: 1 1 220px; min-width: 0; font: 600 13px/20px ui-monospace, "SF Mono", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.acrylHomeShareAddr .acrylHomeActs { gap: 6px; }
+.acrylHomeCode { font: 600 26px/34px ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .14em; padding: 10px 14px; border: 1px solid var(--h-border); border-radius: 10px; background: var(--h-bg); align-self: flex-start; }
+.acrylHomeWait { display: inline-flex; align-items: center; gap: 8px; color: var(--h-dim); font-size: 13px; }
+.acrylHomeWait i { width: 7px; height: 7px; border-radius: 50%; background: var(--h-accent); }
+.acrylHomeShareMsg { display: flex; gap: 10px; align-items: flex-start; padding: 11px 12px; border: 1px solid var(--h-border); border-radius: 10px; background: var(--h-bg); color: var(--h-text); font-size: 13px; line-height: 20px; }
+.acrylHomeShareMsg b { display: block; font-weight: 600; }
 .acrylHomePanel { display: flex; flex-direction: column; gap: 14px; padding: 18px; border: 1px solid var(--h-border); border-radius: 12px; background: var(--h-surface); }
 .acrylHomePanel.acrylHomeForm { max-width: 680px; }
 .acrylHomePanelTop { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
@@ -165,7 +188,7 @@ button.acrylHomeApp { cursor: pointer; }
    rail; only a phone-width pane stacks it on top. */
 @media (max-width: 760px) { .acrylHomeMain { padding: 20px 16px; } }
 @media (min-width: 481px) and (max-width: 600px) { .acrylHome { grid-template-columns: 60px minmax(0, 1fr); } .acrylHomeNav { padding-inline: 8px; } .acrylHomeBrand { flex-direction: column; padding: 0 0 12px; } .acrylHomeBrand .acrylHomeLabel, .acrylHomeNavItem .acrylHomeLabel, .acrylHomeNavItem .acrylHomeCount, .acrylHomeRailToggle { display: none; } .acrylHomeGlyph { display: grid; } .acrylHomeNavItem { justify-content: center; padding: 0; } .acrylHomeSep { margin-inline: 4px; } .acrylHomeMain { padding: 20px 16px; } }
-@media (max-width: 480px) { .acrylHome { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } .acrylHomeNav { flex-direction: row; flex-wrap: wrap; padding-top: 14px; border-right: 0; border-bottom: 1px solid var(--h-border); } .acrylHomeBrand, .acrylHomeSep { display: none; } .acrylHomeMain { padding: 20px 16px; } }
+@media (max-width: 480px) { .acrylHome { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } .acrylHomeNav { flex-direction: row; flex-wrap: wrap; padding-top: 14px; border-right: 0; border-bottom: 1px solid var(--h-border); } .acrylHomeBrand, .acrylHomeSep { display: none; } .acrylHomeMain { padding: 20px 16px; } .acrylHomeRoute { grid-template-columns: 56px minmax(0, 1fr); } .acrylHomeRoute .acrylHomePill { grid-column: 2; justify-self: start; } }
 .acrylUpdates { display: grid; gap: 10px; padding: 4px 0 24px; color: var(--dsw-alias-label-primary); font: 13px/1.5 ui-sans-serif, system-ui, sans-serif; }
 .acrylUpdates h3 { margin: 0; font: 600 15px/1.3 ui-sans-serif, system-ui, sans-serif; }
 .acrylUpdates p { margin: 0; color: var(--dsw-alias-label-secondary, inherit); }

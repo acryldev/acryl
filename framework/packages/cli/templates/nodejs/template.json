@@ -9,6 +9,7 @@
     "plugin-share",
     "door",
     "web-server",
-    "page"
+    "page",
+    "share-live"
   ]
 }

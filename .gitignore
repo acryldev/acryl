@@ -31,6 +31,7 @@ plugins/settings/lib/
 plugins/system-prompt/lib/
 plugins/sign-in/lib/
 plugins/launcher-desktop/lib/
+plugins/share-live/lib/
 plugins/workspace/lib/
 plugins/plugin-admin/lib/
 plugins/support/lib/

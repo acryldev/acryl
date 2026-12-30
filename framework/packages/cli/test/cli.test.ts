@@ -250,6 +250,7 @@ describe('library', () => {
       '@acryldev/app-persistence',
       '@acryldev/blends-core',
       '@acryldev/plugin-hub-core',
+      '@acryldev/share',
       'node-pty',
       'ws',
       'yaml',
@@ -443,7 +444,8 @@ describe('the library pins', () => {
   // release dry run) makes every new app uninstallable.
   it('pins every @acryldev package at the version its workspace package has', () => {
     const repo = join(import.meta.dirname, '..', '..', '..', '..')
-    const versions = new Map<string, string>()
+    // A package ACRYL depends on that lives in another repository: its pin is the published version.
+    const versions = new Map<string, string>([['@acryldev/share', '0.1.0']])
     for (const group of ['plugins', 'runtime'])
       for (const folder of readdirSync(join(repo, group))) {
         const file = join(repo, group, folder, 'package.json')
@@ -521,6 +523,7 @@ describe('init', () => {
       '@acryldev/blends-core': workspaceVersion('blends-core', 'runtime'),
       '@acryldev/instance': workspaceVersion('instance'),
       '@acryldev/plugin-hub-core': workspaceVersion('plugin-hub-core', 'runtime'),
+      '@acryldev/share': '0.1.0',
       typescript: '6.0.3',
       yaml: '2.9.0',
     })

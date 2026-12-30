@@ -14,7 +14,16 @@ export type CallResponse =
   | { readonly ok: true; readonly value: unknown; readonly text: string }
   | { readonly ok: false; readonly code: string; readonly message: string }
 
-export function operatorRoutes(prefix: string, secret: string, door: Door, reportError: ReportError): Acryl {
+/** The app's own share-live service (the plugin provides it); absent in an app made before Share live. */
+export interface ShareLivePort {
+  status(): Promise<unknown>
+  describe(): Promise<unknown>
+  start(): Promise<unknown>
+  stop(): Promise<unknown>
+  cancel(): Promise<unknown>
+}
+
+export function operatorRoutes(prefix: string, secret: string, door: Door, reportError: ReportError, shareLive?: () => ShareLivePort | undefined): Acryl {
   return new Acryl()
     .get(`${prefix}/verbs`, operatorOnly(secret), c => c.json({ verbs: door.availableVerbs() }))
     .post(`${prefix}/call`, operatorOnly(secret), jsonBody, async (c) => {
@@ -32,6 +41,24 @@ export function operatorRoutes(prefix: string, secret: string, door: Door, repor
         }
         reportError(`run the door verb ${verb}`, cause)
         return c.json(error('the verb could not be run'), 500)
+      }
+    })
+    // Share live: the Control Center's calls, not verbs, so MCP and the chat never offer them. An app made before the plugin has no service and is told
+    // to update; the key itself stays in the app's home and never appears in this answer.
+    .post(`${prefix}/share-live`, operatorOnly(secret), jsonBody, async (c) => {
+      const body = await readJson(c)
+      const op = body !== INVALID_JSON && typeof body === 'object' && body !== null ? (body as { op?: unknown }).op : undefined
+      if (op !== 'status' && op !== 'describe' && op !== 'start' && op !== 'stop' && op !== 'cancel') {
+        return c.json({ ok: false, code: 'invalid', message: 'the body is { op: status | describe | start | stop | cancel }' } satisfies CallResponse, 400)
+      }
+      const service = shareLive?.()
+      if (service === undefined) return c.json({ ok: false, code: 'unavailable', message: 'This app was made before Share live: update it to share it live.' } satisfies CallResponse, 404)
+      try {
+        const value: unknown = op === 'describe' ? await service.describe() : op === 'start' ? await service.start() : op === 'stop' ? await service.stop() : op === 'cancel' ? await service.cancel() : await service.status()
+        return c.json({ ok: true, value, text: '' } satisfies CallResponse)
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : String(cause)
+        return c.json({ ok: false, code: 'failed', message } satisfies CallResponse)
       }
     })
     // A person's yes to a plan, from the prompt in their own terminal. Not a verb, so MCP and the chat do not offer it. An agent with this machine's

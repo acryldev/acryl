@@ -30,8 +30,14 @@ function setup(extra: Partial<LauncherPorts> = {}) {
   const door: Door = {
     call: async (folder, verb, args) => { doorCalls.push({ folder, verb, args }); const answer = doorAnswers.get(verb) ?? { ok: true }; if (answer instanceof Error) throw answer; return answer },
     confirmPublish: async (folder, body) => { doorCalls.push({ folder, verb: 'publish-confirmed', args: body }); const answer = doorAnswers.get('publish-confirmed') ?? { ok: true }; if (answer instanceof Error) throw answer; return answer },
+    shareLive: async (folder, call) => {
+      doorCalls.push({ folder, verb: `share-live:${call.op}`, args: call })
+      const answer = doorAnswers.get(`share-live:${call.op}`) ?? doorAnswers.get('share-live') ?? { ok: true, value: { available: true, phase: 'off', gate: false, web: 'https://webboxes.ai', routes: [] } }
+      if (answer instanceof Error) throw answer
+      return answer
+    },
   }
-  const service = new LauncherService({
+  const ports: LauncherPorts = {
     home, appsFolder,
     runner: (command) => {
       const outputs: Array<(text: string) => void> = []
@@ -53,7 +59,8 @@ function setup(extra: Partial<LauncherPorts> = {}) {
     door,
     blends: async () => { registry.calls += 1; return [{ id: 'acrylblends.notes', name: 'Notes', version: '0.1.0', category: 'productivity', description: 'a notes app', origin: 'official' as const }] },
     ...extra
-  })
+  }
+  const service = new LauncherService(ports)
   const makeApp = (name: string, surface: 'web' | 'desktop' | 'tui' = 'web', installed = true): string => {
     const folder = join(root, 'ACRYL', name)
     mkdirSync(installed ? join(folder, 'node_modules') : folder, { recursive: true })
@@ -61,7 +68,7 @@ function setup(extra: Partial<LauncherPorts> = {}) {
     addApp(home, { path: folder, surface })
     return folder
   }
-  return { root, home, appsFolder, runs, service, makeApp, registry, doorCalls, doorAnswers }
+  return { root, home, appsFolder, runs, service, ports, makeApp, registry, doorCalls, doorAnswers }
 }
 
 describe('the plugin catalog', () => {
@@ -667,5 +674,63 @@ describe('links from the OS (T111)', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('Share live through the app door', () => {
+  const statusOf = (over: Record<string, unknown> = {}) => ({ ok: true, value: { available: true, phase: 'live', url: 'https://shop.webboxes.ai', gate: false, web: 'https://webboxes.ai', ...over } })
+
+  it('lists each app whose door answers, marks an old app as needing the update, and never passes a key through', async () => {
+    const a = setup({ shareLiveAvailable: async () => true })
+    a.makeApp('shop')
+    a.doorAnswers.set('share-live:status', { ok: true, value: { ...statusOf().value, key: 'k'.repeat(43) } })
+    const views = await a.service.shareStatuses()
+    expect(views.shop).toEqual({ available: true, phase: 'live', present: true, url: 'https://shop.webboxes.ai', gate: false, web: 'https://webboxes.ai' })
+    expect(JSON.stringify(views)).not.toContain('k'.repeat(43))
+    expect(a.doorCalls.at(-1)).toMatchObject({ verb: 'share-live:status', args: { op: 'status' } })
+
+    const b = setup({ shareLiveAvailable: async () => true })
+    b.makeApp('old')
+    b.doorAnswers.set('share-live:status', { ok: false, code: 'unavailable' })
+    expect(await b.service.shareStatuses()).toEqual({ old: { available: true, phase: 'off', present: false } })
+
+    const c = setup({ shareLiveAvailable: async () => true })
+    c.makeApp('away')
+    c.doorAnswers.set('share-live:status', new DoorUnavailable('the app is not running: start it from this screen, then try again'))
+    expect(await c.service.shareStatuses()).toEqual({})
+  })
+
+  it('describe lists the routes with their declared risk, and start, stop and cancel forward the op', async () => {
+    const { service, makeApp, doorAnswers, doorCalls } = setup({ shareLiveAvailable: async () => true })
+    makeApp('shop')
+    doorAnswers.set('share-live:describe', { ok: true, value: { available: true, gate: false, web: 'https://webboxes.ai', routes: [{ method: 'GET', path: '/', kind: 'app' }, { method: 'POST', path: '/api/chat', kind: 'app', risk: 'key' }, { method: 'GET', path: '/api/state', kind: 'support', risk: 'nonsense' }] } })
+    expect(await service.shareDescribe('shop')).toEqual({
+      available: true, gate: false, web: 'https://webboxes.ai',
+      routes: [{ method: 'GET', path: '/', kind: 'app' }, { method: 'POST', path: '/api/chat', kind: 'app', risk: 'key' }, { method: 'GET', path: '/api/state', kind: 'support' }],
+    })
+    doorAnswers.set('share-live:start', { ok: true, value: { available: true, phase: 'approving', code: 'ABCD-EFGH', approveUrl: 'https://webboxes.ai/share/allow?code=ABCD-EFGH', gate: false, web: 'https://webboxes.ai' } })
+    expect(await service.shareStart('shop')).toMatchObject({ phase: 'approving', code: 'ABCD-EFGH', present: true })
+    doorAnswers.set('share-live:stop', statusOf({ phase: 'stopped' }))
+    expect(await service.shareStop('shop')).toMatchObject({ phase: 'stopped', url: 'https://shop.webboxes.ai' })
+    doorAnswers.set('share-live:cancel', statusOf({ phase: 'off' }))
+    expect(await service.shareCancel('shop')).toMatchObject({ phase: 'off' })
+    expect(doorCalls.map(call => call.verb).filter(verb => verb.startsWith('share-live:'))).toEqual(['share-live:describe', 'share-live:start', 'share-live:stop', 'share-live:cancel'])
+    doorAnswers.set('share-live:start', { ok: false, code: 'failed', message: 'Could not reach https://webboxes.ai. Try again in a minute.' })
+    await expect(service.shareStart('shop')).rejects.toThrow('Could not reach https://webboxes.ai')
+  })
+
+  it('a Desktop app that keeps running after Control Center quits still reports its live share when Control Center opens again', async () => {
+    const { service, ports, makeApp, runs, doorAnswers } = setup({ shareLiveAvailable: async () => true })
+    makeApp('crm', 'desktop')
+    service.start('crm')
+    runs[0]!.say('listening on http://127.0.0.1:3111/?token=t')
+    expect(service.state().apps[0]?.state).toBe('running')
+    doorAnswers.set('share-live:status', statusOf({ url: 'https://crm.webboxes.ai' }))
+    expect(service.stopAll()).toEqual(['crm'])
+    expect(runs[0]!.stopped).toBe(false)
+    // The app's own plugin keeps the tunnel; a new Control Center reads the state from its door.
+    const reopened = new LauncherService(ports)
+    const shares = await reopened.shareStatuses()
+    expect(shares.crm).toMatchObject({ available: true, phase: 'live', present: true, url: 'https://crm.webboxes.ai' })
   })
 })

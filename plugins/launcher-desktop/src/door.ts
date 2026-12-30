@@ -17,14 +17,20 @@ export interface DoorAnswer {
   readonly message?: string
 }
 
+export interface ShareLiveCall {
+  readonly op: 'status' | 'describe' | 'start' | 'stop' | 'cancel'
+}
+
 export interface Door {
   /** A verb of the app's door (`plugin-list`, `plugin-pull`, `plugin-publish` for the plan, ...). */
   call(folder: string, verb: string, args: Readonly<Record<string, unknown>>): Promise<DoorAnswer>
   /** The person's yes to a publish plan; the app sends it only when the plan still matches. */
   confirmPublish(folder: string, body: Readonly<Record<string, unknown>>): Promise<DoorAnswer>
+  /** Share live's operator call (not a verb: MCP and the chat never offer it). An app before Share live answers 404, read as `unavailable`. */
+  shareLive(folder: string, call: ShareLiveCall): Promise<DoorAnswer>
 }
 
-type Fetch = (input: string, init?: { method?: string, headers?: Record<string, string>, body?: string, signal?: AbortSignal }) => Promise<{ json: () => Promise<unknown> }>
+type Fetch = (input: string, init?: { method?: string, headers?: Record<string, string>, body?: string, signal?: AbortSignal }) => Promise<{ json: () => Promise<unknown>; status?: number }>
 
 const TIMEOUT_MS = 60_000
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]'])
@@ -62,8 +68,25 @@ export function fileDoor(fetchImpl: Fetch = (input, init) => fetch(input, init),
       throw new DoorUnavailable(NOT_RUNNING)
     }
   }
+  const shareLive = async (folder: string, call: ShareLiveCall): Promise<DoorAnswer> => {
+    const file = readDoorFile(folder, read)
+    try {
+      const response = await fetchImpl(`${file.url}/api/acryl-door/share-live`, {
+        method: 'POST', headers: { authorization: `Bearer ${file.secret}`, 'content-type': 'application/json' }, body: JSON.stringify(call), signal: AbortSignal.timeout(TIMEOUT_MS),
+      })
+      if (response.status === 404) return { ok: false, code: 'unavailable', message: 'This app was made before Share live: update it to share it live.' }
+      if (response.status === 403) return { ok: false, code: 'forbidden', message: 'the app refused' }
+      const answer = await response.json() as DoorAnswer | null
+      if (answer === null || typeof answer !== 'object') throw new DoorUnavailable('the app answered with nothing readable')
+      return answer
+    } catch (cause) {
+      if (cause instanceof DoorUnavailable) throw cause
+      throw new DoorUnavailable(NOT_RUNNING)
+    }
+  }
   return {
     call: (folder, verb, args) => post(folder, '/api/acryl-door/call', { verb, args }),
     confirmPublish: (folder, body) => post(folder, '/api/acryl-door/publish-confirmed', body),
+    shareLive,
   }
 }

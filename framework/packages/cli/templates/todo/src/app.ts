@@ -13,6 +13,7 @@ import {
 } from '../plugins/manifest/index.ts'
 import * as nodeServer from '../plugins/node-server/src/index.ts'
 import * as router from '../plugins/router/src/index.ts'
+import * as shareLive from '../plugins/share-live/index.ts'
 import * as state from '../plugins/state/src/index.ts'
 import { doorEnabled } from './door.ts'
 import * as todo from './todo.ts'
@@ -25,6 +26,7 @@ export const registry = {
   todo,
   'acryl-node-server': nodeServer,
   'acryl-door': door,
+  'share-live': shareLive,
 }
 
 export const APP_NAME = '__APP_NAME__'

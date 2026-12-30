@@ -12,7 +12,7 @@ import {
 } from '@acryldev/launcher'
 import type {
   GithubPollView, GithubStartView, GithubView,
-  AppSharePlanRequest, AppSharePlanView, AppShareRequest, AppShareResponse, AppRunState, AppView, BlendView, HealthView, IncomingLink, InstallerView, JobView, NewAppRequest, PluginCatalogView, PluginPullResponse, PluginView, PublishPlanRequest, PublishPlanView, PublishRequest, PublishResponse, StateResponse, Surface,
+  AppSharePlanRequest, AppSharePlanView, AppShareRequest, AppShareResponse, AppRunState, AppView, BlendView, HealthView, IncomingLink, InstallerView, JobView, NewAppRequest, PluginCatalogView, PluginPullResponse, PluginView, PublishPlanRequest, PublishPlanView, PublishRequest, PublishResponse, ShareLiveDescriptionView, ShareLivePhase, ShareLiveView, ShareRouteView, StateResponse, Surface,
 } from './contract.ts'
 import { ACCOUNT_NAME, BLEND_ID, BLEND_SOURCE, LICENSE_ID, MAKEABLE_SURFACES, PLUGIN_NAME } from './contract.ts'
 import { DoorUnavailable, type Door, type DoorAnswer } from './door.ts'
@@ -37,8 +37,10 @@ export interface LauncherPorts {
   readonly blends: () => Promise<readonly BlendView[]>
   /** The Cordis plugin catalog of the public registry; rejects (`RegistryUnavailable`) when it cannot be read. Absent: the catalog is not offered. */
   readonly pluginCatalog?: () => Promise<PluginCatalogView>
-  /** The running apps' doors: what lists, pulls and publishes their plugins. */
+  /** The running apps' doors: what lists, pulls and publishes their plugins, and Share live. */
   readonly door: Door
+  /** Whether webboxes.ai has Share live switched on (its API says 404 while off); absent: off. */
+  readonly shareLiveAvailable?: () => Promise<boolean>
   /**
    * Fetch whatever of Node.js (with npm) and gh this computer lacks into `<home>/tools` (`prepareTools` of @acryldev/launcher); absent, the
    * computer's own tools are used as they are (tests, and a launcher run from a terminal).
@@ -55,6 +57,8 @@ export interface LauncherPorts {
 const ADDRESS = /https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+[^\s'")\]]*/u
 const TAIL_LINES = 12
 const BLENDS_FRESH_MS = 60_000
+const SHARE_PROBE_MS = 5 * 60_000
+const SHARE_PHASES: ReadonlySet<string> = new Set(['off', 'approving', 'starting', 'live', 'offline', 'stopped', 'blocked', 'removed', 'limited', 'tooMany', 'replaced', 'cancelled', 'expired'])
 /** A page can fire links in a loop: after this many link posts in the window, further ones are ignored (the route answers 429). */
 export const LINK_RATE_MAX = 5
 export const LINK_RATE_WINDOW_MS = 10_000
@@ -115,6 +119,7 @@ export class LauncherService {
   #pluginCatalog: { at: number, view: PluginCatalogView } | undefined
   /** The one pending link request from the OS (a Blend to confirm, or a refusal), until the screen acknowledges it. */
   #incoming: IncomingLink | undefined
+  #shareProbe: { readonly at: number; readonly value: boolean } | undefined
   /** When the last link posts arrived, for the rate limit. */
   #linkTimes: number[] = []
 
@@ -660,6 +665,111 @@ export class LauncherService {
     const result = await this.#shareCommand(request, request.plan)
     if (result.ok !== true || typeof result.remote !== 'string') throw new LauncherRefusal('Not shared: the app did not answer')
     return { remote: result.remote, created: result.created === true }
+  }
+
+  /** Whether webboxes.ai has Share live switched on, asked once every five minutes (an old app has no plugin to ask it for us). */
+  async #shareOn(): Promise<boolean> {
+    const probe = this.#ports.shareLiveAvailable
+    if (probe === undefined) return false
+    const now = Date.now()
+    if (this.#shareProbe !== undefined && now - this.#shareProbe.at < SHARE_PROBE_MS) return this.#shareProbe.value
+    let value = false
+    try { value = await probe() } catch { value = false }
+    this.#shareProbe = { at: now, value }
+    return value
+  }
+
+  /** The app's Share live state, read from its door; the key is never sent here and never kept. */
+  #shareView(answer: DoorAnswer, available: boolean): ShareLiveView {
+    if (!answer.ok) {
+      if (answer.code === 'unavailable') return { available, phase: 'off', present: false }
+      throw new LauncherRefusal(answer.message ?? 'the app refused')
+    }
+    const value = answer.value
+    if (value === null || typeof value !== 'object') throw new LauncherRefusal('the app gave no Share live state')
+    const raw = value as Record<string, unknown>
+    const phase: ShareLivePhase = typeof raw.phase === 'string' && SHARE_PHASES.has(raw.phase) ? raw.phase as ShareLivePhase : 'off'
+    const text = (key: string): string | undefined => typeof raw[key] === 'string' && raw[key] !== '' ? raw[key] as string : undefined
+    const url = text('url')
+    const code = text('code')
+    const approveUrl = text('approveUrl')
+    const web = text('web')
+    return {
+      available: typeof raw.available === 'boolean' ? raw.available : available,
+      phase,
+      present: true,
+      ...(url === undefined ? {} : { url }),
+      ...(code === undefined ? {} : { code }),
+      ...(approveUrl === undefined ? {} : { approveUrl }),
+      ...(web === undefined ? {} : { web }),
+      ...(typeof raw.gate === 'boolean' ? { gate: raw.gate } : {}),
+    }
+  }
+
+  async #shareCall(id: string, op: 'status' | 'describe' | 'start' | 'stop' | 'cancel'): Promise<{ readonly entry: AppEntry; readonly answer: DoorAnswer; readonly on: boolean }> {
+    const entry = this.#entry(id)
+    try {
+      return { entry, on: false, answer: await this.#ports.door.shareLive(entry.path, { op }) }
+    } catch (cause) {
+      if (cause instanceof DoorUnavailable) throw new LauncherRefusal(cause.message)
+      throw cause
+    }
+  }
+
+  /** Every running app's Share live state (an app whose door answers is running, even one this session did not start); never fails the list. */
+  async shareStatuses(): Promise<Record<string, ShareLiveView>> {
+    const views: Record<string, ShareLiveView> = {}
+    let on: boolean | undefined
+    // The switch is the running app's own plugin to report; the probe is only for an old app, whose door has no Share live to ask.
+    const fallback = async (): Promise<boolean> => { on ??= await this.#shareOn(); return on }
+    for (const entry of readApps(this.#ports.home)) {
+      if (inspectApp(entry).state === 'missing') continue
+      let answer: DoorAnswer
+      try { answer = await this.#ports.door.shareLive(entry.path, { op: 'status' }) } catch { continue }
+      const said = answer.ok && typeof answer.value === 'object' && answer.value !== null ? (answer.value as { available?: unknown }).available : undefined
+      try { views[entry.id] = this.#shareView(answer, typeof said === 'boolean' ? false : await fallback()) } catch { continue }
+    }
+    return views
+  }
+
+  /** What becomes public before Share live: the route list and its declared risks. Sends nothing and starts no listener. */
+  async shareDescribe(id: string): Promise<ShareLiveDescriptionView> {
+    const { answer, on } = await this.#shareCall(id, 'describe')
+    if (!answer.ok) {
+      if (answer.code === 'unavailable') throw new LauncherRefusal('This app was made before Share live: update it to share it live.')
+      throw new LauncherRefusal(answer.message ?? 'the app refused')
+    }
+    const value = answer.value
+    if (value === null || typeof value !== 'object') throw new LauncherRefusal('the app gave no Share live routes')
+    const raw = value as Record<string, unknown>
+    const routes: ShareRouteView[] = []
+    for (const entry of Array.isArray(raw.routes) ? raw.routes : []) {
+      if (entry === null || typeof entry !== 'object') continue
+      const route = entry as Record<string, unknown>
+      if (typeof route.method !== 'string' || typeof route.path !== 'string') continue
+      const kind: ShareRouteView['kind'] = route.kind === 'support' ? 'support' : 'app'
+      const risk: ShareRouteView['risk'] | undefined = route.risk === 'key' || route.risk === 'owner' ? route.risk : undefined
+      routes.push({ method: route.method, path: route.path, kind, ...(risk === undefined ? {} : { risk }) })
+    }
+    return { available: typeof raw.available === 'boolean' ? raw.available : on, gate: raw.gate === true, routes, web: typeof raw.web === 'string' ? raw.web : 'https://webboxes.ai' }
+  }
+
+  /** Start sharing: with a saved key it goes live without approval; without one it returns the approval code to show. */
+  async shareStart(id: string): Promise<ShareLiveView> {
+    const { answer, on } = await this.#shareCall(id, 'start')
+    return this.#shareView(answer, on)
+  }
+
+  /** Stop sharing now: the tunnel closes first, then the web app and the visitor listener are told. The key is kept for Start again. */
+  async shareStop(id: string): Promise<ShareLiveView> {
+    const { answer, on } = await this.#shareCall(id, 'stop')
+    return this.#shareView(answer, on)
+  }
+
+  /** Stop waiting for the browser approval; nothing was shared. */
+  async shareCancel(id: string): Promise<ShareLiveView> {
+    const { answer, on } = await this.#shareCall(id, 'cancel')
+    return this.#shareView(answer, on)
   }
 
   async health(probe: Runner = this.#ports.runner): Promise<HealthView> {

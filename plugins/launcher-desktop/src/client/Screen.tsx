@@ -3,7 +3,7 @@
  * lists and sends what a person asks for; the rules (what an app is, what a name may be, how an app starts) are the Host's.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { MAKEABLE_SURFACES, SURFACES, type AppSharePlanView, type AppShareResponse, type AppView, type BlendView, type IncomingLink, type NewAppRequest, type PluginView, type PublishPlanView, type PublishResponse, type StateResponse, type Surface } from '../contract.ts'
+import { MAKEABLE_SURFACES, SURFACES, type AppSharePlanView, type AppShareResponse, type AppView, type BlendView, type IncomingLink, type NewAppRequest, type PluginView, type PublishPlanView, type PublishResponse, type ShareLiveDescriptionView, type ShareLivePhase, type ShareLiveView, type ShareRouteView, type StateResponse, type Surface } from '../contract.ts'
 import { webboxesBoxesUrl, webboxesDeployBlendUrl, webboxesDeployUrl } from '../webboxes.ts'
 import type { HealthResponse, LauncherApi } from './api.ts'
 import { blendAppName, folderName, iconColor, storeCategories, initial, runsLine, SURFACE_LABEL, surfaceNote, tilesOf, visibleApps, type SurfaceFilter } from './model.ts'
@@ -33,10 +33,21 @@ type Panel = 'none' | 'new' | 'add'
 const POLL_MS = 2000
 const message = (cause: unknown): string => cause instanceof Error ? cause.message : String(cause)
 
+/** Sharing is on (or its connection is briefly coming back): the Live mark shows on the app's card and detail. */
+const isLive = (share: ShareLiveView | undefined): share is ShareLiveView => share !== undefined && share.present !== false && (share.phase === 'live' || share.phase === 'offline' || share.phase === 'starting')
+
+/** The closing sentence, truthful for how Control Center quits this app's kind. */
+const quitLine = (app: AppView): string => app.surface === 'desktop'
+  ? `Closing ${app.name} stops sharing. Quitting Control Center leaves this Desktop app running, so sharing stays on until you close the app or stop sharing.`
+  : app.surface === 'web'
+    ? `Closing ${app.name} stops sharing. Quitting Control Center stops this Web app, so sharing stops too.`
+    : `Closing ${app.name} stops sharing. Quitting Control Center stops the apps it started.`
+
 export function LauncherScreen({ api, visibility, openExternal, adeUnderneath = true }: LauncherScreenProps): ReactNode {
   const open = useSyncExternalStore(visibility.subscribe, visibility.isOpen)
   const [state, setState] = useState<StateResponse | undefined>(undefined)
   const [problem, setProblem] = useState<string | undefined>(undefined)
+  const [shares, setShares] = useState<Record<string, ShareLiveView>>({})
   const [view, setView] = useState<View>('apps')
   /** The link from the OS that the store view is showing (its confirm or its refusal), until it is consumed. */
   const [linkRequest, setLinkRequest] = useState<IncomingLink | undefined>(undefined)
@@ -65,6 +76,19 @@ export function LauncherScreen({ api, visibility, openExternal, adeUnderneath = 
     const timer = setInterval(read, POLL_MS)
     return () => { live = false; clearInterval(timer) }
   }, [api])
+
+  // Every running app's Share live state is read with the list: the Live mark returns when Control Center opens while an app (a Desktop one) kept sharing.
+  useEffect(() => {
+    let live = true
+    const read = (): void => {
+      if (typeof api.shareLive !== 'function') return
+      api.shareLive().then((next) => { if (live) setShares(next) }, () => undefined)
+    }
+    read()
+    const timer = setInterval(read, POLL_MS)
+    return () => { live = false; clearInterval(timer) }
+  }, [api])
+  const setShare = useCallback((id: string, next: ShareLiveView) => { setShares(prev => ({ ...prev, [id]: next })) }, [])
 
   // A link from the OS arrives in the polled state: open the screen on the store with that request and acknowledge it once, so the next poll does not show it again.
   const handledLink = useRef<string | undefined>(undefined)
@@ -139,7 +163,7 @@ export function LauncherScreen({ api, visibility, openExternal, adeUnderneath = 
         {state?.job == null ? null : <JobBanner job={state.job} openExternal={openExternal} />}
         {view === 'apps' && (
           <AppsView
-            api={api} apps={apps} tiles={tiles} current={current} search={search} surface={surface} panel={panel} state={state}
+            api={api} apps={apps} tiles={tiles} current={current} search={search} surface={surface} panel={panel} state={state} shares={shares} onShare={setShare}
             onSearch={setSearch} onSurface={setSurface} onPanel={setPanel} onSelect={setSelected}
             onAdd={async path => { const done = await act(() => api.add(path)); if (done) setPanel('none'); return done }}
             onCreate={async request => { const refused = await create(request); if (refused === undefined) setPanel('none'); return refused }}
@@ -228,6 +252,8 @@ interface AppsViewProps {
   readonly surface: SurfaceFilter
   readonly panel: Panel
   readonly state: StateResponse | undefined
+  readonly shares: Record<string, ShareLiveView>
+  readonly onShare: (id: string, next: ShareLiveView) => void
   readonly onSearch: (value: string) => void
   readonly onSurface: (value: SurfaceFilter) => void
   readonly onPanel: (value: Panel) => void
@@ -299,7 +325,7 @@ function AppsView(props: AppsViewProps): ReactNode {
               <div className="acrylHomeIcon" style={{ background: iconColor(app.id) }}>{initial(app.name)}</div>
               <div style={{ minWidth: 0 }}><div className="acrylHomeName">{app.name}</div><div className="acrylHomeMeta">{app.blend === '' ? 'no Blend named' : app.blend}</div></div>
             </div>
-            <div className="acrylHomeRow"><StateLabel app={app} /></div>
+            <div className="acrylHomeRow"><StateLabel app={app} />{isLive(props.shares[app.id]) ? <span className="acrylHomePill" data-kind="live">Live</span> : null}</div>
             <div className="acrylHomeRow"><SurfaceChip surface={app.surface} />{app.madeBy === 'agent' ? <span className="acrylHomePill" data-kind="agent">by agent</span> : null}</div>
           </button>
         ))}
@@ -307,28 +333,38 @@ function AppsView(props: AppsViewProps): ReactNode {
       {props.apps.length === 0
         ? <p className="acrylHomeNote">No apps of your own yet. Press + New app to make one, or Add a folder to list one you already have.</p>
         : shown.length === 0 ? <p className="acrylHomeNote">No app matches.</p> : null}
-      {current === undefined ? null : <Detail key={current.id} api={props.api} app={current} onStart={props.onStart} onUpdate={props.onUpdate} onBuild={props.onBuild} onTeamRelease={props.onTeamRelease} onStop={props.onStop} onRemove={props.onRemove} onApplications={props.onApplications} openExternal={props.openExternal} />}
+      {current === undefined ? null : <Detail key={current.id} api={props.api} app={current} share={props.shares[current.id]} onShare={props.onShare} onStart={props.onStart} onUpdate={props.onUpdate} onBuild={props.onBuild} onTeamRelease={props.onTeamRelease} onStop={props.onStop} onRemove={props.onRemove} onApplications={props.onApplications} openExternal={props.openExternal} />}
     </div>
   )
 }
 
-function Detail({ api, app, onStart, onUpdate, onBuild, onTeamRelease, onStop, onRemove, onApplications, openExternal }: { api: LauncherApi, app: AppView, onStart: (id: string) => Promise<boolean>, onUpdate: (id: string) => Promise<boolean>, onBuild?: ((id: string) => Promise<boolean>) | undefined, onTeamRelease?: ((id: string) => Promise<boolean>) | undefined, onStop: (id: string) => Promise<boolean>, onRemove: (id: string) => Promise<boolean>, onApplications: (id: string, on: boolean) => Promise<boolean>, openExternal: (url: string) => void }): ReactNode {
+function Detail({ api, app, share, onShare, onStart, onUpdate, onBuild, onTeamRelease, onStop, onRemove, onApplications, openExternal }: { api: LauncherApi, app: AppView, share: ShareLiveView | undefined, onShare: (id: string, next: ShareLiveView) => void, onStart: (id: string) => Promise<boolean>, onUpdate: (id: string) => Promise<boolean>, onBuild?: ((id: string) => Promise<boolean>) | undefined, onTeamRelease?: ((id: string) => Promise<boolean>) | undefined, onStop: (id: string) => Promise<boolean>, onRemove: (id: string) => Promise<boolean>, onApplications: (id: string, on: boolean) => Promise<boolean>, openExternal: (url: string) => void }): ReactNode {
   const running = app.state === 'running' || app.state === 'starting'
   // Keyed by app id by the list above, so another app's detail mounts with its share closed.
   const [sharing, setSharing] = useState(false)
+  const [livePanel, setLivePanel] = useState(false)
+  useEffect(() => { if (!running) setLivePanel(false) }, [running])
+  const oldApp = share !== undefined && share.available && share.present === false
+  const shareLive = running && share !== undefined && share.available && share.present !== false
+  const liveMark = isLive(share) ? <span className="acrylHomePill" data-kind="live">Live</span> : null
+  const shareHelp = 'Every way to share or move this app: save it to GitHub, build an installer, deploy it to WebBoxes.ai, or publish a plugin'
   return (
     <div className="acrylHomePanel" aria-live="polite">
       <div className="acrylHomePanelTop">
-        <h3>{app.name}</h3>
+        <div className="acrylHomeRow"><h3>{app.name}</h3>{liveMark}</div>
         <div className="acrylHomeActs">
           {running
-            ? <><button type="button" className="acrylHomeBtn" data-primary={app.surface === 'desktop' ? undefined : ''} disabled={app.address === undefined} onClick={() => { if (app.address !== undefined) openExternal(app.address) }}>Open in the browser</button><button type="button" className="acrylHomeBtn" onClick={() => { void onStop(app.id) }}>Stop</button></>
+            ? <><button type="button" className="acrylHomeBtn" data-primary={app.surface === 'desktop' ? undefined : ''} disabled={app.address === undefined} onClick={() => { if (app.address !== undefined) openExternal(app.address) }}>Open in the browser</button>{oldApp
+                ? <button type="button" className="acrylHomeBtn" title="A newer release of this app's Blend adds Share live: bring it in, then try again" onClick={() => { void onUpdate(app.id) }}>Update this app to share it live</button>
+                : shareLive ? <button type="button" className="acrylHomeBtn" aria-expanded={livePanel} aria-describedby="acryl-share-live-desc" title="Share this running app live at a webboxes.ai address anyone with the link can open" onClick={() => { setLivePanel(open => !open); setSharing(false) }}>Share live</button> : null}<button type="button" className="acrylHomeBtn" onClick={() => { void onStop(app.id) }}>Stop</button></>
             : <button type="button" className="acrylHomeBtn" data-primary disabled={app.state === 'missing'} onClick={() => { void onStart(app.id) }}>Start</button>}
+          <span id="acryl-share-live-desc" className="acrylHomeSrOnly">Share this running app live at a webboxes.ai address anyone with the link can open</span>
           {app.update === undefined ? null : <button type="button" className="acrylHomeBtn" data-primary title={`${app.blend} ${app.update} is out: bring it into this app, keeping your changes (a git merge), then npm install`} onClick={() => { void onUpdate(app.id) }}>Update to {app.update}</button>}
           <button type="button" className="acrylHomeBtn" disabled={app.state === 'missing' || app.github === undefined}
             title={app.github === undefined ? 'Share it to GitHub first: WebBoxes.ai deploys an app from its GitHub repository' : `Opens WebBoxes.ai's New WebBox form with ${app.github} filled in`}
             onClick={() => { if (app.github !== undefined) openExternal(webboxesDeployUrl(app.github, app.name)) }}>Deploy to WebBoxes.ai</button>
-          <button type="button" className="acrylHomeBtn" disabled={app.state === 'missing'} aria-expanded={sharing} title="Every way to share or move this app: save it to GitHub, build an installer, deploy it to WebBoxes.ai, publish a plugin" onClick={() => { setSharing(open => !open) }}>Share</button>
+          <button type="button" className="acrylHomeBtn" disabled={app.state === 'missing'} aria-expanded={sharing} aria-describedby="acryl-share-desc" title={shareHelp} onClick={() => { setSharing(open => !open); setLivePanel(false) }}>Share</button>
+          <span id="acryl-share-desc" className="acrylHomeSrOnly">{shareHelp}</span>
           <button type="button" className="acrylHomeBtn" disabled={app.state === 'missing'} title={app.inApplications === true ? 'Takes the launcher out of your Applications (Spotlight, the Start menu, the app menu); the app itself stays' : 'Puts a launcher for this app where your computer looks for apps (Spotlight, the Start menu, the app menu)'}
             onClick={() => { void onApplications(app.id, app.inApplications !== true) }}>{app.inApplications === true ? 'Remove from Applications' : 'Add to Applications'}</button>
           <button type="button" className="acrylHomeBtn" disabled title="coming">Open folder</button>
@@ -345,6 +381,7 @@ function Detail({ api, app, onStart, onUpdate, onBuild, onTeamRelease, onStop, o
         <dt>Runs</dt><dd>{runsLine(app)}</dd>
       </dl>
       {app.state === 'starting' ? <><p className="acrylHomeNote" role="status">Starting {app.name}: {app.output === undefined ? 'waiting for its first output.' : 'what it prints, live:'}</p>{app.output === undefined ? null : <pre className="acrylHomeLog">{app.output}</pre>}</> : null}
+      {livePanel && running ? <ShareLivePanel key={app.id} api={api} app={app} share={share} onShare={onShare} onClose={() => { setLivePanel(false) }} openExternal={openExternal} /> : null}
       {sharing ? <SharePanel key={app.id} api={api} app={app} onBuild={onBuild} onTeamRelease={onTeamRelease} onClose={() => { setSharing(false) }} openExternal={openExternal} /> : null}
       {running ? <PluginsPanel api={api} app={app} openExternal={openExternal} /> : <p className="acrylHomeNote">Start the app to pull plugins into it and share the ones made in it.</p>}
       {app.failure === undefined ? null : <p className="acrylHomeNote" data-error>It stopped on its own:{'\n'}{app.failure}</p>}
@@ -494,6 +531,169 @@ function SharePanel({ api, app, onBuild, onTeamRelease, onClose, openExternal }:
       <p className="acrylHomeNote">{app.state === 'running' ? 'A plugin made in this app goes to the plugin registry from its Plugins, below: Share plugin shows exactly what would be published first.' : `Start ${app.name}: its Plugins, below, then publish a plugin made in it to the plugin registry.`}</p>
     </div>
   )
+}
+
+/**
+ * Share live (spec 060): what becomes public, the code and the browser approval, then the address with Copy, Open and Stop sharing.
+ * It draws the state the app's share-live plugin reports; the key never leaves the app's home.
+ */
+function ShareLivePanel({ api, app, share, onShare, onClose, openExternal }: { api: LauncherApi, app: AppView, share: ShareLiveView | undefined, onShare: (id: string, next: ShareLiveView) => void, onClose: () => void, openExternal: (url: string) => void }): ReactNode {
+  const [desc, setDesc] = useState<ShareLiveDescriptionView | undefined>(undefined)
+  const [preview, setPreview] = useState(false)
+  const [note, setNote] = useState<string | undefined>(undefined)
+  const [busy, setBusy] = useState<string | undefined>(undefined)
+  const [copied, setCopied] = useState(false)
+  const phase: ShareLivePhase = share?.phase ?? 'off'
+  const gate = share?.gate === true || desc?.gate === true
+  const panel = useRef<HTMLDivElement>(null)
+  // The panel opens below the app's details, often under the fold: bring it into view.
+  useEffect(() => { panel.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }) }, [])
+  useEffect(() => {
+    let live = true
+    api.shareDescribe(app.id).then((next) => { if (live) setDesc(next) }, (cause: unknown) => { if (live) setNote(message(cause)) })
+    return () => { live = false }
+  }, [api, app.id])
+  useEffect(() => { setCopied(false) }, [share?.url])
+  // The browser opens once when the approval step appears; the button opens it again if it was closed.
+  const previous = useRef<ShareLivePhase | undefined>(share?.phase)
+  useEffect(() => {
+    if (phase === 'approving' && share?.approveUrl !== undefined && previous.current !== 'approving') openExternal(share.approveUrl)
+    previous.current = phase
+  }, [phase, share?.approveUrl, openExternal])
+  const run = async (what: string, work: () => Promise<void>): Promise<void> => {
+    setBusy(what)
+    setNote(undefined)
+    try { await work() } catch (cause) { setNote(message(cause)) } finally { setBusy(undefined) }
+  }
+  const start = (): Promise<void> => run('Starting Share live', async () => { const next = await api.shareStart(app.id); onShare(app.id, next); setPreview(false) })
+  const stop = (): Promise<void> => run('Stopping sharing', async () => { onShare(app.id, await api.shareStop(app.id)) })
+  const cancel = (): Promise<void> => run('Cancelling', async () => { await api.shareCancel(app.id); onClose() })
+  const copy = (): void => {
+    const url = share?.url
+    if (url === undefined) return
+    const done = (): void => { setCopied(true) }
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText !== undefined) void navigator.clipboard.writeText(url).then(done, () => undefined)
+  }
+  const wrap = (body: ReactNode, pill?: ReactNode): ReactNode => (
+    <div className="acrylHomePanel" role="group" aria-label={`Share ${app.name} live`} ref={panel}>
+      <div className="acrylHomePanelTop"><div className="acrylHomeRow"><h3>Share {app.name} live</h3>{pill ?? null}</div><button type="button" className="acrylHomeBtn" data-small onClick={onClose}>Close</button></div>
+      {body}
+      {busy === undefined ? null : <p className="acrylHomeNote" role="status">{busy}...</p>}
+      {note === undefined ? null : <p className="acrylHomeNote" data-error role="alert">{note}</p>}
+    </div>
+  )
+  const outcome = (title: string, text: string, actions?: ReactNode): ReactNode => wrap(
+    <><div className="acrylHomeShareMsg" role="alert"><div><b>{title}</b>{text}</div></div>{actions === undefined ? null : <div className="acrylHomeActs">{actions}</div>}</>,
+  )
+  if (gate) return wrap(<p className="acrylHomeNote" role="status">This app has its own sign-in and cannot be shared yet.</p>)
+
+  const routes: readonly ShareRouteView[] = desc?.routes ?? []
+  const methods = new Set(routes.map(route => route.method.toUpperCase()))
+  const canOpen = methods.has('GET') || methods.has('HEAD')
+  const canChange = methods.has('POST') || methods.has('PUT') || methods.has('PATCH')
+  const canDelete = methods.has('DELETE')
+  const keyRisk = routes.some(route => route.risk === 'key')
+  const ownerRisk = routes.some(route => route.risk === 'owner')
+  const riskText = keyRisk && ownerRisk ? 'Some routes spend your AI key or act as you. Anyone with the link can use them.'
+    : keyRisk ? 'Some routes use your AI key. Anyone with the link can use it.'
+      : ownerRisk ? 'Some routes act as you. Anyone with the link can use them.' : undefined
+
+  if (preview || phase === 'off') {
+    return wrap(
+      <>
+        <p className="acrylHomeNote">Anyone with the link can open these pages and use {app.name}. ACRYL's agent, editor, terminal, files and settings stay private.</p>
+        {riskText === undefined ? null : <div className="acrylHomeShareWarn" role="note"><span>!</span><div><b>{riskText}</b><span>Check the marked addresses below before you share.</span></div></div>}
+        <p className="acrylHomeNote"><b>Visitors can do everything the app itself can do, also what costs you money.</b></p>
+        <div>
+          <div className="acrylHomeGroup">What visitors can do</div>
+          <ul className="acrylHomeShareList">
+            {canOpen ? <li>Visitors can open the app's pages</li> : null}
+            {canChange ? <li>Visitors can add and change its data</li> : null}
+            {canDelete ? <li>Visitors can delete its data</li> : null}
+            {keyRisk ? <li>Visitors can use your AI key</li> : null}
+            {ownerRisk ? <li>Visitors can act as you</li> : null}
+          </ul>
+        </div>
+        <details className="acrylHomeShareRoutes">
+          <summary>Show every address</summary>
+          {desc === undefined
+            ? <p className="acrylHomeNote">Reading what becomes public...</p>
+            : <div className="acrylHomeRoutes" aria-label="Public routes">
+              {routes.map((route, index) => (
+                <div className="acrylHomeRoute" key={`${route.method} ${route.path} ${String(index)}`}>
+                  <span className="acrylHomeMethod">{route.method}</span>
+                  <span className="acrylHomeRoutePath">{route.path}</span>
+                  {route.risk === 'key' ? <span className="acrylHomePill" data-kind="warn">uses your AI key</span>
+                    : route.risk === 'owner' ? <span className="acrylHomePill" data-kind="warn">acts as you</span>
+                      : route.kind === 'support' ? <span className="acrylHomePill" data-kind="off">app data</span> : null}
+                </div>
+              ))}
+            </div>}
+        </details>
+        <div className="acrylHomeActs">
+          <button type="button" className="acrylHomeBtn" data-primary disabled={busy !== undefined || desc === undefined} onClick={() => { void start() }}>Share live</button>
+          <button type="button" className="acrylHomeBtn" disabled={busy !== undefined} onClick={onClose}>Not now</button>
+        </div>
+      </>,
+    )
+  }
+  if (phase === 'approving') {
+    return wrap(
+      <>
+        <p className="acrylHomeNote">On the webboxes.ai page that just opened, sign in and press <b>Allow</b>. Check that the page shows this code:</p>
+        <div className="acrylHomeCode" aria-label="Code shown on webboxes.ai">{share?.code ?? ''}</div>
+        <p className="acrylHomeNote">Press Allow only if Control Center shows this same code right now. The code works once, for 10 minutes.</p>
+        <div className="acrylHomeActs">
+          <button type="button" className="acrylHomeBtn" data-primary disabled={share?.approveUrl === undefined} onClick={() => { if (share?.approveUrl !== undefined) openExternal(share.approveUrl) }}>Open webboxes.ai to allow</button>
+          <button type="button" className="acrylHomeBtn" disabled={busy !== undefined} onClick={() => { void cancel() }}>Cancel</button>
+        </div>
+        <div className="acrylHomeWait" role="status"><i />Waiting for your approval...</div>
+      </>,
+    )
+  }
+  if (phase === 'starting' || phase === 'live' || phase === 'offline') {
+    const pill = phase === 'live' ? <span className="acrylHomePill" data-kind="ok">Live</span> : phase === 'offline' ? <span className="acrylHomePill" data-kind="warn">Offline</span> : <span className="acrylHomePill" data-kind="off">Starting</span>
+    return wrap(
+      <>
+        {phase === 'offline' ? <p className="acrylHomeNote">Connection lost. Trying again... Visitors see a page that says the app is offline until it is back.</p> : null}
+        <div className="acrylHomeShareAddr">
+          <code>{share?.url ?? ''}</code>
+          <div className="acrylHomeActs">
+            <button type="button" className="acrylHomeBtn" data-small disabled={share?.url === undefined} onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
+            {phase === 'offline' ? null : <button type="button" className="acrylHomeBtn" data-small disabled={share?.url === undefined} onClick={() => { if (share?.url !== undefined) openExternal(share.url) }}>Open</button>}
+            <button type="button" className="acrylHomeBtn" data-small disabled={busy !== undefined} onClick={() => { void stop() }}>Stop sharing</button>
+          </div>
+        </div>
+        <p className="acrylHomeNote">{`Anyone with the link can open and use ${app.name}. ${quitLine(app)}`}</p>
+      </>,
+      pill,
+    )
+  }
+  if (phase === 'stopped') {
+    return wrap(
+      <>
+        <div className="acrylHomeShareAddr">
+          <code>{share?.url ?? ''}</code>
+          <div className="acrylHomeActs">
+            <button type="button" className="acrylHomeBtn" data-small disabled={share?.url === undefined} onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
+            <button type="button" className="acrylHomeBtn" data-small data-primary disabled={busy !== undefined} onClick={() => { setNote(undefined); setPreview(true) }}>Start again</button>
+          </div>
+        </div>
+        <p className="acrylHomeNote">Sharing is off. Start it again without approving again: you get the same address back.</p>
+      </>,
+      <span className="acrylHomePill" data-kind="off">Stopped</span>,
+    )
+  }
+  if (phase === 'blocked') return outcome('Sharing is blocked for this app.', 'Contact support on webboxes.ai if you think this is a mistake.')
+  if (phase === 'removed') return outcome('This share was removed on webboxes.ai.', 'Share the app again to get a new address; you will approve it once more.', <button type="button" className="acrylHomeBtn" data-primary disabled={busy !== undefined} onClick={() => { setNote(undefined); setPreview(true) }}>Share live</button>)
+  if (phase === 'limited') return outcome("This month's traffic limit is reached.", 'Sharing starts again next month. Nothing was charged.')
+  if (phase === 'tooMany') return outcome('You already share as many apps as your plan allows.', 'Stop one of your shared apps on webboxes.ai, then try again.', <>
+    <button type="button" className="acrylHomeBtn" data-primary disabled={busy !== undefined} onClick={() => { void start() }}>Try again</button>
+    {share?.web === undefined ? null : <button type="button" className="acrylHomeBtn" onClick={() => { if (share?.web !== undefined) openExternal(`${share.web}/settings/profile#shared-apps`) }}>Open webboxes.ai</button>}
+  </>)
+  if (phase === 'replaced') return outcome('Another computer took over this share.', 'Start sharing again from this computer to take it back.', <button type="button" className="acrylHomeBtn" data-primary disabled={busy !== undefined} onClick={() => { setNote(undefined); setPreview(true) }}>Share live</button>)
+  if (phase === 'cancelled') return outcome('Cancelled in the browser.', 'Nothing is shared.', <button type="button" className="acrylHomeBtn" data-primary disabled={busy !== undefined} onClick={() => { setNote(undefined); setPreview(true) }}>Share live</button>)
+  return outcome('The code ran out.', 'Press Share live to get a new one.', <button type="button" className="acrylHomeBtn" data-primary disabled={busy !== undefined} onClick={() => { setNote(undefined); setPreview(true) }}>Share live</button>)
 }
 
 /** The plugins of a running app: what it has, pulling one from a registry, and sharing one made here (the app's plan, then the person's yes). */

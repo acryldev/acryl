@@ -5,6 +5,7 @@
  */
 import { existsSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { shareAvailable } from '@acryldev/share'
 import { prepareTools } from '@acryldev/launcher'
 import { fileDoor } from './door.ts'
 import { readBlends, readPluginCatalog } from './registry.ts'
@@ -30,6 +31,7 @@ export function createNodeLauncher(home: string, environment: () => Readonly<Rec
     blends: () => readBlends(),
     pluginCatalog: () => readPluginCatalog(),
     door: fileDoor(),
+    shareLiveAvailable: () => shareAvailable(),
     // A computer without Node.js 22.19+ or gh gets them once, from their makers, into the home's tools folder.
     prepareTools: () => prepareTools(home, process.env),
     ...self === undefined ? {} : { self: { ...self, files: nodeSelfFiles, startedAt: Date.now() - process.uptime() * 1000 } },

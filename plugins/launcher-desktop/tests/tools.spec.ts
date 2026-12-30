@@ -22,6 +22,7 @@ function setup() {
   const door: Door = {
     call: async (_folder, verb, args) => { calls.push({ verb, args }); return verb === 'plugin-publish' ? { ok: true, value: PLAN } : { ok: true, value: [{ name: 'hello', version: '1', state: 'active' }] } },
     confirmPublish: async () => ({ ok: true }),
+    shareLive: async () => ({ ok: true }),
   }
   const service = new LauncherService({
     home, appsFolder: join(root, 'ACRYL'),

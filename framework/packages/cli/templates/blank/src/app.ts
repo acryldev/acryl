@@ -16,6 +16,7 @@ import {
 import * as nodeServer from '../plugins/node-server/src/index.ts'
 import { pluginShare } from '../plugins/plugin-share/index.ts'
 import * as router from '../plugins/router/src/index.ts'
+import * as shareLive from '../plugins/share-live/index.ts'
 import { doorEnabled } from './door.ts'
 import { FRAME_MOUNT_PREFIX, routes } from './routes.ts'
 
@@ -24,6 +25,7 @@ export const registry = {
   'acryl-router': router,
   'acryl-node-server': nodeServer,
   'acryl-door': door,
+  'share-live': shareLive,
   home,
   extensions,
   'plugin-share': pluginShare,

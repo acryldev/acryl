@@ -23,7 +23,7 @@ import { Door, isDshTools, type DshToolsPort, type ExtensionsPort, type PluginSh
 import { assertDoorIsFree, newSecret, removeDoorFile, stateDir, writeDoorFile } from './host/door-file.ts'
 import { DOOR_PREFIX, privateApi } from './host/http.ts'
 import { mcpRoutes } from './host/mcp-routes.ts'
-import { operatorRoutes } from './host/operator-routes.ts'
+import { operatorRoutes, type ShareLivePort } from './host/operator-routes.ts'
 import { etagMatches, loadDoorPageBundle, preferredEncoding } from './host/page-bundle.ts'
 import { pageChannelRoutes } from './host/page-routes.ts'
 import { pageSocketRoutes } from './host/page-socket.ts'
@@ -331,7 +331,7 @@ export function apply(ctx: Context, rawConfig: Config = {}): void {
     pageChannelRoutes(channel, { prefix: DOOR_PREFIX }),
     ...(pageOnly ? [] : [
       shellRoutes(DOOR_PREFIX, secret, shell),
-      operatorRoutes(DOOR_PREFIX, secret, door, reportError),
+      operatorRoutes(DOOR_PREFIX, secret, door, reportError, () => ctx.get('shareLive') as unknown as ShareLivePort | undefined),
       mcpRoutes(DOOR_PREFIX, secret, door, reportError),
     ]),
   ))

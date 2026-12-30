@@ -8,7 +8,8 @@
     "save",
     "door",
     "web-server",
-    "page"
+    "page",
+    "share-live"
   ],
   "desktopPath": "/todo"
 }

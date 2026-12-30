@@ -47,6 +47,22 @@ const tagSignal = (signal: AbortSignal, tag: string): void => {
 /** How a trailing slash is read: `strict` keeps `/a` and `/a/` distinct, `ignore` treats them as one path. */
 export type TrailingSlash = 'strict' | 'ignore'
 
+/** What a public route can do for a visitor that the app's owner should know before sharing: spend the owner's AI key, or act as the owner. */
+export type SharedRisk = 'key' | 'owner'
+
+/** One public route's declared risk, named by the route's method and path inside its mount (for example `POST /api/chat`). */
+export interface SharedRouteRisk {
+  readonly method: string
+  readonly path: string
+  readonly risk: SharedRisk
+}
+
+/** Mount options: `app` marks app code; `sharedRisk` declares what a public route can do, so Share live can warn before it is public. */
+export interface RouteOptions {
+  readonly app?: boolean
+  readonly sharedRisk?: readonly SharedRouteRisk[]
+}
+
 /** Validated plugin configuration. */
 export interface Config {
   trailingSlash: TrailingSlash
@@ -133,7 +149,7 @@ export interface MountInfo {
   readonly owner: string
   readonly appOwned: boolean
   readonly support: boolean
-  readonly routes: readonly { readonly method: string; readonly path: string }[]
+  readonly routes: readonly { readonly method: string; readonly path: string; readonly risk?: SharedRisk }[]
 }
 
 interface Mount {
@@ -142,7 +158,7 @@ interface Mount {
   readonly appOwned: boolean
   readonly support: boolean
   readonly owner: string
-  readonly routes: readonly { readonly method: string; readonly path: string }[]
+  readonly routes: readonly { readonly method: string; readonly path: string; readonly risk?: SharedRisk }[]
 }
 
 interface RouterState {
@@ -225,10 +241,10 @@ export class Router extends Service {
    * the returned function removes it sooner. Mounts are composed in the order they were made. Like the core's own `app.route`, the routes
    * are copied now: one the app registers after this call is not served (mount again, or finish the app first).
    */
-  route(path: string, app: MountableApp, options: { readonly app?: boolean } = {}): () => void {
+  route(path: string, app: MountableApp, options: RouteOptions = {}): () => void {
     const caller = (this.ctx.fiber?.runtime?.name ?? 'anonymous') as string
     const appOwned = options.app === true || isAppFiber(this.ctx.fiber)
-    const mount = this.snapshot(path, app, appOwned, false, caller)
+    const mount = this.snapshot(path, app, appOwned, false, caller, options.sharedRisk)
     this.state.mounts.add(mount)
     this.state.composed = undefined
     this.state.appComposed = undefined
@@ -316,10 +332,19 @@ export class Router extends Service {
    * The mount's own copy of `app`'s routes as they are now (like the core's `app.route`), each handler wrapped so the router knows which
    * mount's code a request is in. The core's `app.route` runs first so a sub-app's own `onError` still applies to its routes.
    */
-  private snapshot(path: string, app: MountableApp, appOwned: boolean, support: boolean, owner: string): Mount {
+  private snapshot(path: string, app: MountableApp, appOwned: boolean, support: boolean, owner: string, sharedRisk?: readonly SharedRouteRisk[]): Mount {
     const copy = copyRoutes(app)
     const tagged = new Acryl()
-    const routes = copy.routes.map(route => ({ method: route.method, path: mergePath(route.basePath ?? '/', route.path) }))
+    const declared = new Map((sharedRisk ?? []).map(entry => [`${entry.method.toUpperCase()} ${entry.path}`, entry.risk]))
+    const routes = copy.routes.map(route => {
+      const risk = declared.get(`${route.method.toUpperCase()} ${mergePath(route.basePath ?? '/', route.path)}`)
+      return { method: route.method, path: mergePath(route.basePath ?? '/', route.path), ...(risk === undefined ? {} : { risk }) }
+    })
+    for (const entry of sharedRisk ?? []) {
+      if (!routes.some(route => route.method.toUpperCase() === entry.method.toUpperCase() && route.path === entry.path)) {
+        throw new Error(`@acryldev/router: sharedRisk names ${entry.method.toUpperCase()} ${entry.path}, which the mount at ${path} does not serve`)
+      }
+    }
     const mount: Mount = { path, app: tagged, appOwned, support, owner, routes }
     for (const route of copy.routes) {
       const inner = route.handler

@@ -35,3 +35,6 @@ spec:
     # The door: an agent working in this folder looks at the page and acts on it through .acryl/bin/acryl. Development only: src/app.ts leaves it out when NODE_ENV=production.
     - id: acryl-door
       name: acryl-door
+    # Share live: a public webboxes.ai address for this app while it runs, from Control Center.
+    - id: share-live
+      name: share-live

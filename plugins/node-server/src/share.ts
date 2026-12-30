@@ -14,7 +14,7 @@ import type { IncomingHttpHeaders, IncomingMessage, Server } from 'node:http'
 import type { Duplex } from 'node:stream'
 import type { AddressInfo } from 'node:net'
 import { Context, Service } from '@deepseek-ai/cordis'
-import type { ConnectionInfo, Router } from '@acryldev/router'
+import type { ConnectionInfo, Router, SharedRisk } from '@acryldev/router'
 import { createAdaptorServer } from './adapter/server.ts'
 import { RAW_UPGRADE_HANDLED, type RawUpgradeRequest } from './adapter/raw.ts'
 import { UpgradeHub } from './upgrade-hub.ts'
@@ -39,6 +39,8 @@ export interface PublicRoute {
   readonly path: string
   readonly owner: string
   readonly kind: 'app' | 'support'
+  /** Declared at the route's mount: it can spend the owner's AI key or act as the owner. Absent means unknown, never safe. */
+  readonly risk?: SharedRisk
 }
 
 const DEFAULT_MAX_BODY_BYTES = 1024 * 1024
@@ -150,9 +152,18 @@ export class SharedAppServer extends Service {
   /** Every route a visitor will reach on this app's listener: use it before pressing Share (Control Center, slice 3). */
   describe(): readonly PublicRoute[] {
     const routes: PublicRoute[] = []
+    const seen = new Set<string>()
     for (const mount of this.ctx.router.describe()) {
       if (!mount.appOwned && !mount.support) continue
-      for (const route of mount.routes) routes.push({ method: route.method, path: joinPath(mount.path, route.path), owner: mount.owner, kind: mount.support ? 'support' : 'app' })
+      for (const route of mount.routes) {
+        const path = joinPath(mount.path, route.path)
+        const kind = mount.support ? 'support' : 'app'
+        // One address once: a route with more than one handler is one route to a visitor.
+        const key = `${kind} ${route.method.toUpperCase()} ${path}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        routes.push({ method: route.method, path, owner: mount.owner, kind, ...(route.risk === undefined ? {} : { risk: route.risk }) })
+      }
     }
     return routes
   }

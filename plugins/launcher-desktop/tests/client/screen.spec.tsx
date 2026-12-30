@@ -54,6 +54,7 @@ function fake(initial: StateResponse, over: Partial<LauncherApi> = {}): Launcher
     publishPlan: vi.fn(async () => PLAN), publish: vi.fn(async () => ({ releaseUrl: 'https://github.com/o/demo/releases/tag/v0.1.0', pullLine: PLAN.pullLine })),
     health: vi.fn(async () => ({ node: '24.19.0', npm: '11.1.0', modelKey: true, home: '/h/.acryl', keyMask: 'sk-...6789' })),
     add: vi.fn(async () => initial), remove: vi.fn(async () => initial), inApplications: vi.fn(async () => initial), create: vi.fn(async () => initial), start: vi.fn(async () => initial), stop: vi.fn(async () => initial), openAde: vi.fn(async () => initial), update: vi.fn(async () => initial), buildInstaller: vi.fn(async () => initial), teamRelease: vi.fn(async () => initial), updateSelf: vi.fn(async () => initial), openLinkAck: vi.fn(async () => {}),
+    shareLive: vi.fn(async () => ({})), shareDescribe: vi.fn(async () => ({ available: true, gate: false, web: 'https://webboxes.ai', routes: [] })), shareStart: vi.fn(async () => ({ available: true, phase: 'off' as const })), shareStop: vi.fn(async () => ({ available: true, phase: 'stopped' as const })), shareCancel: vi.fn(async () => ({ available: true, phase: 'off' as const })),
     ...over,
   }
 }

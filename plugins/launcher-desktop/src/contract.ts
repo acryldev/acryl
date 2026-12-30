@@ -38,6 +38,12 @@ export const LAUNCHER_GITHUB_DISCONNECT_PATH = `${LAUNCHER_API_PREFIX}/github-di
 export const LAUNCHER_LINK_PATH = `${LAUNCHER_API_PREFIX}/link`
 /** The screen's acknowledgement of the pending link request, by its nonce. */
 export const LAUNCHER_LINK_ACK_PATH = `${LAUNCHER_API_PREFIX}/link/ack`
+/** Share live (spec 060): the switch and states of every running app's public address, and the calls that change them. */
+export const LAUNCHER_SHARE_LIVE_PATH = `${LAUNCHER_API_PREFIX}/share-live`
+export const LAUNCHER_SHARE_LIVE_DESCRIBE_PATH = `${LAUNCHER_API_PREFIX}/share-live/describe`
+export const LAUNCHER_SHARE_LIVE_START_PATH = `${LAUNCHER_API_PREFIX}/share-live/start`
+export const LAUNCHER_SHARE_LIVE_STOP_PATH = `${LAUNCHER_API_PREFIX}/share-live/stop`
+export const LAUNCHER_SHARE_LIVE_CANCEL_PATH = `${LAUNCHER_API_PREFIX}/share-live/cancel`
 
 /** The three kinds of app (spec 050 D10): a web app, a desktop window, and the lightest, a terminal app, which is listed but not yet made. */
 export type Surface = 'web' | 'desktop' | 'tui'
@@ -316,6 +322,38 @@ export interface AppSharePlanRequest {
   readonly owner?: string
   /** Who may see it: written to the app's blend.yaml (metadata.visibility, the one place it is kept) before the plan is read; absent keeps it. */
   readonly visibility?: 'private' | 'public'
+}
+
+/** The states a live share can be in, as the app's own plugin reports them. */
+export type ShareLivePhase = 'off' | 'approving' | 'starting' | 'live' | 'offline' | 'stopped' | 'blocked' | 'removed' | 'limited' | 'tooMany' | 'replaced' | 'cancelled' | 'expired'
+
+/** One public route, as `sharedApp.describe()` lists it; `risk` is declared by the app and absent means unknown. */
+export interface ShareRouteView {
+  readonly method: string
+  readonly path: string
+  readonly kind: 'app' | 'support'
+  readonly risk?: 'key' | 'owner'
+}
+
+/** What becomes public before Share live: the route list and its declared risks. */
+export interface ShareLiveDescriptionView {
+  readonly available: boolean
+  readonly gate: boolean
+  readonly routes: readonly ShareRouteView[]
+  readonly web: string
+}
+
+/** One app's Share live state; never holds the key. `present` is false for an app made before the share-live plugin: update it to share. */
+export interface ShareLiveView {
+  readonly available: boolean
+  readonly phase: ShareLivePhase
+  readonly url?: string
+  readonly code?: string
+  readonly approveUrl?: string
+  readonly gate?: boolean
+  readonly web?: string
+  /** False when the app has no share-live plugin yet; absent when the app was not running. */
+  readonly present?: boolean
 }
 
 /** The GitHub connection Control Center hands its apps (as GH_TOKEN): who is signed in, never the token. */

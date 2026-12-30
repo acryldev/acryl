@@ -23,7 +23,8 @@ export const routes = {
     ctx.router.route(
       prefix === '' ? '/' : prefix,
       createApp(ctx.db, openAiCompatible, access, { prefix }),
-      { app: true },
+      // POST /api/chat spends the owner's AI key: Share live warns about it before the app is made public.
+      { app: true, sharedRisk: [{ method: 'POST', path: '/api/chat', risk: 'key' }] },
     )
     ctx.router.route(`${prefix}/client`, createClient(prefix), { app: true })
   },

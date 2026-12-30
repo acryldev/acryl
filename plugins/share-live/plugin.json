@@ -1,0 +1,16 @@
+{
+  "name": "share-live",
+  "description": "Share a running app at a webboxes.ai address: approval, the visitor listener and the tunnel. The key stays in the app's home, readable only by its owner.",
+  "requires": ["instance", "node-server"],
+  "inject": ["appInstance"],
+  "provides": ["shareLive"],
+  "dependencies": {
+    "@deepseek-ai/cordis": "4.2.1",
+    "@acryldev/share": "0.1.0"
+  },
+  "mount": "a row `- id: share-live` / `name: share-live` after the server and the door in blend.yaml; Control Center calls it through the door's operator route",
+  "omit": ["**/*.test.*", "**/*.case.ts"],
+  "entries": {
+    "": "index.ts"
+  }
+}
