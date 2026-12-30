@@ -2298,7 +2298,13 @@ async function checkTileInBrowser(url, origin, jar, output, mock, restartHost) {
         // gate's Node 22 check, run 41491427783, found the dialog and then lost it during this wait). Keep reading the dialog itself; if it vanishes,
         // press Settings once more - a person does the same - and never press while it is up, so a late render cannot be toggled shut.
         const sections = ['General', 'Models', 'Plugins', 'Support', 'Shortcuts']
+        // DSH 0.2 labels the plugins section "Built-in plugins"; the section names match case-insensitively.
+        const missingSections = (seen) =>
+          sections.filter(
+            (section) => !new RegExp(section, 'iu').test(`${seen.text}\n${seen.labels.join('\n')}`),
+          )
         let settings
+        let lastSeen
         let sectionPresses = 0
         const sectionDeadline = Date.now() + 20_000
         while (Date.now() < sectionDeadline && settings === undefined) {
@@ -2313,7 +2319,9 @@ async function checkTileInBrowser(url, origin, jar, output, mock, restartHost) {
           })()`)
           if (snapshot?.open === true) {
             const text = `${snapshot.text}\n${snapshot.labels.join('\n')}`
-            if (/Shortcuts/iu.test(text)) settings = { text, labels: snapshot.labels }
+            // The sections register one by one, in no fixed order: wait for all of them. What is still missing at the deadline is named below.
+            lastSeen = { text, labels: snapshot.labels }
+            if (missingSections(lastSeen).length === 0) settings = lastSeen
             else await sleep(300)
             continue
           }
@@ -2321,6 +2329,10 @@ async function checkTileInBrowser(url, origin, jar, output, mock, restartHost) {
           await evaluate(pressSettingsExpression)
           await sleep(800)
         }
+        if (settings === undefined && lastSeen !== undefined)
+          fail(
+            `Settings is missing ${missingSections(lastSeen).join(', ')}: ${JSON.stringify(lastSeen).slice(0, 3000)}`,
+          )
         if (settings === undefined) {
           const detail = await evaluate(`(() => {
             const dialogs = [...document.querySelectorAll('[role=dialog]')].map((dialog) => ({
@@ -2337,13 +2349,6 @@ async function checkTileInBrowser(url, origin, jar, output, mock, restartHost) {
           })()`)
           fail(`Settings did not stay open with its sections: ${String(detail)}`)
         }
-        const settingsText = `${settings.text}\n${settings.labels.join('\n')}`
-        // DSH 0.2 labels the plugins section "Built-in plugins"; the section names match case-insensitively.
-        const missing = sections.filter((section) => !new RegExp(section, 'iu').test(settingsText))
-        if (missing.length > 0)
-          fail(
-            `Settings is missing ${missing.join(', ')}: ${JSON.stringify(settings).slice(0, 3000)}`,
-          )
         log(`Settings has ${sections.join(', ')}`)
         // Mockup scenario 6 (Settings: plugins): the navigator of everything the app is made of, with its search and its rows. A slow runner can
         // lose the dialog between reading its sections and this step (the same settle that closed it under the sections wait), so the gear is pressed
