@@ -99,6 +99,8 @@ export interface Manifest {
     }
     readonly wants?: { readonly events?: readonly WantedEvent[] }
     readonly serves?: { readonly areas?: readonly string[] }
+    /** Installed extension plugins explicitly offered to visitors through the shared listener. Empty means none. */
+    readonly sharedPlugins?: readonly string[]
   }
 }
 
@@ -210,6 +212,7 @@ const SPEC_FIELDS = new Set([
   'offers',
   'wants',
   'serves',
+  'sharedPlugins',
 ])
 const ROW_FIELDS = new Set(['id', 'name', 'config', 'disabled'])
 const OVERRIDE_FIELDS = new Set(['id', 'name', 'config', 'disabled'])
@@ -686,6 +689,26 @@ export function validate(document: unknown, known?: Iterable<string>): Diagnosti
       }
     }
   }
+  const sharedPlugins = spec.sharedPlugins
+  if (sharedPlugins !== undefined) {
+    if (!Array.isArray(sharedPlugins))
+      add('schema-error', 'spec.sharedPlugins', 'must be a list of plugin names')
+    else {
+      const seen = new Set<string>()
+      for (const [index, name] of (sharedPlugins as unknown[]).entries()) {
+        const path = `spec.sharedPlugins[${index}]`
+        if (typeof name !== 'string' || !ROW_ID.test(name) || name.length > 60)
+          add(
+            'schema-error',
+            path,
+            'must be a plugin name (lowercase words joined by dashes, at most 60 characters)',
+          )
+        else if (seen.has(name))
+          add('duplicate-row-id', path, `the plugin '${name}' is listed twice`)
+        else seen.add(name)
+      }
+    }
+  }
   for (const name of declared.keys())
     if (!used.has(name))
       add('unused-parameter', `spec.parameters.${name}`, `'${name}' is declared but not used`)
@@ -919,6 +942,51 @@ export type Registry = Readonly<Record<string, unknown>>
  * Mount the manifest's enabled rows in order, each with its config merged under `overrides[id]` (runtime values such as the port win),
  * awaiting each one, because a fiber still waiting on an injected service reports done too early. Returns the fibers, in order.
  */
+const APP_FIBERS_KEY = Symbol.for('@acryldev/app-owned-fibers')
+type AppFiberSet = WeakSet<object>
+function markAppFiber(fiber: unknown): void {
+  if (fiber === null || typeof fiber !== 'object') return
+  const holder = globalThis as unknown as Record<symbol, AppFiberSet | undefined>
+  let set = holder[APP_FIBERS_KEY]
+  if (set === undefined) {
+    set = new WeakSet<object>()
+    holder[APP_FIBERS_KEY] = set
+  }
+  set.add(fiber)
+}
+
+/**
+ * Mark the app plugin's own fiber as app-owned, and only that fiber (and its own ctx.inject children): a framework plugin the app plugin mounts
+ * with ctx.plugin() is a separate, unmarked fiber and is never public. The plugin instance is a copy, so the imported module is not mutated.
+ */
+function wrapAppPlugin(plugin: unknown): unknown {
+  if (plugin === null || (typeof plugin !== 'object' && typeof plugin !== 'function')) return plugin
+  const apply = (plugin as { apply?: unknown }).apply
+  if (typeof apply !== 'function') return plugin
+  const wrappedApply = function (this: unknown, ctx: Context, config: unknown): unknown {
+    markAppFiber(ctx.fiber)
+    const inject = (ctx as unknown as { inject?: (...args: unknown[]) => unknown }).inject
+    const child =
+      typeof inject === 'function'
+        ? ctx.extend({
+            inject: (deps: unknown, callback: unknown) => {
+              if (typeof callback !== 'function') return inject.call(ctx, deps, callback)
+              return inject.call(
+                ctx,
+                deps,
+                function (this: unknown, inner: Context, innerConfig: unknown) {
+                  markAppFiber(inner.fiber)
+                  return callback.call(this, inner, innerConfig)
+                },
+              )
+            },
+          })
+        : ctx
+    return apply.call(this, child, config)
+  }
+  return { ...(plugin as object), apply: wrappedApply }
+}
+
 export async function compose(
   root: Context,
   manifest: Pick<ResolvedManifest, 'plugins'>,
@@ -927,7 +995,6 @@ export async function compose(
 ): Promise<Fiber[]> {
   const fibers: Fiber[] = []
   const appPlugin = Symbol.for('@acryldev/app-plugin')
-  const appOwned = Symbol.for('@acryldev/app-owned')
   for (const row of manifest.plugins) {
     if (row.disabled) continue
     const plugin = registry[row.use]
@@ -936,11 +1003,11 @@ export async function compose(
         { code: 'unknown-plugin', path: row.id, message: `no plugin '${row.use}' in the registry` },
       ])
     const config = { ...(row.config ?? {}), ...(overrides[row.id] ?? {}) }
-    const mountRoot =
+    const mount =
       (plugin as unknown as Record<symbol, unknown>)[appPlugin] === true
-        ? root.extend({ [appOwned]: true })
-        : root
-    const fiber = mountRoot.plugin(plugin as Parameters<Context['plugin']>[0], config as never)
+        ? wrapAppPlugin(plugin)
+        : plugin
+    const fiber = root.plugin(mount as Parameters<Context['plugin']>[0], config as never)
     fibers.push(fiber)
     await fiber.await()
   }

@@ -44,12 +44,18 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 export const LOOPBACK_HOSTNAMES: readonly string[] = ['127.0.0.1', 'localhost', '[::1]']
 
 export function loopbackAuthority(c: Context, hostnames: readonly string[] = LOOPBACK_HOSTNAMES): URL | undefined {
-  const { remoteAddress, localPort } = connectionOf(c)
+  const connection = connectionOf(c)
+  const { remoteAddress, localPort, visitor, publicOrigin } = connection
   const host = c.req.header('host')
-  if (remoteAddress === undefined || localPort === undefined || host === undefined) return undefined
-  const address = peerAddress(remoteAddress)
-  const family = isIP(address)
-  if (family === 0 || !loopback.check(address, family === 4 ? 'ipv4' : 'ipv6')) return undefined
+  if (localPort === undefined || host === undefined) return undefined
+  // A visitor with a public origin is checked against that origin in frontAuthority, never as a loopback call.
+  if (visitor === true && publicOrigin !== undefined) return undefined
+  if (remoteAddress === undefined) return undefined
+  if (visitor !== true) {
+    const address = peerAddress(remoteAddress)
+    const family = isIP(address)
+    if (family === 0 || !loopback.check(address, family === 4 ? 'ipv4' : 'ipv6')) return undefined
+  }
   let authority: URL
   try {
     authority = new URL(`http://${host}`)
@@ -105,8 +111,19 @@ function peerAddress(address: string): string {
  * header, so a page on another box cannot claim to be the front.
  */
 export function frontAuthority(c: Context, front: TrustedFront | undefined = trustedFront()): URL | undefined {
+  const connection = connectionOf(c)
+  if (connection.visitor === true && connection.publicOrigin !== undefined) {
+    let publicOrigin: URL
+    try {
+      publicOrigin = new URL(connection.publicOrigin)
+    } catch {
+      return undefined
+    }
+    if (c.req.header('host') !== publicOrigin.host || c.req.header('sec-fetch-site') === 'cross-site') return undefined
+    return publicOrigin
+  }
   if (front === undefined) return undefined
-  const { remoteAddress } = connectionOf(c)
+  const { remoteAddress } = connection
   if (remoteAddress === undefined || !front.proxies.includes(peerAddress(remoteAddress))) return undefined
   const publicOrigin = new URL(front.origin)
   if (c.req.header('host') !== publicOrigin.host || c.req.header('sec-fetch-site') === 'cross-site') return undefined

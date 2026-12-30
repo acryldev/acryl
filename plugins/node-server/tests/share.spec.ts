@@ -69,23 +69,31 @@ describe('shared visitor listener', () => {
     expect(ctx.nodeServer.registrations().find(r => r.path === '/raw-framework')?.appOwned).toBe(false)
   })
 
-  it('serves a framed app under its /app prefix at both the root and the prefix, and keeps framework paths 404', async () => {
+  it('serves a framed app under the prefix the frame gave it at the root and prefix, and keeps framework paths 404', async () => {
     const ctx = await boot()
     ctx.router.route('/', new Acryl().get('/frame-secret', c => c.text('frame-secret')))
+    await ctx.plugin({
+      name: 'app-routes',
+      inject: ['nodeServer'],
+      apply(a: Context) {
+        a.nodeServer.registerRaw({ kind: 'prefix', path: '/app', handler: (_req, res) => { res.end('raw') } })
+      },
+    })
     const app = {
       name: 'app-pages',
       inject: ['router'],
       apply(a: Context) {
-        a.router.route('/app', new Acryl().get('/', c => c.text('home')).get('/pipeline', c => c.text('pipeline')))
+        a.router.route('/app', new Acryl().get('/', c => c.text('home')).get('/pipeline', c => c.text('pipeline')), { app: true })
+        a.router.route('/other', new Acryl().get('/thing', c => c.text('other-thing')), { app: true })
       },
     }
-    const appRoot = ctx.extend({ [Symbol.for('@acryldev/app-owned')]: true })
-    await appRoot.plugin(app)
+    await ctx.plugin(app)
     const port = await ctx.sharedApp.start()
     const base = `http://127.0.0.1:${String(port)}`
     expect(await (await fetch(`${base}/`)).text()).toBe('home')
     expect(await (await fetch(`${base}/pipeline`)).text()).toBe('pipeline')
     expect(await (await fetch(`${base}/app/pipeline`)).text()).toBe('pipeline')
+    expect(await (await fetch(`${base}/other/thing`)).text()).toBe('other-thing')
     expect((await fetch(`${base}/frame-secret`)).status).toBe(404)
     expect((await fetch(`${base}/app/frame-secret`)).status).toBe(404)
   })

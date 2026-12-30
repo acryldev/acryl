@@ -103,3 +103,40 @@ identity/forwarding headers are dropped; every framework route, raw route and ra
 CORE, 334 router routes + 36 raw routes/upgrades framed) is 404 or refused on the shared port, while app-owned routes and WebSocket answer;
 hostile paths, traversal, absolute-form targets and spoofed Host/forwarded headers are refused. Details and the raw log: [proof.md](proof.md),
 [proof.log](proof.log). Unit suites: node-server 589 pass, router 5285 pass (45 skipped), state 44 pass, including the new visitor tests.
+
+## Review round 2 (same branch)
+
+- **Ownership is per fiber, never inherited.** `markAppFiber(fiber)` marks only an app plugin's own fiber; `compose` wraps an app plugin's apply
+  and tags its own `ctx.inject` children, but a framework plugin the app plugin mounts with `ctx.plugin()` stays unmarked. Existing caller-context
+  registration points are `router.route`, `router.wrap`, `router.support`, `nodeServer.registerRaw`, `registerRawUpgrade`, `gate`, `webServer.register`,
+  `routerHttp.mount` and `state.cell`/`derive`; all read the caller's fiber, so a framework plugin or service acting on an app context is not public.
+  Installed extensions are **not** shared by default (`plugins/extensions` no longer marks them); the app manifest opt-in is
+  `spec.sharedPlugins: [name, ...]`, passed to `extensions.shared` by the templates, and only that named plugin's own fiber is marked.
+  Framework plugins mounted by framework code today (`blends-frame` -> `workspaceHost`, `agent-control` workers, `plugin-admin` rows) stay unmarked;
+  no template or app plugin mounts a framework plugin as its own.
+- **App wraps run on visitors; framework wraps do not.** `router.wrap` records the caller's fiber ownership. The visitor composition applies app-owned
+  wraps in order, before the app mounts; framework wraps (door's page script, the frame's app fallback) are absent.
+- **App-owned `nodeServer.gate` fails closed.** `gate()` records ownership; `sharedApp.start()` refuses while an app-owned gate exists, and a gate
+  added later makes the visitor listener answer 503 until removed (instead of letting a request through).
+- **Visitor connection**: `remoteAddress` is `'visitor'` (not loopback), `connection.visitor` is `true`, and `currentPerson()` is `VISITOR`;
+  both HTTP and upgrades carry it.
+- **Public origin**: `start({ origin })` validates and stores http(s)://host[:port], builds the request URL from it, sets Host and protocol from
+  it (also for upgraded requests), and passes `connection.publicOrigin`. `loopbackOnly`/`pageAuthority` accept exactly that origin as the trusted
+  front of a visitor connection: a form POST with the matching Origin passes, a foreign Origin is 403; without an origin only a loopback Host is
+  accepted (others 400), and app routes using `loopbackOnly` still work on loopback Host. `trustedFront` env is untouched.
+- **State machine**: `start`/`stop` share one promise queue; concurrent starts share one listener, stop during start waits then closes, start during
+  stop waits then opens; ports are not leaked (tested).
+- **Framed prefix**: `visitorPath` uses the raw prefix owned by `app-routes` (the frame's own claim, `/app` in the framed Small CRM), not a guess
+  from app mount count; a second app mount at another path stays reachable. Root and root-relative paths map under the prefix; app paths already
+  under the prefix or under another app mount are left as they are.
+- **Upgrade headers**: the upgrade listener cleans both `headers` and `rawHeaders`; a test reads `c.env.incoming.rawHeaders` in an app upgrade
+  handler and sees no `x-webbox-*` or `x-forwarded-*`.
+- **Error handler**: the visitor composition wraps app `onError` and the default handler; any 5xx answer becomes plain `Internal Server Error`
+  with no stack, message or local path. 4xx responses from the app's handler stay as the app wrote them.
+- **`describe()` before Share (slice 3 write-down)**: `sharedApp.describe()` returns every public route (`method`, `path`, `owner`, kind app or
+  support) without starting. Control Center should show that list before Share; routes that spend the owner's model key or act as the owner (for
+  example the chat and agent templates' model routes, and no-key/credential routes in general) need an explicit note in that preview. Any route an
+  app registers is public once marked app-owned, so the list is the source of truth; installed extensions stay off the list until named in
+  `sharedPlugins`.
+- **Templates**: template route registrations pass `{ app: true }`, and a test scans `plugins/` and `runtime/` source for that option so only app
+  code (not a library plugin) can set it.

@@ -1,0 +1,13 @@
+
+=== browser walk: todo template (CORE, public origin) ===
+ok todo: visitor opens the page
+ok todo: visitor adds a todo in the browser
+ok todo: owner adds a todo on the normal port (201)
+ok todo: owner-side change arrives live in the visitor browser
+
+=== browser walk: Small CRM (CORE, public origin) ===
+ok crm: visitor opens the pipeline
+ok crm: visitor navigates to contacts
+ok crm: visitor adds a contact in the browser
+ok crm: owner adds a contact on the normal port (303)
+ok crm: owner-side change arrives live in the visitor browser (page reloaded by the app live stream)

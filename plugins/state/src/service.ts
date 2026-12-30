@@ -6,7 +6,7 @@
  */
 
 import { Context, Service } from '@deepseek-ai/cordis'
-import { Acryl, type Context as RequestContext, type MiddlewareHandler } from '@acryldev/router'
+import { Acryl, isAppFiber, type Context as RequestContext, type MiddlewareHandler } from '@acryldev/router'
 import { streamSSE, type UpgradeWebSocket } from '@acryldev/router/helpers'
 import { loopbackOnly, methodNotAllowed } from '@acryldev/router/middleware'
 import { createCell, createDerived, type Cell, type ReadonlyCell } from './cell.ts'
@@ -28,8 +28,6 @@ const KEY_PATTERN = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$/
 
 /** Names under `/api/state` that are routes, not keys: a cell cannot be called by one. */
 const RESERVED_KEYS = new Set(['ws', 'client.js'])
-
-const APP_OWNED = Symbol.for('@acryldev/app-owned')
 
 export class State extends Service {
   private readonly cells = new Map<string, ReadonlyCell<unknown>>()
@@ -55,7 +53,7 @@ export class State extends Service {
     this.claim(key)
     const cell = createCell(key, initial, this.report)
     this.cells.set(key, cell as ReadonlyCell<unknown>)
-    if ((this.ctx as unknown as Record<symbol, unknown>)[APP_OWNED] === true) this.appCells.add(key)
+    if (isAppFiber(this.ctx.fiber)) this.appCells.add(key)
     this.ctx.effect(() => () => { this.cells.delete(key); this.appCells.delete(key) }, `@acryldev/state: cell ${key}`)
     return cell
   }
@@ -69,7 +67,7 @@ export class State extends Service {
     this.claim(key)
     const derived = createDerived(key, inputs, compute, this.report)
     this.cells.set(key, derived.cell as ReadonlyCell<unknown>)
-    if ((this.ctx as unknown as Record<symbol, unknown>)[APP_OWNED] === true) this.appCells.add(key)
+    if (isAppFiber(this.ctx.fiber)) this.appCells.add(key)
     this.ctx.effect(() => () => { derived.dispose(); this.cells.delete(key); this.appCells.delete(key) }, `@acryldev/state: derived ${key}`)
     return derived.cell
   }

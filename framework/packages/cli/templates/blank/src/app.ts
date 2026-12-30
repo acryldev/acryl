@@ -133,6 +133,8 @@ export async function composeInto(
         ...(process.env.NODE_ENV === 'production' ? { readOnly: true } : {}),
         sources: [{ dir: PLUGINS_DIR, trust: 'install' }],
         rows: ownRows,
+        // Installed plugins are not shared by default; only names the manifest lists under spec.sharedPlugins are.
+        shared: read.sharedPlugins ?? [],
         // Messages name a route as the plugin wrote it, not under the frame's canvas prefix.
         ...(prefix === undefined ? {} : { routePrefix: prefix }),
       },

@@ -16,7 +16,7 @@ import type { AddressInfo } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import type { ConnectionInfo, Router } from '@acryldev/router'
+import { isAppFiber, type ConnectionInfo, type Router } from '@acryldev/router'
 import { Request as AdapterRequest } from './adapter/request.ts'
 import { RAW_RESPONSE_HANDLED, RAW_UPGRADE_HANDLED, type RawUpgradeRequest } from './adapter/raw.ts'
 import { createAdaptorServer } from './adapter/server.ts'
@@ -40,7 +40,7 @@ export { RequestError } from './adapter/request.ts'
 export { testWebSocket, type TestSocket, type TestWebSocketOptions, type TestWebSocketResult } from './test-websocket.ts'
 export { UpgradeEmitter, UpgradeHub, type UpgradeHubOptions, type UpgradeRouter } from './upgrade-hub.ts'
 export { currentPerson, LEVELS_PATH, WATCH_LEVEL, VISITOR, type Person } from './person.ts'
-export { SharedAppServer, isDroppedHeader, type SharedAppOptions } from './share.ts'
+export { SharedAppServer, isDroppedHeader, type PublicRoute, type SharedAppOptions } from './share.ts'
 
 /** Stable Cordis plugin name, equal to the package name and the Loader row id. */
 export const name = 'acryl-node-server'
@@ -84,8 +84,6 @@ export interface Config {
   /** Limits of WebSocket upgrades (`upgrades()`); the defaults suit most apps. */
   websocket: UpgradeHubOptions
 }
-
-const APP_OWNED = Symbol.for('@acryldev/app-owned')
 
 /** One raw route or raw upgrade registration, for inspection and the visitor-surface proof. */
 export interface RawRegistration {
@@ -144,7 +142,7 @@ export class NodeServer extends Service {
   /** Owner metadata of the raw registrations, by table and path. */
   private readonly rawInfo = new Map<string, RawRegistration>()
   /** Gates registered by a host that maps an app's URLs (see {@link NodeServer.gate}); they run in the order they were added. */
-  private readonly gates: RequestGate[] = []
+  private readonly gates: { readonly handler: RequestGate; readonly appOwned: boolean }[] = []
   /** One raw dispatch per upgrade request: a second listener (or a re-added one) must never emit the same request again. */
   private readonly rawUpgradeSeen = new WeakSet<IncomingMessage>()
   /** Whether "first page served" was printed (ACRYL_TIMING=1). */
@@ -202,7 +200,7 @@ export class NodeServer extends Service {
             const requestLike = request as unknown as Request
             const connection: ConnectionInfo = { remoteAddress: incoming.socket.remoteAddress, localPort: incoming.socket.localPort }
             for (const gate of this.gates) {
-              const answer = gate(requestLike, connection)
+              const answer = gate.handler(requestLike, connection)
               if (answer !== undefined) return deliver(answer)
             }
           }
@@ -350,7 +348,7 @@ export class NodeServer extends Service {
       kind: route.kind === 'exact' ? 'raw-exact' : 'raw-prefix',
       path: route.path,
       owner: (this.ctx.fiber?.runtime?.name ?? 'anonymous') as string,
-      appOwned: (this.ctx as unknown as Record<symbol, unknown>)[APP_OWNED] === true,
+      appOwned: isAppFiber(this.ctx.fiber),
     })
     return () => {
       if (table.get(route.path) === route.handler) {
@@ -370,11 +368,17 @@ export class NodeServer extends Service {
    * synchronously and can answer with a promise (see {@link RequestGate}); gates run in the order they were added, and the returned remover takes this one back.
    */
   gate(handler: RequestGate): () => void {
-    this.gates.push(handler)
+    const entry = { handler, appOwned: isAppFiber(this.ctx.fiber) }
+    this.gates.push(entry)
     return () => {
-      const at = this.gates.indexOf(handler)
+      const at = this.gates.indexOf(entry)
       if (at !== -1) this.gates.splice(at, 1)
     }
+  }
+
+  /** Whether an app-owned request gate is registered (the shared visitor listener refuses to run beside one: fail closed). */
+  hasAppGate(): boolean {
+    return this.gates.some(own => own.appOwned)
   }
 
   /**
@@ -412,7 +416,7 @@ export class NodeServer extends Service {
       kind: 'raw-upgrade',
       path: route.path,
       owner: (this.ctx.fiber?.runtime?.name ?? 'anonymous') as string,
-      appOwned: (this.ctx as unknown as Record<symbol, unknown>)[APP_OWNED] === true,
+      appOwned: isAppFiber(this.ctx.fiber),
     })
     return () => {
       if (this.rawUpgrades.get(route.path) !== route.handler) return

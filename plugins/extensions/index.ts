@@ -104,6 +104,8 @@ export interface ExtensionsConfig {
   rows?: readonly string[]
   /** The path the app is mounted under (the frame's canvas, `/app`): a message names a route as the plugin wrote it, without it. */
   routePrefix?: string
+  /** Installed plugin names the app's manifest explicitly offers to visitors. Nothing else installed here is shared. */
+  shared?: readonly string[]
 }
 
 const READ_ONLY =
@@ -247,6 +249,32 @@ function injected(module: PluginModule): string[] {
   return []
 }
 
+const APP_FIBERS_KEY = Symbol.for('@acryldev/app-owned-fibers')
+type AppFiberSet = WeakSet<object>
+function markAppFiber(fiber: unknown): void {
+  if (fiber === null || typeof fiber !== 'object') return
+  const holder = globalThis as unknown as Record<symbol, AppFiberSet | undefined>
+  let set = holder[APP_FIBERS_KEY]
+  if (set === undefined) {
+    set = new WeakSet<object>()
+    holder[APP_FIBERS_KEY] = set
+  }
+  set.add(fiber)
+}
+
+/** A manifest-shared extension: its own fiber is app-owned; plugins it mounts with ctx.plugin() stay unmarked. */
+function markSharedPlugin(module: PluginModule): PluginModule {
+  const apply = module.apply
+  return {
+    ...module,
+    apply: (...args: unknown[]) => {
+      const ctx = args[0] as Context | undefined
+      if (ctx !== undefined) markAppFiber(ctx.fiber)
+      return apply.call(module, ...args)
+    },
+  }
+}
+
 /** The service. One instance serves one app home. */
 /** The slice of the state service this plugin uses, by name, so it imports nothing from @acryldev/state. */
 interface StateService {
@@ -269,6 +297,7 @@ export class Extensions extends Service {
   private readonly readOnly: boolean
   private readonly off: ReadonlySet<string>
   private readonly rows: ReadonlySet<string>
+  private readonly shared: ReadonlySet<string>
   private readonly say: (line: string) => void
   /**
    * The context the service was constructed with. Inside a service method `this.ctx` is Cordis's shadow context, which resolves services as the
@@ -289,6 +318,7 @@ export class Extensions extends Service {
     this.readOnly = config.readOnly === true
     this.off = new Set(config.off ?? [])
     this.rows = new Set(config.rows ?? [])
+    this.shared = new Set(config.shared ?? [])
     this.say = config.log ?? ((line) => console.log(line))
     const { home, root } = ctx.appInstance
     this.appRoot = root
@@ -723,11 +753,12 @@ export class Extensions extends Service {
     dir: string,
     version: string,
   ): Promise<{ fiber: Fiber; error?: unknown }> {
-    // An extension is a plugin module whose config, if any, comes from its own defaults.
-    const fiber = this.owner
-      .extend({ [Symbol.for('@acryldev/app-owned')]: true })
-      .plugin(module as unknown as Parameters<Context['plugin']>[0])
-    attachBrowserHalf(fiber.ctx, this.dataHome, String(module.name ?? basename(dir)), version, dir)
+    // An extension is a plugin module whose config, if any, comes from its own defaults. Installed code is NOT app-owned by default:
+    // only a plugin the app's manifest names in spec.sharedPlugins is offered to visitors (and even then only its own fiber is marked).
+    const name = String(module.name ?? basename(dir))
+    const mount = this.shared.has(name) ? markSharedPlugin(module) : module
+    const fiber = this.owner.plugin(mount as unknown as Parameters<Context['plugin']>[0])
+    attachBrowserHalf(fiber.ctx, this.dataHome, name, version, dir)
     try {
       await fiber.await()
       return { fiber }

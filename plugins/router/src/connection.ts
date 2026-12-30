@@ -9,10 +9,14 @@ import type { ConnInfo, GetConnInfo } from './core/helper/conninfo/types.ts'
 
 /** An in-process caller (the terminal UI, a test) passes nothing, so a handler that needs a trusted peer must refuse an empty one. */
 export interface ConnectionInfo {
-  /** The peer address of the socket, when the request came over one (for example `127.0.0.1`). */
+  /** The peer address of the socket, when the request came over one (for example `127.0.0.1`). For a visitor it is `'visitor'`, never loopback. */
   readonly remoteAddress?: string | undefined
   /** The local port the socket is connected to, the real one a `Host` header should be checked against. */
   readonly localPort?: number | undefined
+  /** True for a request on the shared visitor listener. */
+  readonly visitor?: true
+  /** The public origin the visitor listener was started with, when one was given. */
+  readonly publicOrigin?: string
 }
 
 /** What the router puts in `c.env`. */

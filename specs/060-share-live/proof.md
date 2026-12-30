@@ -18,3 +18,14 @@ Raw output: [proof.log](proof.log). Both runs passed every check:
   same visitor identity and dropped headers; the shared port returned 404 (or mapped only to an app-owned answer for `/` and `/app`) for all 334
   framework router routes and 36 framework raw routes/upgrades the running Host had registered; app-owned WebSocket echoes; hostile paths and
   upgrades refused; the app-owned proxy path answers.
+
+## Second run (review round 2, 2026-12-30)
+
+- **Browser walk** (headless Chrome, raw log [browser-proof.log](browser-proof.log)) on two apps in throwaway homes with public origins
+  `http://todo.test:<port>` and `http://crm.test:<port>` mapped to 127.0.0.1: on the **todo template** (CORE) the visitor opens the page, adds a
+  todo through the form, and the owner adding a todo on the normal port arrives live in the visitor page; on **Small CRM** (CORE, proof-only app
+  wrap follows the app's SSE stream) the visitor opens the pipeline, navigates to contacts, adds a contact through the form, and an owner-side
+  contact arrives live and reloads the page.
+- **Server proof rerun** (origin `https://small-crm.webboxes.ai`, raw log [proof.log](proof.log)): framed and CORE pass again; 26 framework router
+  routes (CORE, door on) and 334 framework router routes + 36 raw routes/upgrades (framed) are 404/refused on the shared port; app-owned routes,
+  WebSocket and proxy answer; hostile paths and spoofed Host/forwarded headers stay 404; Host reaches the app as `small-crm.webboxes.ai`.

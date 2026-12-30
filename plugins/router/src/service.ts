@@ -110,8 +110,22 @@ export interface MountableRoute {
 /** The core's `app.route` with a structural app: at run time it reads only the routes and the app's own error handler. */
 const copyRoutes = (app: MountableApp): Acryl => new Acryl().route('/', app as unknown as Acryl)
 
-/** Context metadata marking a plugin (and everything it starts) as the app's own code, not the framework's. */
-export const APP_OWNED: unique symbol = Symbol.for('@acryldev/app-owned') as never
+/** Fibers whose plugin is the app's own code (not the framework's): marked per fiber, never inherited by mounted plugins. */
+const APP_FIBERS_KEY = Symbol.for('@acryldev/app-owned-fibers')
+type AppFiberSet = WeakSet<object>
+const appFiberSet = (): AppFiberSet => {
+  const holder = globalThis as unknown as Record<symbol, AppFiberSet | undefined>
+  let set = holder[APP_FIBERS_KEY]
+  if (set === undefined) { set = new WeakSet<object>(); holder[APP_FIBERS_KEY] = set }
+  return set
+}
+/** Mark one plugin fiber as the app's own code. A child plugin mounted from it is not marked. */
+export function markAppFiber(fiber: unknown): void {
+  if (fiber !== null && typeof fiber === 'object') appFiberSet().add(fiber)
+}
+export function isAppFiber(fiber: unknown): boolean {
+  return fiber !== null && typeof fiber === 'object' && appFiberSet().has(fiber)
+}
 
 /** One registered mount, as a surface over the router can see it. */
 export interface MountInfo {
@@ -136,7 +150,7 @@ interface RouterState {
   /** Mounts that exist only on the app/visitor surface (for example the app's own state keys). */
   readonly supportMounts: Set<Mount>
   /** Middleware around every request, whenever it was added (see {@link Router.wrap}). */
-  readonly wrappers: Set<H>
+  readonly wrappers: Set<{ readonly handler: H; readonly appOwned: boolean }>
   errorHandler: ErrorHandler | undefined
   notFoundHandler: NotFoundHandler | undefined
   /** The app composed from the live mounts; dropped on every change and composed again by the next request. */
@@ -213,7 +227,7 @@ export class Router extends Service {
    */
   route(path: string, app: MountableApp, options: { readonly app?: boolean } = {}): () => void {
     const caller = (this.ctx.fiber?.runtime?.name ?? 'anonymous') as string
-    const appOwned = options.app === true || (this.ctx as unknown as Record<symbol, unknown>)[APP_OWNED] === true
+    const appOwned = options.app === true || isAppFiber(this.ctx.fiber)
     const mount = this.snapshot(path, app, appOwned, false, caller)
     this.state.mounts.add(mount)
     this.state.composed = undefined
@@ -285,10 +299,14 @@ export class Router extends Service {
    * outside all mounts, in the order wrappers were added, and goes away when the calling plugin unloads or when the returned function is called.
    */
   wrap(middleware: H): () => void {
-    this.state.wrappers.add(middleware)
+    const entry = { handler: middleware, appOwned: isAppFiber(this.ctx.fiber) }
+    this.state.wrappers.add(entry)
     this.state.composed = undefined
+    this.state.appComposed = undefined
     const remove = (): void => {
-      if (this.state.wrappers.delete(middleware)) this.state.composed = undefined
+      if (!this.state.wrappers.delete(entry)) return
+      this.state.composed = undefined
+      this.state.appComposed = undefined
     }
     this.ctx.effect(() => remove, '@acryldev/router: wrapper')
     return remove
@@ -483,9 +501,18 @@ export class Router extends Service {
     if (appOnly) {
       if (this.state.appComposed !== undefined) return this.state.appComposed
       const root = new Acryl({ strict: this.strict, router: new TrieRouter() })
+      for (const wrapper of this.state.wrappers) if (wrapper.appOwned) root.use('*', wrapper.handler)
       for (const mount of this.state.mounts) if (mount.appOwned) root.route(mount.path, mount.app)
       for (const mount of this.state.supportMounts) root.route(mount.path, mount.app)
-      root.onError(this.state.errorHandler ?? this.logError)
+      root.onError((error, c) => {
+        const generic = (): Response => new Response('Internal Server Error', { status: 500, headers: { 'content-type': 'text/plain; charset=utf-8' } })
+        try {
+          const handler = this.state.errorHandler ?? this.logError
+          const answer = handler(error, c)
+          if (answer instanceof Response) return answer.status >= 500 ? generic() : answer
+          return Promise.resolve(answer).then(value => value.status >= 500 ? generic() : value, generic)
+        } catch { return generic() }
+      })
       this.state.appComposed = root
       return root
     }
@@ -494,7 +521,7 @@ export class Router extends Service {
     // over all routes on its first request, which grows faster than the route count (measured: 22 ms at 1000 routes, 163 ms at 2000),
     // while the trie rebuilds in about 1 ms per 1000 routes and matches as fast (scripts/bench-remount.mjs).
     const root = new Acryl({ strict: this.strict, router: new TrieRouter() })
-    for (const wrapper of this.state.wrappers) root.use('*', wrapper)
+    for (const wrapper of this.state.wrappers) root.use('*', wrapper.handler)
     for (const mount of this.state.mounts) root.route(mount.path, mount.app)
     root.onError(this.state.errorHandler ?? this.logError)
     if (this.state.notFoundHandler !== undefined) root.notFound(this.state.notFoundHandler)

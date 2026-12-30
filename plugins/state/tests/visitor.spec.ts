@@ -1,6 +1,6 @@
 /** On the shared visitor listener only app-owned state keys exist; framework keys stay 404, and the normal listener keeps both. */
 import { Context } from '@deepseek-ai/cordis'
-import { apply as routerApply, name as routerName } from '@acryldev/router'
+import { apply as routerApply, markAppFiber, name as routerName } from '@acryldev/router'
 import * as nodeServer from '@acryldev/node-server'
 import { afterEach, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
@@ -25,11 +25,12 @@ describe('state on the shared visitor listener', () => {
       name: 'app-state',
       inject: ['state'],
       apply(a: Context) {
+        markAppFiber(a.fiber)
         const cell = a.state.cell('app.count', 1)
         updateApp = (value: number) => { cell.set(value) }
       },
     }
-    await ctx.extend({ [Symbol.for('@acryldev/app-owned')]: true }).plugin(app)
+    await ctx.plugin(app)
     const sharedPort = await ctx.sharedApp.start()
     const shared = `http://127.0.0.1:${String(sharedPort)}`
 

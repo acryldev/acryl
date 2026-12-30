@@ -9,7 +9,7 @@ ok core: owner-side change arrives live on the visitor stream (1 -> 2)
 ok core: visitor sees the owner-made contact
 ok core: currentPerson is Visitor
 ok core: x-webbox-level and x-forwarded-host are dropped
-ok core: Host reaches the app as sent (127.0.0.1:35202)
+ok core: Host comes from the public origin (small-crm.webboxes.ai)
 ok core: framework GET /api/acryl-door/channel/ws is 404 on shared (404)
 ok core: framework GET /api/acryl-door/channel/ws is 404 on shared (404)
 ok core: framework GET /api/acryl-door/page.js is 404 on shared (404)
@@ -59,7 +59,7 @@ ok framed: owner-side change arrives live on the visitor stream (1 -> 2)
 ok framed: visitor sees the owner-made contact
 ok framed: currentPerson is Visitor
 ok framed: x-webbox-level and x-forwarded-host are dropped
-ok framed: Host reaches the app as sent (127.0.0.1:35204)
+ok framed: Host comes from the public origin (small-crm.webboxes.ai)
 ok framed: framework ALL /api/acryl-versions/probe is 404 on shared (404)
 ok framed: framework ALL /api/acryl-versions/probe is 404 on shared (404)
 ok framed: framework GET /api/acryl-versions/log is 404 on shared (404)
