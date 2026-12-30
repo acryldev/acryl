@@ -1,12 +1,11 @@
 /**
- * DSH's upstream-skills download path with tar 8.0.2+ (the Dependabot floor). Skipped while the workspace stays on
- * tar 7: @deepseek-ai/dsh-upstream-skills@0.3.0-rc.4 extracts through tar 7's streaming `list()` API; tar 8 changed
- * `list()` to a Promise reader and breaks this path. Re-enable once upstream adopts tar 8's Parser class
+ * DSH's upstream-skills download path with tar 8.0.2+ (the Dependabot floor). The workspace carries a pnpm patch that
+ * moves @deepseek-ai/dsh-upstream-skills@0.3.0-rc.4 from tar 7's streaming `list()` to tar 8's `Parser` class
  * (specs/001-acryl-refactor-improvements-and-tech-debt/tasks.md T101 upstream request).
  */
 import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -24,14 +23,6 @@ const upstreamSkillsEntry = baseRequire.resolve('@deepseek-ai/dsh-upstream-skill
 const tarVersion = JSON.parse(
   readFileSync(createRequire(upstreamSkillsEntry).resolve('tar/package.json'), 'utf8'),
 ).version as string
-const tarAtFloor = (() => {
-  const held = tarVersion.split(/[.+-]/u).map(Number)
-  const floor = [8, 0, 2]
-  for (let index = 0; index < 3; index += 1) {
-    if ((held[index] ?? 0) !== floor[index]) return (held[index] ?? 0) > floor[index]
-  }
-  return true
-})()
 const UpstreamSkills = (await import(pathToFileURL(upstreamSkillsEntry).href)).default as never
 
 const ROOT = 'skills-repo-0123456789abcdef0123456789abcdef01234567'
@@ -105,27 +96,34 @@ function pinned(): { bytes: number; sha256: string } {
   return { bytes, sha256: hash.digest('hex') }
 }
 
-const archive = tarball([
+const archiveEntries: Entry[] = [
   { path: `${ROOT}/`, type: '5' },
   { path: `${ROOT}/README.md`, content: 'upstream readme\n' },
   { path: `${ROOT}/bin/cli`, type: '2', linkpath: '../dist/cli' },
   { path: `${ROOT}/skills/`, type: '5' },
   { path: `${ROOT}/skills/alpha/scripts/init.py`, content: 'print("init")\n' },
   ...Object.entries(KEPT).map(([path, content]) => ({ path: `${ROOT}/${path}`, content })),
+]
+const archive = tarball(archiveEntries)
+const linkOutsideArchive = tarball([
+  ...archiveEntries,
+  { path: `${ROOT}/skills/alpha/link`, type: '2', linkpath: '../../../outside' },
 ])
+const zstdMagicArchive = Buffer.from([0x28, 0xb5, 0x2f, 0xfd])
 
 const cleanups: Array<() => Promise<void> | void> = []
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
 })
 
-describe.skipIf(!tarAtFloor)('dsh-upstream-skills extraction with tar 8.0.2+ (skipped until upstream adapts tar 8)', () => {
-  it('installs the pinned files through the installed service and its HTTP archive path', async () => {
-    expect(tarVersion).toBeGreaterThanOrEqual('8.0.2')
+describe('dsh-upstream-skills extraction with tar 8.0.2+', () => {
+  async function startService(archiveBytes: Buffer) {
+    const [major = 0, minor = 0, patch = 0] = tarVersion.split('.').map(Number)
+    expect(major > 8 || (major === 8 && (minor > 0 || (minor === 0 && patch >= 2)))).toBe(true)
 
     const server = createServer((request, response) => {
       if (request.url === `/${SELECTION.repository}/tar.gz/${SELECTION.commit}`) {
-        response.writeHead(200, { 'content-type': 'application/x-gzip' }).end(archive)
+        response.writeHead(200, { 'content-type': 'application/x-gzip' }).end(archiveBytes)
       } else {
         response.writeHead(404).end('not found')
       }
@@ -167,12 +165,30 @@ describe.skipIf(!tarAtFloor)('dsh-upstream-skills extraction with tar 8.0.2+ (sk
       }
     }).upstreamSkills.register({ name: 'vendor', entry, set })
     cleanups.push(() => handle.dispose())
+    return { handle, set, home }
+  }
 
+  it('installs the pinned files through the installed service and its HTTP archive path', async () => {
+    const { handle, set, home } = await startService(archive)
     await handle.install(new AbortController().signal)
     for (const [path, content] of Object.entries(KEPT)) {
       expect(await readFile(join(handle.directory, path), 'utf8')).toBe(content)
     }
     expect(handle.directory).toBe(join(home, 'cache', 'vendor', `skills-${set.sha256.slice(0, 16)}`))
     expect(dirname(handle.directory)).toBe(join(home, 'cache', 'vendor'))
+  })
+
+  it('refuses a kept file that is a link pointing outside its folder', async () => {
+    const { handle } = await startService(linkOutsideArchive)
+    const error = await handle.install(new AbortController().signal).catch((thrown: unknown) => thrown)
+    expect(error).toBeInstanceOf(Error)
+    expect(String((error as Error).cause)).toContain('not a regular file')
+    expect(statSync(handle.directory, { throwIfNoEntry: false })).toBeUndefined()
+  })
+
+  it('refuses a zstd header archive without crashing the process', async () => {
+    const { handle } = await startService(zstdMagicArchive)
+    await expect(handle.install(new AbortController().signal)).rejects.toThrow()
+    expect(statSync(handle.directory, { throwIfNoEntry: false })).toBeUndefined()
   })
 })

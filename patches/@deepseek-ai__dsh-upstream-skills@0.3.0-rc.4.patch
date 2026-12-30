@@ -1,0 +1,254 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -8,8 +8,8 @@
+ import { BUNDLED_SKILL_RANK, isSkillName } from "@deepseek-ai/dsh-skill";
+ import { MAX_TIMER_DELAY_MS } from "@deepseek-ai/dsh-timeout";
+ import { parse } from "yaml";
+-import { Readable } from "node:stream";
+-import { pipeline } from "node:stream/promises";
++import { compose, Readable } from "node:stream";
++import { createGunzip } from "node:zlib";
+ //#region lib/types/archive.js
+ /** Download one upstream skill set from a GitHub commit archive: kept files, path checks, the size bound, and the digest. */
+ /** Entry types read as regular files. */
+@@ -38,60 +38,74 @@
+ 	const seen = /* @__PURE__ */ new Set();
+ 	let root;
+ 	let bytes = 0;
+-	let failure;
+-	const fail = (error) => {
+-		failure ??= error;
+-		archive.destroy(failure);
+-	};
+-	const { t: list } = await import("tar");
+-	const parser = list({
+-		strict: true,
+-		onReadEntry: (entry) => {
+-			if (failure !== void 0) return;
++	let current;
++	const { Parser } = await import("tar");
++	const parser = new Parser({ strict: true });
++	const onEvent = (event) => {
++		if (event.type === "entry") {
++			const entry = event.entry;
+ 			const segments = entry.path.replace(/\/$/u, "").split("/");
+-			if (segments.some((segment) => segment === "" || segment === "." || segment === ".." || segment.includes("\\"))) {
+-				fail(/* @__PURE__ */ new Error(`the archive holds the unsafe path ${entry.path}`));
+-				return;
+-			}
++			if (segments.some((segment) => segment === "" || segment === "." || segment === ".." || segment.includes("\\"))) throw new Error(`the archive holds the unsafe path ${entry.path}`);
+ 			const [top, ...rest] = segments;
+ 			root ??= top;
+-			if (top !== root) {
+-				fail(/* @__PURE__ */ new Error(`the archive holds ${entry.path} outside its top-level directory ${String(root)}`));
+-				return;
+-			}
++			if (top !== root) throw new Error(`the archive holds ${entry.path} outside its top-level directory ${String(root)}`);
+ 			const path = rest.join("/");
+-			if (rest.length === 0 || !isKept(selection, path) || entry.type === "Directory") return;
+-			if (!FILE_TYPES.has(entry.type)) {
+-				fail(/* @__PURE__ */ new Error(`the archive holds ${path} as a ${entry.type}, not a regular file`));
+-				return;
+-			}
+-			if (seen.has(path)) {
+-				fail(/* @__PURE__ */ new Error(`the archive holds ${path} twice`));
++			if (rest.length === 0 || !isKept(selection, path) || entry.type === "Directory") {
++				entry.ignore = true;
+ 				return;
+ 			}
++			if (!FILE_TYPES.has(entry.type)) throw new Error(`the archive holds ${path} as a ${entry.type}, not a regular file`);
++			if (seen.has(path)) throw new Error(`the archive holds ${path} twice`);
+ 			seen.add(path);
+ 			bytes += entry.size;
+-			if (bytes > maxBytes) {
+-				fail(/* @__PURE__ */ new Error(`the kept files of the archive exceed ${String(maxBytes)} bytes`));
+-				return;
+-			}
+-			const chunks = [];
+-			entry.on("data", (chunk) => {
+-				chunks.push(chunk);
+-			});
+-			entry.on("end", () => {
+-				files.set(path, Buffer.concat(chunks));
+-			});
++			if (bytes > maxBytes) throw new Error(`the kept files of the archive exceed ${String(maxBytes)} bytes`);
++			current = {
++				path,
++				chunks: []
++			};
++		} else if (event.type === "body") {
++			if (current !== void 0) current.chunks.push(Buffer.from(event.data));
++		} else if (event.type === "entryEnd" && current !== void 0) {
++			files.set(current.path, Buffer.concat(current.chunks));
++			current = void 0;
+ 		}
++	};
++	const input = compose(archive, createGunzip());
++	await new Promise((resolve, reject) => {
++		let done = false;
++		const fail = (error) => {
++			if (done) return;
++			done = true;
++			input.destroy();
++			reject(error);
++		};
++		input.on("data", (chunk) => {
++			try {
++				parser.push(chunk);
++				let event;
++				while ((event = parser.next()) !== void 0) onEvent(event);
++			} catch (error) {
++				fail(error);
++			}
++		});
++		input.on("error", fail);
++		input.on("end", () => {
++			if (done) return;
++			try {
++				parser.end();
++				let event;
++				while ((event = parser.next()) !== void 0) onEvent(event);
++				done = true;
++				resolve();
++			} catch (error) {
++				fail(error);
++			}
++		});
+ 	});
+-	try {
+-		await pipeline(archive, parser);
+-	} catch (error) {
+-		throw failure ?? error;
+-	}
+ 	if (!files.has(selection.license)) throw new Error(`the archive holds no ${selection.license}`);
+ 	return files;
+ }
++
+ /**
+ * Digest files by their sorted paths and their contents; the digest covers the files, not the archive bytes, which a
+ * host may compress differently.
+diff --git a/src/archive.ts b/src/archive.ts
+--- a/src/archive.ts
++++ b/src/archive.ts
+@@ -3,8 +3,9 @@
+ import { createHash } from 'node:crypto'
+ import { mkdir, writeFile } from 'node:fs/promises'
+ import { dirname, join } from 'node:path'
+-import { Readable } from 'node:stream'
+-import { pipeline } from 'node:stream/promises'
++import { compose, Readable } from 'node:stream'
++import { createGunzip } from 'node:zlib'
++import type { ParseEvent } from 'tar'
+ import type { ReadableStream } from 'node:stream/web'
+ import type { UpstreamSkillSelection, UpstreamSkillSet } from './types.ts'
+ 
+@@ -32,54 +33,78 @@
+   const seen = new Set<string>()
+   let root: string | undefined
+   let bytes = 0
+-  let failure: Error | undefined
+-  const fail = (error: Error): void => {
+-    failure ??= error
+-    archive.destroy(failure)
+-  }
++  let current: { path: string; chunks: Buffer[] } | undefined
+   // Loaded at the first download: the experimental Web preview's browser worker cannot evaluate node-tar, and the Service loads there.
+-  const { t: list } = await import('tar')
+-  const parser = list({
+-    strict: true,
+-    onReadEntry: (entry) => {
+-      if (failure !== undefined) return
++  const { Parser } = await import('tar')
++  const parser = new Parser({ strict: true })
++  const onEvent = (event: ParseEvent): void => {
++    if (event.type === 'entry') {
++      const entry = event.entry
+       const segments = entry.path.replace(/\/$/u, '').split('/')
+       if (segments.some(segment => segment === '' || segment === '.' || segment === '..' || segment.includes('\\'))) {
+-        fail(new Error(`the archive holds the unsafe path ${entry.path}`))
+-        return
++        throw new Error(`the archive holds the unsafe path ${entry.path}`)
+       }
+       const [top, ...rest] = segments
+       root ??= top
+       if (top !== root) {
+-        fail(new Error(`the archive holds ${entry.path} outside its top-level directory ${String(root)}`))
+-        return
++        throw new Error(`the archive holds ${entry.path} outside its top-level directory ${String(root)}`)
+       }
+       const path = rest.join('/')
+-      if (rest.length === 0 || !isKept(selection, path) || entry.type === 'Directory') return
+-      if (!FILE_TYPES.has(entry.type)) {
+-        fail(new Error(`the archive holds ${path} as a ${entry.type}, not a regular file`))
++      if (rest.length === 0 || !isKept(selection, path) || entry.type === 'Directory') {
++        entry.ignore = true
+         return
+       }
++      if (!FILE_TYPES.has(entry.type)) {
++        throw new Error(`the archive holds ${path} as a ${entry.type}, not a regular file`)
++      }
+       if (seen.has(path)) {
+-        fail(new Error(`the archive holds ${path} twice`))
+-        return
++        throw new Error(`the archive holds ${path} twice`)
+       }
+       seen.add(path)
+       bytes += entry.size
+       if (bytes > maxBytes) {
+-        fail(new Error(`the kept files of the archive exceed ${String(maxBytes)} bytes`))
+-        return
++        throw new Error(`the kept files of the archive exceed ${String(maxBytes)} bytes`)
+       }
+-      const chunks: Buffer[] = []
+-      entry.on('data', (chunk: Buffer) => { chunks.push(chunk) })
+-      entry.on('end', () => { files.set(path, Buffer.concat(chunks)) })
+-    },
+-  })
+-  try {
+-    await pipeline(archive, parser)
+-  } catch (error) {
+-    throw failure ?? error
++      current = { path, chunks: [] }
++    } else if (event.type === 'body') {
++      if (current !== undefined) current.chunks.push(Buffer.from(event.data))
++    } else if (event.type === 'entryEnd' && current !== undefined) {
++      files.set(current.path, Buffer.concat(current.chunks))
++      current = undefined
++    }
+   }
++  const input: Readable = compose(archive, createGunzip())
++  await new Promise<void>((resolve, reject) => {
++    let done = false
++    const fail = (error: unknown): void => {
++      if (done) return
++      done = true
++      input.destroy()
++      reject(error)
++    }
++    input.on('data', (chunk: Buffer) => {
++      try {
++        parser.push(chunk)
++        let event: ParseEvent | undefined
++        while ((event = parser.next()) !== undefined) onEvent(event)
++      } catch (error) {
++        fail(error)
++      }
++    })
++    input.on('error', fail)
++    input.on('end', () => {
++      if (done) return
++      try {
++        parser.end()
++        let event: ParseEvent | undefined
++        while ((event = parser.next()) !== undefined) onEvent(event)
++        done = true
++        resolve()
++      } catch (error) {
++        fail(error)
++      }
++    })
++  })
+   if (!files.has(selection.license)) throw new Error(`the archive holds no ${selection.license}`)
+   return files
+ }
