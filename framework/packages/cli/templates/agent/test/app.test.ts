@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
@@ -71,7 +71,10 @@ test('answers health checks and 404 for unknown paths', () =>
     await missing.body?.cancel()
   }))
 
-test('the frame mounts the same app under /app; the app on its own server keeps its old URLs', async () => {
+const hasFrame = existsSync(new URL('../src/frame.ts', import.meta.url))
+test('the frame mounts the same app under /app; the app on its own server keeps its old URLs', {
+  skip: !hasFrame,
+}, async () => {
   // Standalone (production, `npm start`): the public URLs do not move.
   await withApp(async (app) => {
     for (const path of ['/', '/about', '/health']) {
@@ -81,7 +84,8 @@ test('the frame mounts the same app under /app; the app on its own server keeps 
     }
   })
   // The frame composes the same blend.yaml rows at the one prefix the app names; src/frame.ts only claims that prefix on the frame's web server.
-  const frame = await import('../src/frame.ts')
+  const frameFile = '../src/frame.ts'
+  const frame = (await import(frameFile)) as { inject: readonly string[] }
   assert.deepEqual([...frame.inject], ['routerHttp'])
   await withApp(
     async (app) => {

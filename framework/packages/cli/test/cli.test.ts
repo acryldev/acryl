@@ -530,6 +530,21 @@ describe('init', () => {
     expect(session.installed).toEqual([])
   })
 
+  it('a CORE app carries only CORE files: no frame/ folder, no src/frame.ts, and an AGENTS.md that does not speak of the frame', async () => {
+    const session = fakeIo()
+    expect(
+      await runCli(['init', 'core-only', '--template', 'blank', '--bare', '-y'], session.io),
+    ).toBe(0)
+    const dir = join(scratch, 'core-only')
+    expect(existsSync(join(dir, 'frame'))).toBe(false)
+    expect(existsSync(join(dir, 'src', 'frame.ts'))).toBe(false)
+    const agents = readFileSync(join(dir, 'AGENTS.md'), 'utf8')
+    expect(agents).not.toMatch(
+      /src\/frame\.ts|\bACRYL frame\b|\bframe\/|\bframe (?:close|open|toggle|settings|build|preview)\b/u,
+    )
+    expect(agents).toContain('ACRYL CORE')
+  })
+
   it('copies the template named on the terminal, and refuses an unknown one', async () => {
     const unknown = fakeIo({ answers: ['', 'wiki', 'n'] })
     expect(await runCli(['init', 'nope'], unknown.io)).toBe(2)

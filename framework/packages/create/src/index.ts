@@ -8,6 +8,7 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -510,6 +511,11 @@ async function createFromSource(
           join(staged, 'blend.lock.json'),
           ownLock(readFileSync(join(staged, 'blend.lock.json'), 'utf8'), manifestText, name),
         )
+    }
+    // A CORE (or bare) app carries only CORE's files: no frame folder and no frame entry row.
+    if (!framed) {
+      rmSync(join(staged, 'frame'), { recursive: true, force: true })
+      rmSync(join(staged, 'src', 'frame.ts'), { force: true })
     }
     if (!existsSync(join(staged, 'AGENTS.md')))
       writeFileSync(

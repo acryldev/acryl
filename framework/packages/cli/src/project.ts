@@ -303,8 +303,9 @@ export function writeAgentFiles(
   templateDir: string,
   target: string,
   name: string,
+  bare = false,
 ): string[] {
-  const core = readFileSync(join(sharedDir, 'AGENTS.core.md'), 'utf8')
+  const core = readFileSync(join(sharedDir, bare ? 'AGENTS.core-app.md' : 'AGENTS.core.md'), 'utf8')
   const own = existsSync(join(templateDir, 'AGENTS.md'))
     ? readFileSync(join(templateDir, 'AGENTS.md'), 'utf8')
     : ''

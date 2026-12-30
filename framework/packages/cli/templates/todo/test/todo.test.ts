@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
@@ -184,37 +184,45 @@ test('serves the page, and streams the list: now, and again on every change', ()
     }),
   ))
 
-test('the frame mounts the same app at /app; the app on its own server keeps /todo', () =>
-  withHome((home) =>
-    withApp(
-      home,
-      async (app) => {
-        // The frame row claims the app's prefix on the host's web server; the app's own rows mount it there.
-        const frame = await import('../src/frame.ts')
-        assert.deepEqual([...frame.inject].sort(), ['routerHttp'])
-        assert.equal(FRAME_MOUNT_PREFIX, '/app')
-        const page = await app.root.router.request(FRAME_MOUNT_PREFIX)
-        assert.equal(page.status, 200)
-        const html = await page.text()
-        assert.match(html, /<title>Todo<\/title>/)
-        // The page writes every URL from the prefix it is mounted at.
-        assert.match(html, new RegExp(`const base = "${FRAME_MOUNT_PREFIX}"`, 'u'))
-        assert.deepEqual(await (await send(app, 'GET', `${FRAME_MOUNT_PREFIX}/api`)).json(), [])
-        const created = await send(app, 'POST', `${FRAME_MOUNT_PREFIX}/api`, { title: 'framed' })
-        assert.equal(created.status, 201)
-        const list = (await (await send(app, 'GET', `${FRAME_MOUNT_PREFIX}/api`)).json()) as Array<{
-          title: string
-        }>
-        assert.deepEqual(
-          list.map((todo) => todo.title),
-          ['framed'],
-        )
-        // The standalone URLs did not move: the app still answers under /todo on its own server.
-        assert.equal((await send(app, 'GET', '/todo')).status, 404)
-      },
-      { prefix: FRAME_MOUNT_PREFIX },
+const hasFrame = existsSync(new URL('../src/frame.ts', import.meta.url))
+test(
+  'the frame mounts the same app at /app; the app on its own server keeps /todo',
+  { skip: !hasFrame },
+  () =>
+    withHome((home) =>
+      withApp(
+        home,
+        async (app) => {
+          // The frame row claims the app's prefix on the host's web server; the app's own rows mount it there.
+          const frameFile = '../src/frame.ts'
+          const frame = (await import(frameFile)) as { inject: readonly string[] }
+          assert.deepEqual([...frame.inject].sort(), ['routerHttp'])
+          assert.equal(FRAME_MOUNT_PREFIX, '/app')
+          const page = await app.root.router.request(FRAME_MOUNT_PREFIX)
+          assert.equal(page.status, 200)
+          const html = await page.text()
+          assert.match(html, /<title>Todo<\/title>/)
+          // The page writes every URL from the prefix it is mounted at.
+          assert.match(html, new RegExp(`const base = "${FRAME_MOUNT_PREFIX}"`, 'u'))
+          assert.deepEqual(await (await send(app, 'GET', `${FRAME_MOUNT_PREFIX}/api`)).json(), [])
+          const created = await send(app, 'POST', `${FRAME_MOUNT_PREFIX}/api`, { title: 'framed' })
+          assert.equal(created.status, 201)
+          const list = (await (
+            await send(app, 'GET', `${FRAME_MOUNT_PREFIX}/api`)
+          ).json()) as Array<{
+            title: string
+          }>
+          assert.deepEqual(
+            list.map((todo) => todo.title),
+            ['framed'],
+          )
+          // The standalone URLs did not move: the app still answers under /todo on its own server.
+          assert.equal((await send(app, 'GET', '/todo')).status, 404)
+        },
+        { prefix: FRAME_MOUNT_PREFIX },
+      ),
     ),
-  ))
+)
 
 test('the manifest decides what is mounted', () => {
   // The template's rows, in their order; a feature's row (plugins/<name>/) may sit between them.

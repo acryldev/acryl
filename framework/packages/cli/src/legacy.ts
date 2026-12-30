@@ -184,11 +184,26 @@ export function releasedRange(): string {
  * Which template made this app: the template whose released (or current) scaffold files the app matches most. Undefined when none matches: the app's
  * scaffold was edited, or a release that shipped no template made it, and the upgrade leaves it alone.
  */
+/** Every file of the current template, relative to its folder (``template.json`` is not copied into an app). */
+function templateFiles(template: Template): string[] {
+  const root = templateDir(template)
+  const files: string[] = []
+  const visit = (dir: string, prefix: string): void => {
+    for (const entry of readdirSync(dir)) {
+      if (entry === 'node_modules' || entry === 'template.json') continue
+      const path = join(dir, entry)
+      if (statSync(path).isDirectory()) visit(path, `${prefix}${entry}/`)
+      else files.push(`${prefix}${entry}`)
+    }
+  }
+  if (existsSync(root)) visit(root, '')
+  return files
+}
+
 export function identifyTemplate(appDir: string, name: string): Template | undefined {
   let best: { template: Template; score: number } | undefined
   for (const template of TEMPLATES) {
     const variants = legacyVariants(template)
-    if (variants.length === 0) continue
     let score = 0
     for (const variant of variants) {
       let matches = 0
@@ -196,9 +211,10 @@ export function identifyTemplate(appDir: string, name: string): Template | undef
         if (read(join(appDir, file)) === text.replaceAll(PLACEHOLDER, name)) matches += 1
       score = Math.max(score, matches)
     }
-    // An app already upgraded (or scaffolded by this version) matches the current template instead.
+    // An app already upgraded (or scaffolded by this version) matches the current template instead. Its files are compared too: on day 0
+    // there are no released variants, and a CORE app has no src/frame.ts or the full AGENTS.md, but its own scaffold still names its template.
     let current = 0
-    for (const file of legacyScaffold(template)) {
+    for (const file of new Set([...legacyScaffold(template), ...templateFiles(template)])) {
       const text = templateText(template, file, name)
       if (text !== undefined && read(join(appDir, file)) === text) current += 1
     }

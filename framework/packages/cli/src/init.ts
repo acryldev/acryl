@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { frameProfileForInit, frameProfileInput } from './frame-release'
@@ -159,10 +159,19 @@ export async function init(options: InitOptions, io: Io): Promise<number> {
   const install =
     options.install ?? (ask ? yes(await ask('Install dependencies with npm now? (y/N): ')) : false)
 
+  const specs = frameProfileForInit(options.desktop)
+  // A plain (CORE) app carries only CORE's files: no frame rows, no generated frame layer, and an AGENTS.md that does not speak of the frame.
+  // ACRYLBLENDS_FRAME_PACKAGES with a checkout's specs still scaffolds the frame around a bare app, for the frame gates.
+  const core = !options.desktop && specs === undefined
   let files: string[]
   try {
     files = copyTemplate(templateDir(template), directory, name)
-    files.push(...writeAgentFiles(sharedDir(), templateDir(template), directory, name))
+    if (core) {
+      rmSync(join(directory, 'frame'), { recursive: true, force: true })
+      rmSync(join(directory, 'src', 'frame.ts'), { force: true })
+      files = files.filter((file) => file !== 'src/frame.ts' && !file.startsWith('frame/'))
+    }
+    files.push(...writeAgentFiles(sharedDir(), templateDir(template), directory, name, core))
     files.push(...copyFrameworkDocs(frameworkDocsRoot(), directory))
   } catch (error) {
     if (!(error instanceof TargetNotEmptyError)) throw error
@@ -199,7 +208,6 @@ export async function init(options: InitOptions, io: Io): Promise<number> {
   }
   const frameRow = frame.rows
   if (frameRow.length > 0) {
-    const specs = frameProfileForInit(options.desktop)
     if (specs === undefined) {
       const why = options.desktop
         ? 'ACRYLBLENDS_FRAME_PACKAGES is none'
@@ -209,6 +217,10 @@ export async function init(options: InitOptions, io: Io): Promise<number> {
       const wrote = applyIdeProfile(directory, frameProfileInput(specs, name, frameRow))
       io.stdout.write(`frame: wrote ${wrote.written.join(', ') || 'nothing (already right)'}\n`)
     }
+  } else if (!options.desktop) {
+    io.stdout.write(
+      'note: this app runs on the framework alone; init --desktop puts it inside the ACRYL frame\n',
+    )
   }
   const desktopPath = options.desktop ? readTemplateDesktopPath(templateDir(template)) : undefined
   if (desktopPath !== undefined) writeDesktopPath(directory, desktopPath)
