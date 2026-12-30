@@ -54,7 +54,8 @@ export function apply(ctx: ClientContext): void {
 
   ctx.effect(() => {
     const detachInput = clock.attach(document)
-    const channel = new PageChannel(driver, { windowId, focused, base: CHANNEL_BASE })
+    // The Host serves this channel as an event stream only; trying a WebSocket first logs a 404.
+    const channel = new PageChannel(driver, { windowId, focused, base: CHANNEL_BASE, transport: 'stream' })
     const reportFocus = (): void => { channel.reportFocus(focused()) }
     window.addEventListener('focus', reportFocus)
     window.addEventListener('blur', reportFocus)
