@@ -105,7 +105,10 @@ async function boot(config: driverPty.DriverPtyConfig, mountPanel = true) {
   const token = mountPanel
     ? (
         (await (
-          await app.router.request(`${base}/api/agent-panel/session`, { method: 'POST', headers: OWN })
+          await app.router.request(`${base}/api/agent-panel/session`, {
+            method: 'POST',
+            headers: OWN,
+          })
         ).json()) as {
           token: string
         }

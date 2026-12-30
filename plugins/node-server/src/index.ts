@@ -196,10 +196,10 @@ export class NodeServer extends Service {
         const header = (name: string): string | undefined => { const value = incoming.headers[name]; return Array.isArray(value) ? value[0] : value }
         const policyMethod = (incoming.method ?? 'GET').toUpperCase()
         const policyPath = pathnameOf(incoming.url)
-        const policyConnection: ConnectionInfo = { remoteAddress: incoming.socket.remoteAddress, localPort: incoming.socket.localPort }
+        const policyConnection: ConnectionInfo = { remoteAddress: incoming.socket.remoteAddress, localPort: incoming.socket.localPort, localAddress: incoming.socket.localAddress }
         const decision = checkRequestPolicy(
           { method: policyMethod, pathname: policyPath, header, connection: policyConnection },
-          { allowedHosts: this.allowedHosts, isOpen: (method, pathname) => router.isOpenRoute(method, pathname) || this.rawOpen(pathname) },
+          { allowedHosts: this.allowedHosts, isOpen: (method, pathname) => this.isOpenForRequest(method, pathname, false) },
         )
         if (!decision.ok) return policyRefusalResponse(decision, header)
         // A raw route owns the node response: start it and return the sentinel synchronously, so the adapter (which checks the
@@ -231,7 +231,7 @@ export class NodeServer extends Service {
           // otherwise claim, and sends the app's own sub-resources to the router so a raw prefix cannot answer for the app): its answer is the request's.
           if (this.gates.length > 0) {
             const requestLike = request as unknown as Request
-            const connection: ConnectionInfo = { remoteAddress: incoming.socket.remoteAddress, localPort: incoming.socket.localPort }
+            const connection: ConnectionInfo = { remoteAddress: incoming.socket.remoteAddress, localPort: incoming.socket.localPort, localAddress: incoming.socket.localAddress }
             for (const gate of this.gates) {
               const answer = gate.handler(requestLike, connection)
               if (answer !== undefined) return deliver(answer)
@@ -254,6 +254,7 @@ export class NodeServer extends Service {
           const response = router.fetch(new AdapterRequest(request), {
             remoteAddress: incoming.socket.remoteAddress,
             localPort: incoming.socket.localPort,
+            localAddress: incoming.socket.localAddress,
           })
           const answered = watching ? response.then(value => filterWatcherResponse(incoming.url ?? '/', value)) : response
           return this.timing
@@ -286,10 +287,10 @@ export class NodeServer extends Service {
           method: (request.method ?? 'GET').toUpperCase(),
           pathname: pathnameOf(request.url),
           header: upgradeHeader,
-          connection: { remoteAddress: request.socket.remoteAddress, localPort: request.socket.localPort },
+          connection: { remoteAddress: request.socket.remoteAddress, localPort: request.socket.localPort, localAddress: request.socket.localAddress },
           upgrade: true,
         },
-        { allowedHosts: this.allowedHosts, isOpen: (method, pathname) => this.rawOpen(pathname) || this.router.isOpenRoute(method, pathname) },
+        { allowedHosts: this.allowedHosts, isOpen: (method, pathname) => this.isOpenForRequest(method, pathname, true) },
       )
       if (!upgradeDecision.ok) {
         ;(request as RawUpgradeRequest)[RAW_UPGRADE_HANDLED] = true
@@ -485,16 +486,29 @@ export class NodeServer extends Service {
     }
   }
 
-  /** Whether a raw registration at this pathname opted out of the request policy. */
-  private rawOpen(pathname: string): boolean {
-    for (const entry of this.rawInfo.values()) {
-      if (entry.open !== true) continue
-      if (entry.kind === 'raw-exact' && entry.path === pathname) return true
-      if (entry.kind === 'raw-prefix' && (pathname === entry.path || pathname.startsWith(`${entry.path}/`))) return true
-      if (entry.kind === 'raw-upgrade' && entry.path === pathname) return true
+  /**
+   * Whether the registration that will serve this request opted out with a reason. Raw routes win over the router (the dispatch order): the exact
+   * raw path, else the longest raw prefix, decides; an opened raw prefix never opens its own exact path and raw HTTP and upgrade paths never open
+   * each other. An encoded, backslash or dot-segment path is closed (when unsure, closed).
+   */
+  private isOpenForRequest(method: string, pathname: string, upgrade: boolean): boolean {
+    const unsafe = pathname === '' || pathname.includes('%') || pathname.includes('\\') || pathname.includes('\0') || pathname.includes('//')
+      || pathname.split('/').some(part => part === '.' || part === '..')
+    if (upgrade) {
+      if (!this.rawUpgrades.has(pathname)) return this.router.isOpenRoute(method, pathname)
+      return !unsafe && this.rawInfo.get(`upgrade:${pathname}`)?.open === true
     }
-    return false
+    if (unsafe) return false
+    const exact = this.rawExact.get(pathname)
+    if (exact !== undefined) return this.rawInfo.get(`exact:${pathname}`)?.open === true
+    let prefix: string | undefined
+    for (const candidate of this.rawPrefix.keys()) {
+      if ((pathname === candidate || pathname.startsWith(`${candidate}/`)) && (prefix === undefined || candidate.length > prefix.length)) prefix = candidate
+    }
+    if (prefix !== undefined) return this.rawInfo.get(`prefix:${prefix}`)?.open === true
+    return this.router.isOpenRoute(method, pathname)
   }
+
 
   /** The raw handler for a request: an exact path first, then the longest matching prefix. */
   private rawFor(incoming: IncomingMessage): RawRoute['handler'] | undefined {

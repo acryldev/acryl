@@ -567,10 +567,9 @@ describe('community market Host routes', () => {
         key: DSH_1024STORE_KEY,
       }, 'http://attacker.example')
 
-      expect(response.status).toBe(405)
-      await expect(response.json()).resolves.toEqual({
-        error: 'source changes require a local same-origin POST',
-      })
+      // The server's request policy refuses another site's change before the Market's own route guard sees it.
+      expect(response.status).toBe(403)
+      await expect(response.json()).resolves.toMatchObject({ code: 'origin' })
       const state = await readRoute(server, marketRoutes.state)
       await expect(state.json()).resolves.toMatchObject({ sources: [] })
     } finally {

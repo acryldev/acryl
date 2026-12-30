@@ -358,8 +358,10 @@ COPY --from=builder --chown=acrylblends:nodejs /app/dist /app/dist
 COPY --from=builder --chown=acrylblends:nodejs /app/package.json /app/package.json
 
 USER acrylblends
-ENV HOST=0.0.0.0
+ENV HOST=0.0.0.0 ACRYL_ALLOWED_HOSTS=localhost:3000,127.0.0.1:3000
 EXPOSE 3000
 
 CMD ["node", "/app/dist/index.js"]
 ```
+
+`ACRYL_ALLOWED_HOSTS` lists the exact names and ports visitors use in their browser (`docker run -p 3000:3000` gives `Host: localhost:3000`); set it to your public name and port, or set `ACRYL_PUBLIC_ORIGIN` and `ACRYL_TRUSTED_PROXY` behind a reverse proxy. See [who sets what](../guides/network-access.md).

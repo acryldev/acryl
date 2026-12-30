@@ -78,3 +78,4 @@ Putting the app on `0.0.0.0` makes it reachable by anyone who can reach the mach
 2. With the `agent` template, leave `ACRYL_PRODUCTION_KEEP` unset (1.0.1 and later), or remove the agent rows. With the `chat` template, set `CHAT_ACCESS_TOKEN` (1.0.2 and later) or put your own login in front.
 3. Do not set `allowInProduction` on the door unless the host is a single-user desktop app.
 4. Keep `ACRYL_DOOR=off` in any environment where an agent should not be able to see the page.
+5. Reached by anything other than `127.0.0.1`, `localhost` or `[::1]` (a reverse proxy, Docker, a LAN name, an embed or a cross-site API): see [who sets what](network-access.md).

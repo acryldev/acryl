@@ -34,8 +34,14 @@ const decide = (over: Partial<PolicyRequest> & { headers?: Record<string, string
 }
 
 describe('safe by default: the request policy', () => {
-  it('lets an in-process call and the app\'s own loopback page through', () => {
-    expect(checkRequestPolicy({ method: 'GET', pathname: '/', header: () => undefined, connection: {} }, { allowedHosts: [] })).toEqual({ ok: true })
+  it('lets an in-process call (said explicitly) and the app\'s own loopback page through', () => {
+    expect(checkRequestPolicy({ method: 'GET', pathname: '/', header: () => undefined, connection: { inProcess: true } }, { allowedHosts: [] })).toEqual({ ok: true })
+    // Empty facts without the marker are a listener whose socket is gone: refused, even with a foreign Host and Origin.
+    const lost = checkRequestPolicy(
+      { method: 'POST', pathname: '/', header: name => (name === 'host' ? 'evil.example' : name === 'origin' ? 'http://evil.example' : undefined), connection: {} },
+      { allowedHosts: [] },
+    )
+    expect(lost.ok).toBe(false)
     expect(decide().ok).toBe(true)
     expect(decide({ method: 'POST' }).ok).toBe(true)
     expect(decide({ method: 'POST', headers: { origin: `http://${HOST}` } }).ok).toBe(true)
@@ -55,7 +61,12 @@ describe('safe by default: the request policy', () => {
     expect(decide({ headers: { host: `127.0.0.1:${String(PORT + 1)}` } }).ok).toBe(false)
     const peer = decide({ connection: { remoteAddress: '192.168.1.5', localPort: PORT } })
     expect(peer.ok).toBe(false)
-    if (!peer.ok) expect(peer.code).toBe('peer')
+    if (!peer.ok) {
+      expect(peer.code).toBe('peer')
+      // docker run -p: peer 172.17.0.1, Host localhost:3000. The hint names the setting.
+      expect(peer.message).toContain('ACRYL_ALLOWED_HOSTS')
+    }
+    expect(decide({ headers: { host: 'localhost:3000' }, connection: { remoteAddress: '172.17.0.1', localPort: 3000 } }).ok).toBe(false)
     expect(decide({ headers: { host: '' } }).ok).toBe(false)
   })
 
@@ -111,6 +122,16 @@ describe('safe by default: the request policy', () => {
     expect(decide({ headers: { host: 'mybox.local:8080' }, connection: docker }).ok).toBe(false)
     // A cross-site frame from an allowed host name is still refused.
     expect(decide({ headers: { host: 'mybox.local:8080', 'sec-fetch-site': 'cross-site', 'sec-fetch-dest': 'iframe' }, connection: docker, allowedHosts: ['mybox.local:8080'] }).ok).toBe(false)
+    // Browsers leave out 443 and 80: name:443 matches Host name (and name:443), name:80 matches Host name (and name:80).
+    const web: ConnectionInfo = { remoteAddress: '192.168.1.20', localPort: PORT }
+    expect(decide({ headers: { host: 'mac.tail1.ts.net' }, connection: web, allowedHosts: ['mac.tail1.ts.net:443'] }).ok).toBe(true)
+    expect(decide({ headers: { host: 'mac.tail1.ts.net:443' }, connection: web, allowedHosts: ['mac.tail1.ts.net:443'] }).ok).toBe(true)
+    expect(decide({ method: 'POST', headers: { host: 'mac.tail1.ts.net', origin: 'https://mac.tail1.ts.net' }, connection: web, allowedHosts: ['mac.tail1.ts.net:443'] }).ok).toBe(true)
+    expect(decide({ method: 'POST', headers: { host: 'mac.tail1.ts.net', origin: 'http://mac.tail1.ts.net' }, connection: web, allowedHosts: ['mac.tail1.ts.net:443'] }).ok).toBe(false)
+    expect(decide({ headers: { host: 'nas.local' }, connection: web, allowedHosts: ['nas.local:80'] }).ok).toBe(true)
+    expect(decide({ method: 'POST', headers: { host: 'nas.local', origin: 'http://nas.local' }, connection: web, allowedHosts: ['nas.local:80'] }).ok).toBe(true)
+    expect(decide({ headers: { host: 'mac.tail1.ts.net' }, connection: web, allowedHosts: ['mac.tail1.ts.net:80'] }).ok).toBe(true)
+    expect(decide({ headers: { host: 'other.ts.net' }, connection: web, allowedHosts: ['mac.tail1.ts.net:443'] }).ok).toBe(false)
   })
 
   it('lets the trusted front\'s public origin through and refuses anything else', () => {
@@ -128,6 +149,49 @@ describe('safe by default: the request policy', () => {
     // A link from another site to the public origin is a top-level GET navigation: allowed.
     expect(go({ 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }).ok).toBe(true)
     expect(go({ 'sec-fetch-site': 'cross-site', 'sec-fetch-dest': 'iframe' }).ok).toBe(false)
+  })
+
+  it('lets the trusted front call the box directly: loopback Host or the box\'s own local address, real local port, Origin absent or the public origin', () => {
+    const front = { origin: 'https://a1b2.example.test', proxies: ['10.200.0.1'] }
+    const via: ConnectionInfo = { remoteAddress: '10.200.0.1', localPort: PORT, localAddress: '10.200.0.7' }
+    const options = { allowedHosts: [], front }
+    const go = (headers: Record<string, string>, method = 'GET', connection: ConnectionInfo = via) =>
+      checkRequestPolicy({ method, pathname: '/', header: name => headers[name], connection }, options)
+    // brokerProxy: Host 127.0.0.1:<app port>
+    expect(go({ host: HOST }).ok).toBe(true)
+    expect(go({ host: HOST, origin: 'https://a1b2.example.test' }, 'POST').ok).toBe(true)
+    expect(go({ host: `localhost:${String(PORT)}` }).ok).toBe(true)
+    // preview proxy and levels: Host <box ip>:<app port>
+    expect(go({ host: `10.200.0.7:${String(PORT)}` }).ok).toBe(true)
+    expect(go({ host: `10.200.0.7:${String(PORT)}`, origin: 'https://a1b2.example.test' }, 'POST').ok).toBe(true)
+    // Origin rules as before: absent or the public origin; another origin or null refused.
+    expect(go({ host: HOST, origin: 'https://evil.test' }, 'POST').ok).toBe(false)
+    expect(go({ host: HOST, origin: 'null' }, 'POST').ok).toBe(false)
+    expect(go({ host: `http://${HOST}`, origin: `http://${HOST}` }, 'POST').ok).toBe(false)
+    // Only the real local port and only the box's own address (or loopback).
+    expect(go({ host: `127.0.0.1:${String(PORT + 1)}` }).ok).toBe(false)
+    expect(go({ host: `10.200.0.8:${String(PORT)}` }).ok).toBe(false)
+    expect(go({ host: `10.200.0.7:${String(PORT)}` }, 'GET', { ...via, localAddress: undefined }).ok).toBe(false)
+    // The peer must be exactly one of the configured proxies.
+    expect(go({ host: HOST }, 'GET', { ...via, remoteAddress: '10.200.0.2' }).ok).toBe(false)
+    // A cross-site frame from the proxy peer is still refused.
+    expect(go({ host: HOST, 'sec-fetch-site': 'cross-site', 'sec-fetch-dest': 'iframe' }).ok).toBe(false)
+  })
+
+  it('an OPTIONS preflight passes when the route for Access-Control-Request-Method and path opted out; otherwise refused', () => {
+    const options = { allowedHosts: [], front: undefined, isOpen: (method: string, path: string) => method === 'POST' && path === '/hook' }
+    const call = (headers: Record<string, string>) => checkRequestPolicy(
+      { method: 'OPTIONS', pathname: '/hook', header: name => headers[name], connection: { remoteAddress: '192.168.1.9', localPort: PORT } },
+      options,
+    )
+    const preflight = { host: 'evil.example', origin: 'https://partner.example', 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'cors', 'access-control-request-method': 'POST' }
+    expect(call(preflight).ok).toBe(true)
+    expect(call({ ...preflight, 'access-control-request-method': 'get' }).ok).toBe(false)
+    expect(call({ ...preflight, 'access-control-request-method': undefined as unknown as string }).ok).toBe(false)
+    expect(checkRequestPolicy(
+      { method: 'OPTIONS', pathname: '/closed', header: name => ({ ...preflight, host: '127.0.0.1:43120' }[name as keyof typeof preflight]), connection: LOCAL },
+      options,
+    ).ok).toBe(false)
   })
 
   it('refuses a hosted request when the public origin and trusted proxy are not set (fail closed)', () => {
@@ -188,6 +252,17 @@ describe('safe by default: the request policy', () => {
       router.route('/app', new Acryl().post('/hooks/:id', c => c.text('id')), { open: [{ method: 'POST', path: '/hooks/:id', reason: 'partner' }] })
       expect(router.isOpenRoute('POST', '/app/hooks/42')).toBe(true)
       expect(router.isOpenRoute('POST', '/app/hooks')).toBe(false)
+      // Open GET /:name does not open a closed GET /admin, nor an encoded or dot-segment path; HEAD follows the open GET.
+      expect(router.isOpenRoute('HEAD', '/app/hooks/42')).toBe(false)
+      const pages = new Acryl().get('/:name', c => c.text('param')).get('/admin', c => c.text('admin'))
+      router.route('/', pages, { open: [{ method: 'GET', path: '/:name', reason: 'partner' }] })
+      expect(router.isOpenRoute('GET', '/anything')).toBe(true)
+      expect(router.isOpenRoute('HEAD', '/anything')).toBe(true)
+      expect(router.isOpenRoute('GET', '/admin')).toBe(false)
+      expect(router.isOpenRoute('GET', '/other')).toBe(true)
+      expect(router.isOpenRoute('GET', '/%61dmin')).toBe(false)
+      expect(router.isOpenRoute('GET', '/..%2fadmin')).toBe(false)
+      expect(router.isOpenRoute('GET', '/a/../admin')).toBe(false)
     } finally {
       await ctx.fiber.dispose()
     }

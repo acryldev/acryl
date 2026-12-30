@@ -109,7 +109,7 @@ function settingHint(): string {
   return `To reach the app through another host name or port (a published Docker port, an SSH tunnel, a private network name), add that exact name and port to ${ALLOWED_HOSTS_SETTING}.`
 }
 
-function originMatches(origin: string, kind: 'loopback' | 'front' | 'visitor' | 'host', expectedOrigin: string, host: string): boolean {
+function originMatches(origin: string, kind: 'loopback' | 'front' | 'proxy' | 'visitor' | 'host', expectedOrigin: string, host: string): boolean {
   let parsed: URL
   try {
     parsed = new URL(origin)
@@ -117,8 +117,31 @@ function originMatches(origin: string, kind: 'loopback' | 'front' | 'visitor' | 
     return false
   }
   if (origin !== parsed.origin) return false
-  if (kind === 'host') return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.host.toLowerCase() === host
+  if (kind === 'host') {
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
+    const got = parsed.host.toLowerCase()
+    if (got === host) return true
+    // A browser leaves the default port out of the Origin and the Host alike: name:443 is https://name, name:80 is http://name.
+    if (host.endsWith(':443') && parsed.protocol === 'https:' && got === host.slice(0, -4)) return true
+    return host.endsWith(':80') && parsed.protocol === 'http:' && got === host.slice(0, -3)
+  }
   return parsed.origin === expectedOrigin
+}
+
+/** Whether an ACRYL_ALLOWED_HOSTS entry names this Host: exact, or its default port (443 with https, 80 with http) left out by the browser. */
+function allowedHostMatches(host: string, entry: string): boolean {
+  if (host === entry) return true
+  if (entry.endsWith(':443') && host === entry.slice(0, -4)) return true
+  return entry.endsWith(':80') && host === entry.slice(0, -3)
+}
+
+function normalAddress(address: string): string {
+  return (address.replace(/^\[|\]$/gu, '').split('%', 1)[0] ?? '').replace(/^::ffff:/iu, '').toLowerCase()
+}
+
+function isOwnLocalAddress(hostname: string, connection: ConnectionInfo): boolean {
+  if (connection.localAddress === undefined || connection.localAddress === '') return false
+  return normalAddress(hostname) === normalAddress(connection.localAddress)
 }
 
 /**
@@ -127,14 +150,19 @@ function originMatches(origin: string, kind: 'loopback' | 'front' | 'visitor' | 
 export function checkRequestPolicy(request: PolicyRequest, options: RequestPolicyOptions = {}): PolicyDecision {
   const method = request.method.toUpperCase()
   const connection = request.connection
-  // In process (the terminal UI, a test): no socket facts at all.
-  if (connection.remoteAddress === undefined && connection.localPort === undefined && connection.visitor !== true) return { ok: true }
+  // In process must be said by the caller that really is (the terminal UI, a test); a listener whose socket facts went missing is refused below.
+  if (connection.inProcess === true) return { ok: true }
   const get = (name: string): string | undefined => request.header(name)
   if (options.isOpen?.(method, request.pathname) === true) return { ok: true }
+  // A CORS preflight (OPTIONS with Access-Control-Request-Method) for a route that opted out passes, so an open POST can be called from another site.
+  if (method === 'OPTIONS') {
+    const asked = get('access-control-request-method')?.trim().toUpperCase()
+    if (asked !== undefined && /^[A-Z][A-Z0-9_-]{0,23}$/u.test(asked) && options.isOpen?.(asked, request.pathname) === true) return { ok: true }
+  }
 
   const rawHost = get('host')?.trim()
   const host = rawHost?.toLowerCase()
-  let kind: 'loopback' | 'front' | 'visitor' | 'host'
+  let kind: 'loopback' | 'front' | 'proxy' | 'visitor' | 'host'
   let expectedOrigin: string
   let acceptedHost: string
 
@@ -154,7 +182,7 @@ export function checkRequestPolicy(request: PolicyRequest, options: RequestPolic
       acceptedHost = publicOrigin.host.toLowerCase()
     } else {
       const url = host === undefined ? undefined : parseHost(rawHost ?? '')
-      if (url === undefined || !LOOPBACK_NAMES.has(url.hostname) || (connection.localPort !== undefined && Number(url.port || '80') !== connection.localPort)) {
+      if (url === undefined || !LOOPBACK_NAMES.has(url.hostname) || connection.localPort === undefined || Number(url.port || '80') !== connection.localPort) {
         return refusal('host', `This app only answers its own address (127.0.0.1:${String(connection.localPort ?? '')}). It refused a request addressed to ${hostLine(rawHost)}.`)
       }
       kind = 'visitor'
@@ -163,12 +191,14 @@ export function checkRequestPolicy(request: PolicyRequest, options: RequestPolic
     }
   } else {
     const allowedHosts = options.allowedHosts ?? allowedHostsFromEnv()
-    if (host !== undefined && allowedHosts.includes(host)) {
+    const matchedHost = host === undefined ? undefined : allowedHosts.find(entry => allowedHostMatches(host, entry))
+    if (host !== undefined && matchedHost !== undefined) {
       const url = parseHost(rawHost ?? '')
       if (url === undefined) return refusal('host', `This app refused a request addressed to ${hostLine(rawHost)}. ${settingHint()}`)
       kind = 'host'
       expectedOrigin = ''
-      acceptedHost = host
+      // When the browser left the default port out of Host, the entry supplies it (so :443 requires https and :80 requires http).
+      acceptedHost = host === matchedHost ? host : matchedHost
     } else {
       const front = 'front' in options ? options.front : trustedFront()
       const url = host === undefined ? undefined : parseHost(rawHost ?? '')
@@ -190,8 +220,21 @@ export function checkRequestPolicy(request: PolicyRequest, options: RequestPolic
         kind = 'front'
         expectedOrigin = publicOrigin.origin
         acceptedHost = publicOrigin.host.toLowerCase()
+      } else if (
+        front !== undefined &&
+        connection.remoteAddress !== undefined &&
+        front.proxies.includes(peerAddress(connection.remoteAddress)) &&
+        url !== undefined &&
+        portMatches &&
+        (loopbackName || isOwnLocalAddress(url.hostname, connection))
+      ) {
+        // The front's own process calling the box directly (its broker, preview, readiness and levels calls): loopback Host or the box's own
+        // local address with the real local port. Origin stays the public origin's; page-only routes keep their own guard and refuse it.
+        kind = 'proxy'
+        expectedOrigin = new URL(front.origin).origin
+        acceptedHost = url.host.toLowerCase()
       } else if (url !== undefined && loopbackName && portMatches) {
-        return refusal('peer', `This app only answers this computer. It refused a request from another machine (${connection.remoteAddress ?? 'unknown address'}) that named ${hostLine(rawHost)}.`)
+        return refusal('peer', `This app only answers this computer. It refused a request from another machine (${connection.remoteAddress ?? 'unknown address'}) that named ${hostLine(rawHost)}. ${settingHint()}`)
       } else {
         const own = localPort === undefined ? 'its own address' : `its own address (127.0.0.1:${String(localPort)})`
         return refusal('host', `This app only answers ${own}. It refused a request addressed to ${hostLine(rawHost)}. ${settingHint()}`)

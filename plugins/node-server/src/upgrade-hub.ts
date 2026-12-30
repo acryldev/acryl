@@ -37,7 +37,7 @@ function loadWs(): WebSocketServerConstructor {
 
 /** The part of the router a hub calls: run a request with connection facts and the adapter's bindings. */
 export interface UpgradeRouter {
-  fetch(request: Request, connection: { remoteAddress?: string | undefined; localPort?: number | undefined }, bindings?: object): Promise<Response>
+  fetch(request: Request, connection: { remoteAddress?: string | undefined; localPort?: number | undefined; localAddress?: string | undefined }, bindings?: object): Promise<Response>
 }
 
 /** What a hub needs of a Cordis context: tying a disposer to the plugin that asked. */
@@ -85,8 +85,8 @@ export class UpgradeHub {
    */
   attach(source: UpgradeSource, router: UpgradeRouter, options: { skipWhenRawUpgrade?: boolean } = {}): void {
     const fetchCallback: FetchCallback = (request, env) => {
-      const { incoming } = env as { incoming: { socket: { remoteAddress?: string; localPort?: number } } }
-      return router.fetch(request, { remoteAddress: incoming.socket.remoteAddress, localPort: incoming.socket.localPort }, env)
+      const { incoming } = env as { incoming: { socket: { remoteAddress?: string; localPort?: number; localAddress?: string } } }
+      return router.fetch(request, { remoteAddress: incoming.socket.remoteAddress, localPort: incoming.socket.localPort, localAddress: incoming.socket.localAddress }, env)
     }
     setupWebSocket({ server: source, fetchCallback, wss: this.server, ...options })
   }

@@ -18,7 +18,7 @@ import type { ExecutionContext } from './core/context.ts'
 import { HTTPException } from './core/http-exception.ts'
 import { TrieRouter } from './core/router/trie-router/index.ts'
 import { COMPOSED_HANDLER } from './core/utils/constants.ts'
-import { mergePath } from './core/utils/url.ts'
+import { mergePath, tryDecodeURI } from './core/utils/url.ts'
 import type { ErrorHandler, H, NotFoundHandler } from './core/types.ts'
 import type { OpenRoute } from './policy.ts'
 
@@ -164,6 +164,14 @@ interface Mount {
   readonly owner: string
   readonly routes: readonly { readonly method: string; readonly path: string; readonly risk?: SharedRisk }[]
   readonly open: readonly OpenRoute[]
+  /** The route registrations that opted out, keyed `METHOD path` as the mount lists them. */
+  readonly routeOpen: ReadonlyMap<string, true>
+}
+
+interface OpenMatcherEntry {
+  readonly method: string
+  readonly path: string
+  readonly open: boolean
 }
 
 interface RouterState {
@@ -178,6 +186,8 @@ interface RouterState {
   composed: Acryl | undefined
   /** The same composition without framework mounts or wrappers, for a shared visitor listener. */
   appComposed: Acryl | undefined
+  /** Every concrete route of every mount, to resolve which registration will serve a request for an opt-out. */
+  openMatcher: TrieRouter<OpenMatcherEntry> | undefined
   closing: boolean
 }
 
@@ -209,7 +219,7 @@ async function drain(tasks: readonly Promise<unknown>[]): Promise<void> {
 
 export class Router extends Service {
   /** Everything that changes after construction, kept in one object so the service's live state is in one place. */
-  private readonly state: RouterState = { mounts: new Set(), supportMounts: new Set(), wrappers: new Set(), errorHandler: undefined, notFoundHandler: undefined, composed: undefined, appComposed: undefined, closing: false }
+  private readonly state: RouterState = { mounts: new Set(), supportMounts: new Set(), wrappers: new Set(), errorHandler: undefined, notFoundHandler: undefined, composed: undefined, appComposed: undefined, openMatcher: undefined, closing: false }
   private readonly flights = new Set<Flight>()
   /** The flight of each request the router dispatched, keyed by the request its handlers see as `c.req.raw`. */
   private readonly flightOf = new WeakMap<Request, Flight>()
@@ -253,6 +263,7 @@ export class Router extends Service {
     this.state.mounts.add(mount)
     this.state.composed = undefined
     this.state.appComposed = undefined
+    this.state.openMatcher = undefined
     // Removing a mount ends the requests its code is still serving: they get the grace to finish first (a save being written when its plugin unloads,
     // or when the whole app stops and every plugin unloads together, must not be cut), and only then are their signals aborted, their bodies cancelled
     // and their settle awaited, so nothing a plugin started outlives it by more than that bounded grace.
@@ -260,6 +271,7 @@ export class Router extends Service {
       if (!this.state.mounts.delete(mount)) return Promise.resolve()
       this.state.composed = undefined
       this.state.appComposed = undefined
+      this.state.openMatcher = undefined
       return this.drainFlights(
         [...this.flights].filter(flight => (flight.running.get(mount) ?? 0) > 0 || flight.producer === mount),
         `removing ${path}`,
@@ -286,9 +298,11 @@ export class Router extends Service {
     const mount = this.snapshot(path, app, true, true, caller)
     this.state.supportMounts.add(mount)
     this.state.appComposed = undefined
+    this.state.openMatcher = undefined
     const remove = (): Promise<void> => {
       if (!this.state.supportMounts.delete(mount)) return Promise.resolve()
       this.state.appComposed = undefined
+      this.state.openMatcher = undefined
       return this.drainFlights(
         [...this.flights].filter(flight => (flight.running.get(mount) ?? 0) > 0 || flight.producer === mount),
         `removing ${path}`,
@@ -315,15 +329,44 @@ export class Router extends Service {
     }))
   }
 
-  /** Whether a route at this method and pathname declared an opt-out with a reason (the policy lets it through). */
+  /**
+   * Whether the registration that will serve this request opted out with a reason. Every concrete route of that method that matches the decoded
+   * path must be open (one closed match refuses); a percent-encoded, backslash or dot-segment path is always closed (when unsure, closed).
+   * HEAD follows an open GET. Middleware (`ALL`) never decides an opt-out.
+   */
   isOpenRoute(method: string, pathname: string): boolean {
     const wanted = method.toUpperCase()
+    const lookup = wanted === 'HEAD' ? 'GET' : wanted
+    if (unsafeOpenPath(pathname)) return false
+    let decoded: string
+    try {
+      decoded = tryDecodeURI(pathname.includes('%25') ? pathname.replace(/%25/g, '%2525') : pathname)
+    } catch {
+      return false
+    }
+    if (unsafeOpenPath(decoded)) return false
+    const path = !this.strict && decoded.length > 1 && decoded.endsWith('/') ? decoded.slice(0, -1) : decoded
+    const matches = this.openMatcher().match(lookup, path)[0] ?? []
+    if (matches.length === 0) return false
+    return matches.every(([entry]) => entry.method === lookup && entry.open)
+  }
+
+  /** Every concrete route of every mount, by its full request path, each with whether it opted out. */
+  private openMatcher(): TrieRouter<OpenMatcherEntry> {
+    const cached = this.state.openMatcher
+    if (cached !== undefined) return cached
+    const matcher = new TrieRouter<OpenMatcherEntry>()
     for (const mount of this.state.mounts) {
-      for (const entry of mount.open) {
-        if (entry.method === wanted && routePatternMatches(entry.path, pathname)) return true
+      for (const route of mount.routes) {
+        const routeMethod = route.method.toUpperCase()
+        if (routeMethod === 'ALL') continue
+        const fullPath = mergePath(mount.path, route.path)
+        const open = mount.routeOpen.has(`${routeMethod} ${route.path}`)
+        matcher.add(routeMethod, fullPath, { method: routeMethod, path: fullPath, open })
       }
     }
-    return false
+    this.state.openMatcher = matcher
+    return matcher
   }
 
   /**
@@ -363,6 +406,7 @@ export class Router extends Service {
       }
     }
     const openRoutes: OpenRoute[] = []
+    const routeOpen = new Map<string, true>()
     for (const entry of open ?? []) {
       const method = typeof entry.method === 'string' ? entry.method.toUpperCase() : ''
       const entryPath = typeof entry.path === 'string' ? entry.path : ''
@@ -377,11 +421,12 @@ export class Router extends Service {
         throw new Error(`@acryldev/router: open names ${method} ${entryPath}, which the mount at ${path} does not serve`)
       }
       openRoutes.push({ method, path: mergePath(path, entryPath), reason })
+      routeOpen.set(`${method} ${entryPath}`, true)
     }
     if (openRoutes.length > 0) {
       for (const entry of openRoutes) this.ctx.logger.info(`@acryldev/router: open route ${entry.method} ${entry.path} (${entry.reason})`)
     }
-    const mount: Mount = { path, app: tagged, appOwned, support, owner, routes, open: openRoutes }
+    const mount: Mount = { path, app: tagged, appOwned, support, owner, routes, open: openRoutes, routeOpen }
     for (const route of copy.routes) {
       const inner = route.handler
       const handler: H = async (c, next) => {
@@ -492,7 +537,7 @@ export class Router extends Service {
    * `connectionOf(c)`, abort with `c.req.raw.signal` and keep the request in flight with `c.executionCtx.waitUntil(task)`.
    * `bindings` is an object an adapter hands to the handler as `c.env` (an upgrade request's socket hooks, for `upgradeWebSocket`); `connection` is added to it.
    */
-  fetch(request: Request, connection: ConnectionInfo = {}, bindings?: object): Promise<Response> {
+  fetch(request: Request, connection: ConnectionInfo = { inProcess: true }, bindings?: object): Promise<Response> {
     return this.fetchWithView(request, connection, bindings, false)
   }
 
@@ -500,7 +545,7 @@ export class Router extends Service {
    * Run a request on the app/visitor surface: only mounts whose plugin is the app's own (and the explicit app support mounts such as the
    * app's own state keys); no wrappers, no framework mounts, no framework routes. Unknown paths are 404 in the composed app itself.
    */
-  fetchApp(request: Request, connection: ConnectionInfo = {}, bindings?: object): Promise<Response> {
+  fetchApp(request: Request, connection: ConnectionInfo = { inProcess: true }, bindings?: object): Promise<Response> {
     return this.fetchWithView(request, connection, bindings, true)
   }
 
@@ -643,36 +688,10 @@ export class Router extends Service {
   }
 }
 
-/** Match a route path pattern (literal segments, `:param`, optional trailing `:param?`, trailing `*`) against a request pathname. */
-function routePatternMatches(pattern: string, pathname: string): boolean {
-  if (pattern === pathname) return true
-  const parts = pattern.split('/')
-  const path = pathname.split('/')
-  let i = 0
-  let j = 0
-  while (i < parts.length) {
-    const part = parts[i] as string
-    if (part.endsWith('*')) {
-      const prefix = part === '*' ? parts.slice(0, i).join('/') : `${parts.slice(0, i).join('/')}/${part.slice(0, -1)}`
-      return pathname === prefix || pathname.startsWith(prefix.endsWith('/') ? prefix : `${prefix}/`)
-    }
-    if (part.startsWith(':')) {
-      const optional = part.endsWith('?')
-      if (j >= path.length || (optional && j === path.length - 1 && path[j] === '')) {
-        if (!optional) return false
-        i += 1
-        continue
-      }
-      if (path[j] === '') return false
-      i += 1
-      j += 1
-      continue
-    }
-    if (j >= path.length || path[j] !== part) return false
-    i += 1
-    j += 1
-  }
-  return j === path.length
+/** A path that might be read differently by another layer (or is not plain): never opened by an opt-out. */
+function unsafeOpenPath(pathname: string): boolean {
+  if (pathname === '' || pathname.includes('%') || pathname.includes('\\') || pathname.includes('\0') || pathname.includes('//')) return true
+  return pathname.split('/').some(part => part === '.' || part === '..')
 }
 
 export function apply(ctx: Context, config: Partial<Config> = {}): void {

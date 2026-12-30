@@ -181,7 +181,8 @@ export function loopbackOnly(options: LoopbackOptions = {}): MiddlewareHandler {
   const ownPage = options.callers === 'own-page'
   return async (c, next) => {
     const connection = connectionOf(c)
-    if (inProcess === 'allow' && connection.remoteAddress === undefined && connection.localPort === undefined) {
+    // Only a caller that said it runs in process passes without socket facts; a listener whose connection facts are missing is refused.
+    if (inProcess === 'allow' && connection.inProcess === true) {
       await next()
       return
     }

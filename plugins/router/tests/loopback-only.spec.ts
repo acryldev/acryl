@@ -43,7 +43,9 @@ describe('loopbackOnly, callers: local (the default)', () => {
   })
 
   it('lets an in-process call through only when the host says so', async () => {
-    expect(await status(guarded({ inProcess: 'allow' }), 'GET', {}, {})).toBe(200)
+    expect(await status(guarded({ inProcess: 'allow' }), 'GET', {}, { inProcess: true })).toBe(200)
+    // Missing socket facts without the explicit marker are refused: a listener whose socket is gone is not an in-process caller.
+    expect(await status(guarded({ inProcess: 'allow' }), 'GET', {}, {})).toBe(403)
   })
 })
 
@@ -105,6 +107,16 @@ describe('the trusted front of a hosted app (spec 049 M9)', () => {
     expect(await status(own, 'POST', { ...ok, origin: PUBLIC.replace('https:', 'http:') }, VIA_FRONT)).toBe(403)
     expect(await status(own, 'GET', { ...viaFront, 'sec-fetch-site': 'cross-site' }, VIA_FRONT)).toBe(403)
     expect(await status(guarded({ front: FRONT }), 'POST', { ...viaFront, origin: 'https://evil.test' }, VIA_FRONT)).toBe(403)
+  })
+
+  it('the trusted front calling the box directly on a loopback or own address Host is not page authority', async () => {
+    const own = guarded({ callers: 'own-page', front: FRONT })
+    const VIA: ConnectionInfo = { remoteAddress: '10.200.0.1', localPort: PORT, localAddress: '10.200.0.7' }
+    // Own page only: a loopback Host from the proxy peer is not this app's own page.
+    expect(await status(own, 'GET', { host: `127.0.0.1:${String(PORT)}` }, VIA)).toBe(403)
+    expect(await status(own, 'GET', { host: `10.200.0.7:${String(PORT)}` }, VIA)).toBe(403)
+    // Even callers: local keeps its authority rule: the loopback Host from the proxy peer is not this app's own page.
+    expect(await status(guarded({ front: FRONT }), 'GET', { host: `127.0.0.1:${String(PORT)}` }, VIA)).toBe(403)
   })
 
   it('without a front, the proxy peer is a stranger and loopback is unchanged', async () => {

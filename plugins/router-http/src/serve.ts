@@ -52,7 +52,7 @@ export async function serve(router: FetchRouter, req: IncomingMessage, res: Serv
   const controller = new AbortController()
   res.once('close', () => { if (!res.writableFinished) controller.abort() })
   const method = (req.method ?? 'GET').toUpperCase()
-  const connection: ConnectionInfo = { remoteAddress: req.socket.remoteAddress, localPort: req.socket.localPort }
+  const connection: ConnectionInfo = { remoteAddress: req.socket.remoteAddress, localPort: req.socket.localPort, localAddress: req.socket.localAddress }
   const header = (name: string): string | undefined => { const value = req.headers[name]; return Array.isArray(value) ? value[0] : value }
   let pathname = '/'
   try { pathname = new URL(req.url ?? '/', 'http://localhost').pathname } catch { pathname = '/' }

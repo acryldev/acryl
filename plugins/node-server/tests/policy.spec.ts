@@ -170,6 +170,111 @@ describe('safe by default in the standalone server', () => {
     expect(upgraded).toBe(hostOf(port))
   })
 
+  it('opens only the registration that will serve: a param route open never opens a closed exact route, nor encoded paths', async () => {
+    const ctx = await boot()
+    ctx.router.route('/', new Acryl().get('/:name', c => c.text(`param ${c.req.param('name')}`)).get('/admin', c => c.text('admin')), {
+      open: [{ method: 'GET', path: '/:name', reason: 'a partner reads wildcard pages' }],
+    })
+    const port = portOf(ctx)
+    expect((await raw(port, 'GET', '/other', { Host: 'evil.example' })).body).toBe('param other')
+    expect((await raw(port, 'GET', '/admin', { Host: 'evil.example' })).status).toBe(403)
+    expect((await raw(port, 'GET', '/%61dmin', { Host: 'evil.example' })).status).toBe(403)
+    expect((await raw(port, 'GET', '/..%2fadmin', { Host: 'evil.example' })).status).toBe(403)
+    expect((await raw(port, 'GET', '/a/../admin', { Host: 'evil.example' })).status).toBe(403)
+  })
+
+  it('a raw open prefix never opens a closed exact path under it, and the reverse; encoded paths stay closed', async () => {
+    const ctx = await boot()
+    ctx.nodeServer.registerRaw({ kind: 'prefix', path: '/hooks', open: true, reason: 'partner', handler: (_req, res) => { res.end('open prefix') } })
+    ctx.nodeServer.registerRaw({ kind: 'exact', path: '/hooks/admin', handler: (_req, res) => { res.end('closed exact') } })
+    ctx.nodeServer.registerRaw({ kind: 'exact', path: '/hooks/open', open: true, reason: 'partner', handler: (_req, res) => { res.end('open exact') } })
+    const port = portOf(ctx)
+    expect((await raw(port, 'GET', '/hooks/admin', { Host: 'evil.example' })).status).toBe(403)
+    expect((await raw(port, 'GET', '/hooks/open', { Host: 'evil.example' })).body).toBe('open exact')
+    expect((await raw(port, 'GET', '/hooks/other', { Host: 'evil.example' })).body).toBe('open prefix')
+    expect((await raw(port, 'GET', '/hooks/%61dmin', { Host: 'evil.example' })).status).toBe(403)
+    const ctx2 = await boot()
+    ctx2.nodeServer.registerRaw({ kind: 'prefix', path: '/closed', handler: (_req, res) => { res.end('closed prefix') } })
+    ctx2.nodeServer.registerRaw({ kind: 'exact', path: '/closed/open', open: true, reason: 'partner', handler: (_req, res) => { res.end('open exact') } })
+    const port2 = portOf(ctx2)
+    expect((await raw(port2, 'GET', '/closed/open', { Host: 'evil.example' })).body).toBe('open exact')
+    expect((await raw(port2, 'GET', '/closed/other', { Host: 'evil.example' })).status).toBe(403)
+  })
+
+  it('raw routes win over the router for opt-outs (serving order): a closed raw exact shadows an open router route, an open raw exact serves', async () => {
+    const ctx = await boot()
+    ctx.router.route('/', new Acryl().get('/shadow', c => c.text('router open')).get('/shadow2', c => c.text('router closed')), {
+      open: [{ method: 'GET', path: '/shadow', reason: 'partner' }],
+    })
+    ctx.nodeServer.registerRaw({ kind: 'exact', path: '/shadow', handler: (_req, res) => { res.end('raw closed') } })
+    ctx.nodeServer.registerRaw({ kind: 'exact', path: '/shadow2', open: true, reason: 'partner', handler: (_req, res) => { res.end('raw open') } })
+    const port = portOf(ctx)
+    expect((await raw(port, 'GET', '/shadow', { Host: 'evil.example' })).status).toBe(403)
+    expect((await raw(port, 'GET', '/shadow2', { Host: 'evil.example' })).body).toBe('raw open')
+  })
+
+  it('an open raw upgrade path does not open its HTTP path and an open raw HTTP path does not open its upgrade', async () => {
+    const ctx = await boot()
+    const port = portOf(ctx)
+    let upgraded = ''
+    ctx.nodeServer.registerRawUpgrade({ path: '/upopen', open: true, reason: 'partner socket', handler: (_req, socket) => { upgraded = 'upopen'; socket.destroy() } })
+    ctx.nodeServer.registerRaw({ kind: 'exact', path: '/httpopen', open: true, reason: 'partner', handler: (_req, res) => { res.end('http open') } })
+    ctx.nodeServer.registerRawUpgrade({ path: '/httpopen', handler: (_req, socket) => { socket.destroy() } })
+    expect((await raw(port, 'GET', '/upopen', { Host: 'evil.example' })).status).toBe(403)
+    const upgrade = (path: string) => new Promise<string>((resolve, reject) => {
+      const client = connect(port, '127.0.0.1', () => {
+        client.write(`GET ${path} HTTP/1.1\r\nHost: evil.example\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`)
+      })
+      let data = ''
+      client.setEncoding('utf8')
+      client.on('data', chunk => { data += chunk })
+      client.on('error', reject)
+      client.on('close', () => resolve(data))
+      setTimeout(() => { client.destroy(); resolve(data) }, 1500)
+    })
+    const opened = await upgrade('/upopen')
+    expect(opened.startsWith('HTTP/1.1 101')).toBe(false) // the raw handler destroyed the socket after the policy let it through
+    expect(upgraded).toBe('upopen')
+    expect((await upgrade('/httpopen')).startsWith('HTTP/1.1 403')).toBe(true)
+  })
+
+  it('OPTIONS preflight passes for an open route and method, and HEAD follows an open GET', async () => {
+    const ctx = await boot()
+    ctx.router.route('/', new Acryl().post('/hook', c => c.text('hook')).options('/hook', c => c.text('pre')).get('/page', c => c.text('page')), {
+      open: [
+        { method: 'POST', path: '/hook', reason: 'partner posts' },
+        { method: 'GET', path: '/page', reason: 'partner reads' },
+      ],
+    })
+    const port = portOf(ctx)
+    const pre = { Host: 'evil.example', Origin: 'https://partner.example', 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'cors', 'Access-Control-Request-Method': 'POST' }
+    expect((await raw(port, 'OPTIONS', '/hook', pre)).body).toBe('pre')
+    expect((await raw(port, 'OPTIONS', '/hook', { ...pre, 'Access-Control-Request-Method': 'GET' })).status).toBe(403)
+    const { 'Access-Control-Request-Method': _drop, ...noAsk } = pre
+    expect((await raw(port, 'OPTIONS', '/hook', noAsk)).status).toBe(403)
+    const head = await raw(port, 'HEAD', '/page', { Host: 'evil.example' })
+    expect(head.status).toBe(200)
+    expect(head.body).toBe('')
+  })
+
+  it('a real listener with missing socket facts (a socket already destroyed) refuses and never runs the route', async () => {
+    const ctx = await boot()
+    let calls = 0
+    ctx.router.route('/', new Acryl().get('/closed', c => { calls += 1; return c.text('ran') }).post('/closed', c => { calls += 1; return c.text('ran') }))
+    const port = portOf(ctx)
+    const server = (ctx.nodeServer as unknown as { server: import('node:http').Server }).server
+    // Node reports remoteAddress, localPort and localAddress as undefined once the socket is gone; strip them before the handler sees the request.
+    server.prependListener('connection', (socket) => {
+      Object.defineProperty(socket, 'remoteAddress', { value: undefined, configurable: true })
+      Object.defineProperty(socket, 'localPort', { value: undefined, configurable: true })
+      Object.defineProperty(socket, 'localAddress', { value: undefined, configurable: true })
+    })
+    expect((await raw(port, 'GET', '/closed', { Host: hostOf(port) })).status).toBe(403)
+    expect((await raw(port, 'POST', '/closed', { Host: hostOf(port), Origin: 'http://evil.example', 'Content-Length': '1' }, 'x')).status).toBe(403)
+    await new Promise(resolve => setTimeout(resolve, 100))
+    expect(calls).toBe(0)
+  })
+
   it('applies the same navigation, frame and Origin rules on the visitor listener', async () => {
     const ctx = await boot()
     ctx.router.route('/', new Acryl().get('/callback', c => c.text('signed in')).post('/change', c => c.text('changed')), { app: true })

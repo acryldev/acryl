@@ -60,6 +60,7 @@ They are enabled as they are built.
 | Use Acryl inside a Cordis app | [Acryl in a Cordis app](cordis/acryl-in-a-cordis-app.md), [Plugin lifecycle](cordis/plugin-lifecycle.md), [Mounting](cordis/mounting.md) |
 | Move from the 0.3 router calls | [Migration from 0.3](cordis/migration-from-0-3.md) |
 | Know what runs in production, and what the sandbox stops | [What runs in production](guides/production.md) |
+| Reach an app through a proxy, Docker, a LAN name or another site after the update | [Who sets what](guides/network-access.md) |
 | Move to 1.0 (`acrylblends upgrade`) | [Migration to 1.0](cordis/migration-to-1-0.md) |
 | Move from the 0.4 names (`App`) | [Migration from 0.4](cordis/migration-from-0-4.md) |
 

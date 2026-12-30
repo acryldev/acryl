@@ -13,6 +13,10 @@ export interface ConnectionInfo {
   readonly remoteAddress?: string | undefined
   /** The local port the socket is connected to, the real one a `Host` header should be checked against. */
   readonly localPort?: number | undefined
+  /** The local address the socket accepted the connection on (for a socket, its own interface address). */
+  readonly localAddress?: string | undefined
+  /** Said explicitly by a caller that really runs in process (no socket at all): the terminal UI, a test. A listener never sets it; missing socket facts are refused. */
+  readonly inProcess?: true
   /** True for a request on the shared visitor listener. */
   readonly visitor?: true
   /** The public origin the visitor listener was started with, when one was given. */
@@ -29,7 +33,7 @@ export interface RouterEnv {
   Bindings: RouterBindings
 }
 
-const NONE: ConnectionInfo = Object.freeze({})
+const NONE: ConnectionInfo = Object.freeze({ inProcess: true })
 
 /** The transport facts of this request; empty for an in-process call or an `Acryl` run outside the router. */
 export function connectionOf(c: Context): ConnectionInfo {

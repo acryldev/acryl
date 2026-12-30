@@ -68,7 +68,7 @@ describe('the community Market on the real router stack', () => {
     const { base } = await stack()
     const response = await fetch(`${base}${marketRoutes.state}`, { headers: { 'sec-fetch-site': 'cross-site' } })
     expect(response.status).toBe(403)
-    expect(await response.json()).toEqual({ error: 'market request authority rejected' })
+    await expect(response.json()).resolves.toMatchObject({ code: 'site' })
   })
 
   it('accepts a same-origin source change and refuses a foreign origin and a non-POST, as before', async () => {
@@ -76,7 +76,8 @@ describe('the community Market on the real router stack', () => {
     const url = `${base}${marketRoutes.sources}`
     const asJson = { 'content-type': 'application/json' }
     expect((await fetch(url, { method: 'GET' })).status).toBe(405)
-    expect((await fetch(url, { method: 'POST', headers: { ...asJson, origin: 'http://evil.example' }, body: '{}' })).status).toBe(405)
+    // A foreign Origin is refused by the server policy before the route (the route's own guard stays as a second check in process).
+    expect((await fetch(url, { method: 'POST', headers: { ...asJson, origin: 'http://evil.example' }, body: '{}' })).status).toBe(403)
     const bad = await fetch(url, { method: 'POST', headers: { ...asJson, origin }, body: '{"op":"nope"}' })
     expect(bad.status).toBe(400)
     const oversized = await fetch(url, { method: 'POST', headers: { ...asJson, origin }, body: 'x'.repeat(40_000) }).catch(() => undefined)
