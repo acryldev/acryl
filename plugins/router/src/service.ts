@@ -110,19 +110,39 @@ export interface MountableRoute {
 /** The core's `app.route` with a structural app: at run time it reads only the routes and the app's own error handler. */
 const copyRoutes = (app: MountableApp): Acryl => new Acryl().route('/', app as unknown as Acryl)
 
+/** Context metadata marking a plugin (and everything it starts) as the app's own code, not the framework's. */
+export const APP_OWNED: unique symbol = Symbol.for('@acryldev/app-owned') as never
+
+/** One registered mount, as a surface over the router can see it. */
+export interface MountInfo {
+  readonly path: string
+  readonly owner: string
+  readonly appOwned: boolean
+  readonly support: boolean
+  readonly routes: readonly { readonly method: string; readonly path: string }[]
+}
+
 interface Mount {
   readonly path: string
   readonly app: Acryl
+  readonly appOwned: boolean
+  readonly support: boolean
+  readonly owner: string
+  readonly routes: readonly { readonly method: string; readonly path: string }[]
 }
 
 interface RouterState {
   readonly mounts: Set<Mount>
+  /** Mounts that exist only on the app/visitor surface (for example the app's own state keys). */
+  readonly supportMounts: Set<Mount>
   /** Middleware around every request, whenever it was added (see {@link Router.wrap}). */
   readonly wrappers: Set<H>
   errorHandler: ErrorHandler | undefined
   notFoundHandler: NotFoundHandler | undefined
   /** The app composed from the live mounts; dropped on every change and composed again by the next request. */
   composed: Acryl | undefined
+  /** The same composition without framework mounts or wrappers, for a shared visitor listener. */
+  appComposed: Acryl | undefined
   closing: boolean
 }
 
@@ -154,7 +174,7 @@ async function drain(tasks: readonly Promise<unknown>[]): Promise<void> {
 
 export class Router extends Service {
   /** Everything that changes after construction, kept in one object so the service's live state is in one place. */
-  private readonly state: RouterState = { mounts: new Set(), wrappers: new Set(), errorHandler: undefined, notFoundHandler: undefined, composed: undefined, closing: false }
+  private readonly state: RouterState = { mounts: new Set(), supportMounts: new Set(), wrappers: new Set(), errorHandler: undefined, notFoundHandler: undefined, composed: undefined, appComposed: undefined, closing: false }
   private readonly flights = new Set<Flight>()
   /** The flight of each request the router dispatched, keyed by the request its handlers see as `c.req.raw`. */
   private readonly flightOf = new WeakMap<Request, Flight>()
@@ -191,16 +211,20 @@ export class Router extends Service {
    * the returned function removes it sooner. Mounts are composed in the order they were made. Like the core's own `app.route`, the routes
    * are copied now: one the app registers after this call is not served (mount again, or finish the app first).
    */
-  route(path: string, app: MountableApp): () => void {
-    const mount = this.snapshot(path, app)
+  route(path: string, app: MountableApp, options: { readonly app?: boolean } = {}): () => void {
+    const caller = (this.ctx.fiber?.runtime?.name ?? 'anonymous') as string
+    const appOwned = options.app === true || (this.ctx as unknown as Record<symbol, unknown>)[APP_OWNED] === true
+    const mount = this.snapshot(path, app, appOwned, false, caller)
     this.state.mounts.add(mount)
     this.state.composed = undefined
+    this.state.appComposed = undefined
     // Removing a mount ends the requests its code is still serving: they get the grace to finish first (a save being written when its plugin unloads,
     // or when the whole app stops and every plugin unloads together, must not be cut), and only then are their signals aborted, their bodies cancelled
     // and their settle awaited, so nothing a plugin started outlives it by more than that bounded grace.
     const remove = (): Promise<void> => {
       if (!this.state.mounts.delete(mount)) return Promise.resolve()
       this.state.composed = undefined
+      this.state.appComposed = undefined
       return this.drainFlights(
         [...this.flights].filter(flight => (flight.running.get(mount) ?? 0) > 0 || flight.producer === mount),
         `removing ${path}`,
@@ -216,6 +240,43 @@ export class Router extends Service {
       yield remove
     }, `@acryldev/router: route ${path}`)
     return () => { void remove() }
+  }
+
+  /**
+   * Mount a route that exists only on the app/visitor surface: never on the normal server. Used for the app's own state keys; a framework
+   * route never goes through here. Owned by the calling plugin, like {@link Router.route}.
+   */
+  support(path: string, app: MountableApp): () => void {
+    const caller = (this.ctx.fiber?.runtime?.name ?? 'anonymous') as string
+    const mount = this.snapshot(path, app, true, true, caller)
+    this.state.supportMounts.add(mount)
+    this.state.appComposed = undefined
+    const remove = (): Promise<void> => {
+      if (!this.state.supportMounts.delete(mount)) return Promise.resolve()
+      this.state.appComposed = undefined
+      return this.drainFlights(
+        [...this.flights].filter(flight => (flight.running.get(mount) ?? 0) > 0 || flight.producer === mount),
+        `removing ${path}`,
+      )
+    }
+    const served = new Set(app.routes.map(route => `${route.method} ${mergePath(path, route.path)}`))
+    const ownerCtx = this.ctx
+    ownerCtx.effect(function* () {
+      for (const route of served) yield ownerCtx.effect(() => () => {}, `@acryldev/router: serves ${route}`)
+      yield remove
+    }, `@acryldev/router: support ${path}`)
+    return () => { void remove() }
+  }
+
+  /** Every mount currently registered, for inspection and the visitor-surface proof. */
+  describe(): readonly MountInfo[] {
+    return [...this.state.mounts, ...this.state.supportMounts].map(mount => ({
+      path: mount.path,
+      owner: mount.owner,
+      appOwned: mount.appOwned,
+      support: mount.support,
+      routes: mount.routes,
+    }))
   }
 
   /**
@@ -237,10 +298,11 @@ export class Router extends Service {
    * The mount's own copy of `app`'s routes as they are now (like the core's `app.route`), each handler wrapped so the router knows which
    * mount's code a request is in. The core's `app.route` runs first so a sub-app's own `onError` still applies to its routes.
    */
-  private snapshot(path: string, app: MountableApp): Mount {
+  private snapshot(path: string, app: MountableApp, appOwned: boolean, support: boolean, owner: string): Mount {
     const copy = copyRoutes(app)
     const tagged = new Acryl()
-    const mount: Mount = { path, app: tagged }
+    const routes = copy.routes.map(route => ({ method: route.method, path: mergePath(route.basePath ?? '/', route.path) }))
+    const mount: Mount = { path, app: tagged, appOwned, support, owner, routes }
     for (const route of copy.routes) {
       const inner = route.handler
       const handler: H = async (c, next) => {
@@ -352,6 +414,18 @@ export class Router extends Service {
    * `bindings` is an object an adapter hands to the handler as `c.env` (an upgrade request's socket hooks, for `upgradeWebSocket`); `connection` is added to it.
    */
   fetch(request: Request, connection: ConnectionInfo = {}, bindings?: object): Promise<Response> {
+    return this.fetchWithView(request, connection, bindings, false)
+  }
+
+  /**
+   * Run a request on the app/visitor surface: only mounts whose plugin is the app's own (and the explicit app support mounts such as the
+   * app's own state keys); no wrappers, no framework mounts, no framework routes. Unknown paths are 404 in the composed app itself.
+   */
+  fetchApp(request: Request, connection: ConnectionInfo = {}, bindings?: object): Promise<Response> {
+    return this.fetchWithView(request, connection, bindings, true)
+  }
+
+  private fetchWithView(request: Request, connection: ConnectionInfo = {}, bindings: object | undefined, appOnly: boolean): Promise<Response> {
     if (this.state.closing) return Promise.resolve(new Response('Service Unavailable', { status: 503, headers: { connection: 'close' } }))
     const controller = new AbortController()
     const forward = (): void => controller.abort()
@@ -375,7 +449,7 @@ export class Router extends Service {
     trace(`create ${tag} ${request.method} ${new URL(request.url).pathname}`)
     this.flightOf.set(inner, flight)
     // The caller gets the Response the moment the handler returns it; the flight lasts until its body ends and every waitUntil task settles.
-    const response = this.dispatch(inner, env, executionCtx).then(raw => {
+    const response = this.dispatch(inner, env, executionCtx, appOnly).then(raw => {
       const tracked = this.track(raw)
       bodyDone = tracked.done
       endBody = tracked.end
@@ -396,16 +470,25 @@ export class Router extends Service {
     return response
   }
 
-  private async dispatch(request: Request, env: RouterBindings, executionCtx: ExecutionContext): Promise<Response> {
+  private async dispatch(request: Request, env: RouterBindings, executionCtx: ExecutionContext, appOnly = false): Promise<Response> {
     try {
-      return await this.app().fetch(request, env, executionCtx)
+      return await this.app(appOnly).fetch(request, env, executionCtx)
     } catch (error) {
       this.ctx.logger.error(`@acryldev/router: request failed: ${error instanceof Error ? error.message : String(error)}`)
       return new Response('Internal Server Error', { status: 500 })
     }
   }
 
-  private app(): Acryl {
+  private app(appOnly = false): Acryl {
+    if (appOnly) {
+      if (this.state.appComposed !== undefined) return this.state.appComposed
+      const root = new Acryl({ strict: this.strict, router: new TrieRouter() })
+      for (const mount of this.state.mounts) if (mount.appOwned) root.route(mount.path, mount.app)
+      for (const mount of this.state.supportMounts) root.route(mount.path, mount.app)
+      root.onError(this.state.errorHandler ?? this.logError)
+      this.state.appComposed = root
+      return root
+    }
     if (this.state.composed !== undefined) return this.state.composed
     // The trie router, because the composed app is rebuilt after every mount change: the default matcher compiles one regular expression
     // over all routes on its first request, which grows faster than the route count (measured: 22 ms at 1000 routes, 163 ms at 2000),

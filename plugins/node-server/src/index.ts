@@ -23,6 +23,7 @@ import { createAdaptorServer } from './adapter/server.ts'
 import { UpgradeHub, type UpgradeHubOptions } from './upgrade-hub.ts'
 import { filterWatcherResponse, LEVELS_PATH, mayRequest, mayUpgrade, personOf, refusal, runAs, WATCH_LEVEL } from './person.ts'
 import type { UpgradeWebSocket } from '@acryldev/router/helpers'
+import { SharedAppServer } from './share.ts'
 import type { WebSocketLike } from './adapter/websocket-types.ts'
 
 /** When this module loaded: the start of "host listening" and "first page served" (spec 001 T101). */
@@ -38,7 +39,8 @@ export { serveStatic, type ServeStaticOptions } from './adapter/serve-static.ts'
 export { RequestError } from './adapter/request.ts'
 export { testWebSocket, type TestSocket, type TestWebSocketOptions, type TestWebSocketResult } from './test-websocket.ts'
 export { UpgradeEmitter, UpgradeHub, type UpgradeHubOptions, type UpgradeRouter } from './upgrade-hub.ts'
-export { currentPerson, LEVELS_PATH, WATCH_LEVEL, type Person } from './person.ts'
+export { currentPerson, LEVELS_PATH, WATCH_LEVEL, VISITOR, type Person } from './person.ts'
+export { SharedAppServer, isDroppedHeader, type SharedAppOptions } from './share.ts'
 
 /** Stable Cordis plugin name, equal to the package name and the Loader row id. */
 export const name = 'acryl-node-server'
@@ -83,6 +85,16 @@ export interface Config {
   websocket: UpgradeHubOptions
 }
 
+const APP_OWNED = Symbol.for('@acryldev/app-owned')
+
+/** One raw route or raw upgrade registration, for inspection and the visitor-surface proof. */
+export interface RawRegistration {
+  readonly kind: 'raw-exact' | 'raw-prefix' | 'raw-upgrade'
+  readonly path: string
+  readonly owner: string
+  readonly appOwned: boolean
+}
+
 /** Every field has a default, so a caller passes only what it changes: `ctx.plugin(plugin, { ... })` takes the partial shape. */
 export const Config: z<Partial<Config>, Config> = z.object({
   hostname: z.string().default('127.0.0.1').description('Address to bind. Loopback by default; binding elsewhere exposes the app to the network.'),
@@ -100,6 +112,7 @@ export const Config: z<Partial<Config>, Config> = z.object({
 declare module '@deepseek-ai/cordis' {
   interface Context {
     nodeServer: NodeServer
+    sharedApp: SharedAppServer
   }
 }
 
@@ -128,6 +141,8 @@ export class NodeServer extends Service {
   private readonly rawExact = new Map<string, RawRoute['handler']>()
   private readonly rawPrefix = new Map<string, RawRoute['handler']>()
   private readonly rawUpgrades = new Map<string, RawUpgradeRoute['handler']>()
+  /** Owner metadata of the raw registrations, by table and path. */
+  private readonly rawInfo = new Map<string, RawRegistration>()
   /** Gates registered by a host that maps an app's URLs (see {@link NodeServer.gate}); they run in the order they were added. */
   private readonly gates: RequestGate[] = []
   /** One raw dispatch per upgrade request: a second listener (or a re-added one) must never emit the same request again. */
@@ -330,9 +345,24 @@ export class NodeServer extends Service {
     const table = route.kind === 'exact' ? this.rawExact : this.rawPrefix
     if (table.has(route.path)) throw new Error(`@acryldev/node-server: ${route.path} is already served`)
     table.set(route.path, route.handler)
+    const key = `${route.kind}:${route.path}`
+    this.rawInfo.set(key, {
+      kind: route.kind === 'exact' ? 'raw-exact' : 'raw-prefix',
+      path: route.path,
+      owner: (this.ctx.fiber?.runtime?.name ?? 'anonymous') as string,
+      appOwned: (this.ctx as unknown as Record<symbol, unknown>)[APP_OWNED] === true,
+    })
     return () => {
-      if (table.get(route.path) === route.handler) table.delete(route.path)
+      if (table.get(route.path) === route.handler) {
+        table.delete(route.path)
+        this.rawInfo.delete(key)
+      }
     }
+  }
+
+  /** Every raw route and upgrade currently registered, with its owning plugin and whether it is app-owned. */
+  registrations(): readonly RawRegistration[] {
+    return [...this.rawInfo.values()]
   }
 
   /**
@@ -377,9 +407,17 @@ export class NodeServer extends Service {
     if (this.rawUpgrades.has(route.path))
       throw new Error(`@acryldev/node-server: the upgrade path ${route.path} is already claimed`)
     this.rawUpgrades.set(route.path, route.handler)
+    const key = `upgrade:${route.path}`
+    this.rawInfo.set(key, {
+      kind: 'raw-upgrade',
+      path: route.path,
+      owner: (this.ctx.fiber?.runtime?.name ?? 'anonymous') as string,
+      appOwned: (this.ctx as unknown as Record<symbol, unknown>)[APP_OWNED] === true,
+    })
     return () => {
       if (this.rawUpgrades.get(route.path) !== route.handler) return
       this.rawUpgrades.delete(route.path)
+      this.rawInfo.delete(key)
     }
   }
 
@@ -506,4 +544,6 @@ export function isPortUnavailable(error: unknown, platform: NodeJS.Platform = pr
 export async function apply(ctx: Context, config: Partial<Config> = {}): Promise<void> {
   const server = new NodeServer(ctx, { hostname: '127.0.0.1', port: 0, scan: 20, websocket: {}, ...config })
   await server.listen()
+  // The shared visitor listener service exists but never starts by itself: the share flow (or a proof) calls sharedApp.start().
+  new SharedAppServer(ctx)
 }

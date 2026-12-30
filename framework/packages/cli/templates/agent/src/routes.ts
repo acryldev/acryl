@@ -75,6 +75,7 @@ export const routes = {
     ctx.router.route(
       prefix === '' ? '/' : prefix,
       makeApp(ctx.home, () => ctx.get('appInstance')?.name ?? APP_NAME),
+      { app: true },
     )
   },
 }

@@ -133,5 +133,5 @@ export function apply(ctx: Context, config: Config = {}): void {
         unsubscribe()
       }
     }))
-  ctx.router.route(prefix === '' ? '/' : prefix, api)
+  ctx.router.route(prefix === '' ? '/' : prefix, api, { app: true })
 }

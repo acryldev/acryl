@@ -20,9 +20,14 @@ export interface Person {
   /** The account id the gate vouches for; absent when the gate knew a level but not who (a session whose person cookie is gone). */
   readonly id: string | undefined
   readonly name: string | undefined
-  /** 1 watch, 2 prompt, 3 deploy, 4 admin: the person's box level at the gate. */
+  /** 1 watch, 2 prompt, 3 deploy, 4 admin: the person's box level at the gate. 0 is the share-live visitor: no gate identity, no rights. */
   readonly level: number
+  /** True only for a request on the shared visitor listener: nobody from outside is ever a local person with full rights. */
+  readonly visitor?: true
 }
+
+/** The unknown visitor of a shared app link: no account id, no gate level, never local full rights. */
+export const VISITOR: Person = Object.freeze({ id: undefined, name: 'Visitor', level: 0, visitor: true })
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u
 const first = (value: string | string[] | undefined): string | undefined => (Array.isArray(value) ? value[0] : value)

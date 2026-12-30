@@ -23,7 +23,8 @@ export const routes = {
     ctx.router.route(
       prefix === '' ? '/' : prefix,
       createApp(ctx.db, openAiCompatible, access, { prefix }),
+      { app: true },
     )
-    ctx.router.route(`${prefix}/client`, createClient(prefix))
+    ctx.router.route(`${prefix}/client`, createClient(prefix), { app: true })
   },
 }

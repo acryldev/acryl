@@ -15,7 +15,7 @@ export const routes = {
   inject: ['router', 'db'],
   apply(ctx: Context, options: { prefix?: string } = {}) {
     const prefix = options.prefix ?? ''
-    ctx.router.route(prefix === '' ? '/' : prefix, createApp(ctx.db, { prefix }))
-    ctx.router.route(`${prefix}/client`, createClient(prefix))
+    ctx.router.route(prefix === '' ? '/' : prefix, createApp(ctx.db, { prefix }), { app: true })
+    ctx.router.route(`${prefix}/client`, createClient(prefix), { app: true })
   },
 }

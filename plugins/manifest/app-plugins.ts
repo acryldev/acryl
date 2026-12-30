@@ -8,6 +8,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+/** Symbol marking a plugin object that is the app's own code (not a library copy). */
+export const APP_PLUGIN = Symbol.for('@acryldev/app-plugin')
+
 /** The file a plugin folder starts from, in the order they are looked for. */
 export const PLUGIN_ENTRIES = ['index.ts', 'index.js', 'index.mjs'] as const
 /** A plugin's name: its folder's name and its Loader row id. */
@@ -80,7 +83,7 @@ export async function loadAppPlugins(
       throw new Error(
         `plugins/${name} exports the plugin name "${String(plugin.name)}"; a plugin's name is its folder's, "${name}"`,
       )
-    loaded[name] = { ...plugin, name } as AppPluginModule
+    loaded[name] = Object.assign({ ...plugin, name }, { [APP_PLUGIN]: true }) as AppPluginModule
   }
   return loaded
 }

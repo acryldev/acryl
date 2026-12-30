@@ -45,7 +45,7 @@ export const routes = {
   inject: ['router'],
   apply(ctx: Context, options: { prefix?: string } = {}) {
     const prefix = options.prefix ?? ''
-    ctx.router.route(prefix === '' ? '/' : prefix, makeApp(prefix))
+    ctx.router.route(prefix === '' ? '/' : prefix, makeApp(prefix), { app: true })
     ctx.router.route(
       `${prefix}/client`,
       clientModules({
@@ -54,6 +54,7 @@ export const routes = {
         runtimeDir,
         mount: `${prefix}/client`,
       }),
+      { app: true },
     )
   },
 }

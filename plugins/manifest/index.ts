@@ -926,6 +926,8 @@ export async function compose(
   overrides: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {},
 ): Promise<Fiber[]> {
   const fibers: Fiber[] = []
+  const appPlugin = Symbol.for('@acryldev/app-plugin')
+  const appOwned = Symbol.for('@acryldev/app-owned')
   for (const row of manifest.plugins) {
     if (row.disabled) continue
     const plugin = registry[row.use]
@@ -934,7 +936,11 @@ export async function compose(
         { code: 'unknown-plugin', path: row.id, message: `no plugin '${row.use}' in the registry` },
       ])
     const config = { ...(row.config ?? {}), ...(overrides[row.id] ?? {}) }
-    const fiber = root.plugin(plugin as Parameters<Context['plugin']>[0], config as never)
+    const mountRoot =
+      (plugin as unknown as Record<symbol, unknown>)[appPlugin] === true
+        ? root.extend({ [appOwned]: true })
+        : root
+    const fiber = mountRoot.plugin(plugin as Parameters<Context['plugin']>[0], config as never)
     fibers.push(fiber)
     await fiber.await()
   }

@@ -724,7 +724,9 @@ export class Extensions extends Service {
     version: string,
   ): Promise<{ fiber: Fiber; error?: unknown }> {
     // An extension is a plugin module whose config, if any, comes from its own defaults.
-    const fiber = this.owner.plugin(module as unknown as Parameters<Context['plugin']>[0])
+    const fiber = this.owner
+      .extend({ [Symbol.for('@acryldev/app-owned')]: true })
+      .plugin(module as unknown as Parameters<Context['plugin']>[0])
     attachBrowserHalf(fiber.ctx, this.dataHome, String(module.name ?? basename(dir)), version, dir)
     try {
       await fiber.await()
