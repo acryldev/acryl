@@ -35,7 +35,8 @@ Agents and keys
   acryl --version             this package's version
   acryl --help                this help
 
-Everything ACRYL keeps is in ~/.acryl; new apps go in ~/ACRYL. https://acryl.dev
+Everything ACRYL keeps is in ~/.acryl. acryl new and acryl make put the app in the folder you are in; ACRYL Control Center suggests ~/ACRYL.
+https://acryl.dev
 `
 
 /** What `acryl desktop` says: the earlier ACRYL desktop moved to its own repository and is superseded; its installer is still offered. */
