@@ -45,14 +45,18 @@ function world(over: Partial<ShareLiveDeps> = {}) {
     start: [] as Array<{ readonly origin: string }>,
     stopped: 0,
     routes: [] as ShareRoute[],
+    running: false,
   }
+  let stopWait: Promise<void> | undefined
+  let stopRelease: (() => void) | undefined
   const tunnels: Array<{ options: TunnelOptions; stopped: boolean }> = []
   let poll: ApprovalPoll = { status: 'pending' }
   let startedAnswer: Awaited<ReturnType<ShareTransport['startShare']>> = {
     status: 'approved',
     url: 'https://small-crm.webboxes.ai',
   }
-  const available = true
+  let available = true
+  let stopFails = false
   const transport: ShareTransport = {
     requestApproval: async () => {
       calls.push('request')
@@ -73,6 +77,7 @@ function world(over: Partial<ShareLiveDeps> = {}) {
     },
     stopShare: async (key) => {
       calls.push(`stop:${key}`)
+      if (stopFails) throw new Error('webboxes.ai answered 502')
       return { status: 'stopped' }
     },
     shareAvailable: async () => {
@@ -96,10 +101,14 @@ function world(over: Partial<ShareLiveDeps> = {}) {
       describe: () => shared.routes,
       start: async (options) => {
         shared.start.push(options)
+        shared.running = true
         return 4567
       },
       stop: async () => {
+        const wait = stopWait
+        if (wait !== undefined) await wait
         shared.stopped += 1
+        shared.running = false
       },
     },
     hasGate: () => false,
@@ -121,6 +130,22 @@ function world(over: Partial<ShareLiveDeps> = {}) {
     },
     setStarted: (next: typeof startedAnswer) => {
       startedAnswer = next
+    },
+    setAvailable: (next: boolean) => {
+      available = next
+    },
+    setStopFails: (next: boolean) => {
+      stopFails = next
+    },
+    holdStop: () => {
+      stopWait = new Promise<void>((resolve) => {
+        stopRelease = resolve
+      })
+    },
+    releaseStop: () => {
+      stopRelease?.()
+      stopRelease = undefined
+      stopWait = undefined
     },
   }
 }
@@ -303,6 +328,85 @@ test('a removed key, a cancelled or expired approval, and a stopped API', async 
   } finally {
     await off.controller.dispose()
     off.close()
+  }
+})
+
+test('a tunnel end followed at once by Start stops the old listener first and the new share goes live', async () => {
+  const w = world()
+  try {
+    await goLive(w)
+    w.holdStop()
+    w.tunnels[0]?.options.onEnd?.('stopped')
+    const starting = w.controller.start()
+    await new Promise((r) => setTimeout(r, 20))
+    // The start waits behind the end's listener stop instead of racing it.
+    assert.equal(w.shared.start.length, 1)
+    assert.equal(w.calls.filter((c) => c.startsWith('start:')).length, 0)
+    w.releaseStop()
+    assert.equal((await starting).phase, 'starting')
+    assert.equal(w.shared.start.length, 2)
+    assert.equal(w.shared.running, true)
+    assert.equal(w.tunnels.length, 2)
+    w.tunnels[1]?.options.onState?.('online')
+    assert.equal((await w.controller.status()).phase, 'live')
+  } finally {
+    w.releaseStop()
+    await w.controller.dispose()
+    w.close()
+  }
+})
+
+test('dispose ends a start already waiting in the queue: nothing goes live after it', async () => {
+  const w = world()
+  try {
+    await goLive(w)
+    const requests = w.calls.filter((c) => c === 'request').length
+    w.holdStop()
+    const stopping = w.controller.stop()
+    const starting = w.controller.start()
+    const disposing = w.controller.dispose()
+    w.releaseStop()
+    await stopping
+    await disposing
+    const late = await starting
+    assert.equal(late.phase, 'off')
+    assert.equal(late.available, false)
+    assert.equal(w.shared.start.length, 1)
+    assert.equal(w.tunnels.length, 1)
+    assert.equal(w.shared.running, false)
+    assert.equal(w.calls.filter((c) => c === 'request').length, requests)
+  } finally {
+    w.releaseStop()
+    w.close()
+  }
+})
+
+test('when webboxes.ai fails while live the status stays available; Stop closes locally and says it was not told', async () => {
+  const w = world({ probeMs: 0 })
+  try {
+    await goLive(w)
+    w.setAvailable(false)
+    w.setStopFails(true)
+    const seen = await w.controller.status()
+    assert.equal(seen.phase, 'live')
+    assert.equal(seen.available, true)
+    const stopped = await w.controller.stop()
+    assert.equal(stopped.phase, 'stopped')
+    assert.equal(stopped.stopUnconfirmed, true)
+    assert.equal(w.tunnels[0]?.stopped, true)
+    assert.equal(w.shared.running, false)
+    assert.equal(w.shared.stopped, 1)
+    // The API back, Start again works at once even though the switch probe said off a moment ago.
+    w.setStopFails(false)
+    w.setAvailable(true)
+    const again = await w.controller.start()
+    assert.equal(again.phase, 'starting')
+    assert.equal(again.stopUnconfirmed, undefined)
+    assert.equal(w.tunnels.length, 2)
+    assert.equal(w.shared.running, true)
+  } finally {
+    await w.controller.dispose()
+    w.close()
   }
 })
 

@@ -1,5 +1,5 @@
 /**
- * Share live in the app (WebBoxes spec 042, slice 3): one owning plugin for a running app's public webboxes.ai address.
+ * Share live in the app: one owning plugin for a running app's public webboxes.ai address.
  *
  * It owns the key file in the app's home (`share-live.json`, mode 0600), the browser approval request and its poll, the visitor listener
  * (`ctx.sharedApp`) and the tunnel (`@acryldev/share`). Control Center draws this state and calls it through the app's door (the operator
@@ -71,6 +71,8 @@ export interface ShareLiveStatus {
   readonly gate: boolean
   /** The web app's own address, for links (for example where shared apps are listed). */
   readonly web: string
+  /** Stop closed the tunnel and the visitor listener here, but webboxes.ai did not answer to be told: the address is closed from here. */
+  readonly stopUnconfirmed?: boolean
 }
 
 /** What becomes public before the first share: the route list and the risk declared on each. */
@@ -139,6 +141,10 @@ const DEFAULT_API = 'https://webboxes.ai'
 const DEFAULT_HUB = 'wss://hub.webboxes.ai'
 const POLL_MS = 2_000
 const PROBE_MS = 5 * 60_000
+/** An off answer (a 502 during a deploy, or a stopped switch) is asked again soon, not kept for five minutes. */
+const PROBE_OFF_MS = 15_000
+/** Stop waits this long for webboxes.ai to be told; the tunnel and the listener close right away either way. */
+const STOP_API_MS = 5_000
 const KEY_FILE = 'share-live.json'
 const KEY_MIN = 32
 
@@ -174,6 +180,8 @@ export class ShareLiveController implements ShareLiveService {
   private pollTimer: ReturnType<typeof setTimeout> | undefined
   private tunnel: { stop(): void } | undefined
   private availability: { readonly at: number; readonly value: boolean } | undefined
+  private stopUnconfirmed = false
+  private disposed = false
 
   constructor(deps: ShareLiveDeps) {
     this.deps = deps
@@ -187,12 +195,17 @@ export class ShareLiveController implements ShareLiveService {
   }
 
   status(): Promise<ShareLiveStatus> {
-    return this.serialize(async () => this.view(await this.available()))
+    return this.serialize(async () => {
+      if (this.disposed) return this.view(false)
+      // A running share never waits on webboxes.ai: a slow or failed switch probe must not hide it or hold up Stop.
+      if (this.active()) return this.view(true)
+      return this.view(await this.available())
+    })
   }
 
   describe(): Promise<ShareLiveDescription> {
     return this.serialize(async () => ({
-      available: await this.available(),
+      available: this.disposed ? false : this.active() || (await this.available()),
       gate: this.gate(),
       routes: this.deps.sharedApp?.describe() ?? [],
       web: this.api,
@@ -209,6 +222,7 @@ export class ShareLiveController implements ShareLiveService {
 
   cancel(): Promise<ShareLiveStatus> {
     return this.serialize(async () => {
+      if (this.disposed) return this.view(false)
       this.generation += 1
       this.clearPoll()
       this.pendingSecret = undefined
@@ -216,22 +230,25 @@ export class ShareLiveController implements ShareLiveService {
       this.code = undefined
       this.approveUrl = undefined
       if (this.phase === 'approving') this.phase = 'off'
-      return this.view(await this.available())
+      return this.view(this.knownAvailable())
     })
   }
 
   async dispose(): Promise<void> {
+    this.disposed = true
     this.generation += 1
     this.clearPoll()
     this.pendingSecret = undefined
+    this.pendingDeadline = 0
+    this.code = undefined
+    this.approveUrl = undefined
+    this.stopUnconfirmed = false
     const tunnel = this.tunnel
     this.tunnel = undefined
     tunnel?.stop()
-    await this.deps.sharedApp?.stop().catch(() => undefined)
     this.phase = 'off'
     this.url = undefined
-    this.code = undefined
-    this.approveUrl = undefined
+    await this.deps.sharedApp?.stop().catch(() => undefined)
   }
 
   private serialize<T>(work: () => Promise<T>): Promise<T> {
@@ -251,10 +268,15 @@ export class ShareLiveController implements ShareLiveService {
     }
   }
 
-  private async available(): Promise<boolean> {
+  private async available(refresh = false): Promise<boolean> {
     const now = this.now()
-    if (this.availability !== undefined && now - this.availability.at < this.probeMs)
-      return this.availability.value
+    const cached = this.availability
+    if (
+      !refresh &&
+      cached !== undefined &&
+      now - cached.at < (cached.value ? this.probeMs : Math.min(this.probeMs, PROBE_OFF_MS))
+    )
+      return cached.value
     let value = false
     try {
       value = await this.transport.shareAvailable({ api: this.api })
@@ -265,15 +287,31 @@ export class ShareLiveController implements ShareLiveService {
     return value
   }
 
+  /** The last switch answer, without asking webboxes.ai: Stop and Cancel close locally while it does not answer. */
+  private knownAvailable(): boolean {
+    return this.availability?.value ?? false
+  }
+
+  /** Approving, starting, live or offline: an active share stays shown and stoppable whatever the switch probe says. */
+  private active(): boolean {
+    return (
+      this.phase === 'approving' ||
+      this.phase === 'starting' ||
+      this.phase === 'live' ||
+      this.phase === 'offline'
+    )
+  }
+
   private view(available: boolean): ShareLiveStatus {
     return {
-      available,
+      available: available || this.active(),
       phase: this.phase,
       gate: this.gate(),
       web: this.api,
       ...(this.url === undefined ? {} : { url: this.url }),
       ...(this.code === undefined ? {} : { code: this.code }),
       ...(this.approveUrl === undefined ? {} : { approveUrl: this.approveUrl }),
+      ...(this.stopUnconfirmed ? { stopUnconfirmed: true } : {}),
     }
   }
 
@@ -324,16 +362,12 @@ export class ShareLiveController implements ShareLiveService {
   }
 
   private async begin(): Promise<ShareLiveStatus> {
-    const available = await this.available()
+    if (this.disposed) return this.view(false)
+    if (this.active()) return this.view(true)
+    // An explicit start asks webboxes.ai again: a 502 during a deploy must not refuse sharing for five minutes.
+    const available = await this.available(true)
     if (!available) return this.view(false)
     if (this.gate()) return this.view(true)
-    if (
-      this.phase === 'approving' ||
-      this.phase === 'starting' ||
-      this.phase === 'live' ||
-      this.phase === 'offline'
-    )
-      return this.view(true)
     const shared = this.deps.sharedApp
     if (shared === undefined)
       throw new ShareLiveError(
@@ -345,6 +379,7 @@ export class ShareLiveController implements ShareLiveService {
     this.approveUrl = undefined
     this.pendingSecret = undefined
     this.pendingDeadline = 0
+    this.stopUnconfirmed = false
     this.clearPoll()
     if (key !== undefined) {
       let started: Started
@@ -493,7 +528,8 @@ export class ShareLiveController implements ShareLiveService {
         },
         onEnd: (reason) => {
           if (generation !== this.generation) return
-          this.ended(reason)
+          // In the queue, so the listener stop finishes before a Start waiting behind it starts the listener again.
+          void this.serialize(() => this.ended(generation, reason))
         },
       })
     } catch (cause) {
@@ -507,8 +543,10 @@ export class ShareLiveController implements ShareLiveService {
     this.tunnel = tunnel
   }
 
-  private ended(reason: string): void {
+  private async ended(generation: number, reason: string): Promise<void> {
+    if (generation !== this.generation) return
     this.tunnel = undefined
+    this.stopUnconfirmed = false
     if (reason === 'stopped') this.phase = 'stopped'
     else if (reason === 'blocked') this.phase = 'blocked'
     else if (reason === 'removed') {
@@ -518,10 +556,11 @@ export class ShareLiveController implements ShareLiveService {
     else if (reason === 'apps') this.phase = 'tooMany'
     else if (reason === 'replaced') this.phase = 'replaced'
     else this.phase = 'off'
-    void this.deps.sharedApp?.stop().catch(() => undefined)
+    await this.deps.sharedApp?.stop().catch(() => undefined)
   }
 
   private async halt(): Promise<ShareLiveStatus> {
+    if (this.disposed) return this.view(false)
     const generation = ++this.generation
     this.clearPoll()
     this.pendingSecret = undefined
@@ -535,16 +574,25 @@ export class ShareLiveController implements ShareLiveService {
     const approving = this.phase === 'approving'
     const key = this.readKey()
     const shared = this.deps.sharedApp
+    let told = true
     if (hadShare) {
-      await Promise.allSettled([
-        ...(key === undefined ? [] : [this.transport.stopShare(key, { api: this.api })]),
-        ...(shared === undefined ? [] : [shared.stop()]),
-      ])
+      // Local first: the visitor listener closes here whether or not webboxes.ai answers.
+      const local = shared === undefined ? Promise.resolve() : shared.stop().catch(() => undefined)
+      const remote =
+        key === undefined
+          ? Promise.resolve(false)
+          : this.transport.stopShare(key, { api: this.api, timeoutMs: STOP_API_MS }).then(
+              () => true,
+              () => false,
+            )
+      const [, answered] = await Promise.all([local, remote])
+      told = answered
     }
-    if (generation !== this.generation) return this.view(await this.available())
+    if (generation !== this.generation) return this.view(this.knownAvailable())
+    this.stopUnconfirmed = hadShare && !told
     if (hadShare) this.phase = 'stopped'
     else if (approving || this.phase === 'starting') this.phase = 'off'
-    return this.view(await this.available())
+    return this.view(this.knownAvailable())
   }
 }
 

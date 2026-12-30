@@ -1,5 +1,5 @@
 /**
- * The shared visitor listener (WebBoxes spec 042, slice 1): a second loopback HTTP/WebSocket listener that exists only while the owner shares the app.
+ * The shared visitor listener: a second loopback HTTP/WebSocket listener that exists only while the owner shares the app.
  * It serves only the app's own router mounts, app-owned wraps, and explicit app-support mounts such as the app's own state keys. Framework mounts,
  * framework wraps, raw routes and every socket they own do not exist on it: 404 by construction. Requests carry no identity: x-webbox-*, forwarded
  * and similar headers are dropped before the router or an upgrade sees them, the connection is visibly a visitor (never 127.0.0.1), and code that
@@ -149,7 +149,7 @@ export class SharedAppServer extends Service {
     return this.bound === 0 ? undefined : `http://127.0.0.1:${String(this.bound)}`
   }
 
-  /** Every route a visitor will reach on this app's listener: use it before pressing Share (Control Center, slice 3). */
+  /** Every route a visitor will reach on this app's listener: Control Center shows it before Share live starts. */
   describe(): readonly PublicRoute[] {
     const routes: PublicRoute[] = []
     const seen = new Set<string>()

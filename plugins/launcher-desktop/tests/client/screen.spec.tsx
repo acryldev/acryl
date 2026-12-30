@@ -214,7 +214,7 @@ describe('the ACRYL screen', () => {
     expect(await screen.findByText('Node 24.19.0')).toBeTruthy()
     expect(screen.getByText(/saved once for every app \(sk-\.\.\.6789\)/u)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'WebBoxes.ai' }))
-    expect(screen.getByText(/Share it to GitHub as Public .* then press Deploy to WebBoxes.ai beside Share/u)).toBeTruthy()
+    expect(screen.getByText(/Share it to GitHub as Public .* then press Deploy to WebBoxes.ai beside Publish/u)).toBeTruthy()
   })
 })
 
@@ -251,7 +251,7 @@ describe('the plugins of a running app', () => {
   it('shares a whole app that is not running: the plan first, sent only on the person\'s yes, and a refusal is shown', async () => {
     const api = fake(state([app({})]))
     open(api)
-    fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Publish' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'GitHub account' }), { target: { value: 'o' } })
     fireEvent.click(screen.getByRole('button', { name: 'Review what would be sent' }))
     expect(await screen.findByText('github.com/o/shop (a new repository)')).toBeTruthy()
@@ -276,12 +276,12 @@ describe('the plugins of a running app', () => {
     expect(screen.getByText(/--from github:ana\/accounting#v0.2.0/u)).toBeTruthy()
   })
 
-  it('deploys an app to WebBoxes.ai from the button next to Share, with the shared URL builder the terminal builds; an app not on GitHub says to share it first', async () => {
+  it('deploys an app to WebBoxes.ai from the button next to Publish, with the shared URL builder the terminal builds; an app not on GitHub says to share it first', async () => {
     const opened: string[] = []
     const shared = { ...app({}), github: 'https://github.com/ana/shop' }
     render(<LauncherScreen api={fake(state([shared]))} visibility={new LauncherVisibility(true)} openExternal={(url) => { opened.push(url) }} />)
     const deploy = await screen.findByRole('button', { name: 'Deploy to WebBoxes.ai' })
-    expect(screen.getByRole('button', { name: 'Share' }).previousElementSibling).toBe(deploy)
+    expect(screen.getByRole('button', { name: 'Publish' }).previousElementSibling).toBe(deploy)
     fireEvent.click(deploy)
     expect(opened).toEqual([webboxesDeployUrl('https://github.com/ana/shop', 'shop')])
     expect(opened).toEqual(['https://webboxes.ai/dashboard/webboxes?github=https%3A%2F%2Fgithub.com%2Fana%2Fshop&name=shop'])
@@ -295,11 +295,11 @@ describe('the plugins of a running app', () => {
     expect(opened).toHaveLength(1)
   })
 
-  it('gathers every way to share an app in its Share place, in order, and builds an installer from it (spec 052 T060, T021)', async () => {
+  it('gathers every way to share an app in its Publish place, in order, and builds an installer from it (spec 052 T060, T021)', async () => {
     const api = fake(state([app({})]))
     render(<LauncherScreen api={api} visibility={new LauncherVisibility(true)} openExternal={() => {}} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
-    const place = await screen.findByRole('group', { name: /^Share / })
+    fireEvent.click(await screen.findByRole('button', { name: 'Publish' }))
+    const place = await screen.findByRole('group', { name: /^Publish / })
     expect([...place.querySelectorAll('h4')].map(step => step.textContent)).toEqual(['1. Save to GitHub', '2. Build installer', '3. Deploy to WebBoxes.ai', '4. Publish a plugin'])
     fireEvent.click(screen.getByRole('button', { name: 'Build installer' }))
     await waitFor(() => { expect(api.buildInstaller).toHaveBeenCalledTimes(1) })
@@ -307,15 +307,15 @@ describe('the plugins of a running app', () => {
     cleanup()
     const shared = fake(state([{ ...app({}), github: 'https://github.com/ana/shop' }]))
     render(<LauncherScreen api={shared} visibility={new LauncherVisibility(true)} openExternal={() => {}} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Publish' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Share with team' }))
     await waitFor(() => { expect(shared.teamRelease).toHaveBeenCalledTimes(1) })
   })
 
-  it('opens the boxes page filtered to the app\'s repository from the Share panel, with a note on how updating works', async () => {
+  it('opens the boxes page filtered to the app\'s repository from the Publish panel, with a note on how updating works', async () => {
     const opened: string[] = []
     render(<LauncherScreen api={fake(state([{ ...app({}), github: 'https://github.com/ana/shop' }]))} visibility={new LauncherVisibility(true)} openExternal={(url) => { opened.push(url) }} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Publish' }))
     const update = await screen.findByRole('button', { name: 'Update the box on WebBoxes.ai' }) as HTMLButtonElement
     expect(update.disabled).toBe(false)
     fireEvent.click(update)
@@ -328,19 +328,19 @@ describe('the plugins of a running app', () => {
   it('tells the person to choose Public in step 1 until the app has a GitHub remote, without changing the default', async () => {
     const publicNote = 'WebBoxes.ai can deploy only a public repository: choose Public in step 1.'
     render(<LauncherScreen api={fake(state([app({})]))} visibility={new LauncherVisibility(true)} openExternal={() => {}} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Publish' }))
     expect(screen.getByText(publicNote)).toBeTruthy()
     expect((screen.getByRole('combobox', { name: 'Who can see it' }) as HTMLSelectElement).value).toBe('private')
     cleanup()
     render(<LauncherScreen api={fake(state([{ ...app({}), github: 'https://github.com/ana/shop' }]))} visibility={new LauncherVisibility(true)} openExternal={() => {}} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Publish' }))
     expect(screen.queryByText(publicNote)).toBeNull()
   })
 
   it('disables updating the box without a GitHub remote and hides the updating note', async () => {
     const opened: string[] = []
     render(<LauncherScreen api={fake(state([app({})]))} visibility={new LauncherVisibility(true)} openExternal={(url) => { opened.push(url) }} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Publish' }))
     const update = await screen.findByRole('button', { name: 'Update the box on WebBoxes.ai' }) as HTMLButtonElement
     expect(update.disabled).toBe(true)
     fireEvent.click(update)
@@ -365,7 +365,7 @@ describe('the plugins of a running app', () => {
   it('shares publicly when the person picks Public', async () => {
     const api = fake(state([app({})]))
     open(api)
-    fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Publish' }))
     fireEvent.change(screen.getByRole('combobox', { name: 'Who can see it' }), { target: { value: 'public' } })
     fireEvent.click(screen.getByRole('button', { name: 'Review what would be sent' }))
     await waitFor(() => { expect(api.sharePlan).toHaveBeenCalledWith({ id: 'shop', visibility: 'public' }) })
@@ -380,7 +380,7 @@ describe('the plugins of a running app', () => {
     })
     const opened: string[] = []
     render(<LauncherScreen api={api} visibility={new LauncherVisibility(true)} openExternal={(url) => { opened.push(url) }} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Publish' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Connect GitHub' }))
     expect((await screen.findByLabelText('GitHub code')).textContent).toBe('ABCD-1234')
     expect(opened).toEqual(['https://github.com/login/device'])
@@ -390,7 +390,7 @@ describe('the plugins of a running app', () => {
   it('says in words why an app cannot be shared', async () => {
     const api = fake(state([app({})]), { sharePlan: vi.fn(async () => { throw new Error('Not shared: you are not signed in to GitHub on this computer') }) })
     open(api)
-    fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Publish' }))
     fireEvent.click(screen.getByRole('button', { name: 'Review what would be sent' }))
     expect((await screen.findByRole('alert')).textContent).toBe('Not shared: you are not signed in to GitHub on this computer')
   })

@@ -58,6 +58,8 @@ const ADDRESS = /https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+[^\s'")\]]*/u
 const TAIL_LINES = 12
 const BLENDS_FRESH_MS = 60_000
 const SHARE_PROBE_MS = 5 * 60_000
+/** An off answer (a deploy answering 502) is asked again soon, not kept for five minutes. */
+const SHARE_PROBE_OFF_MS = 15_000
 const SHARE_PHASES: ReadonlySet<string> = new Set(['off', 'approving', 'starting', 'live', 'offline', 'stopped', 'blocked', 'removed', 'limited', 'tooMany', 'replaced', 'cancelled', 'expired'])
 /** A page can fire links in a loop: after this many link posts in the window, further ones are ignored (the route answers 429). */
 export const LINK_RATE_MAX = 5
@@ -348,7 +350,7 @@ export class LauncherService {
   /**
    * Share with team (spec 052 T061): GitHub builds the app's installers for macOS, Windows and Linux and publishes them on one release page, the link to
    * send. @acryldev/launcher's team-release command does it in the app's folder (the release workflow added when missing, a version tag pushed, the run
-   * followed); this job shows its steps and the link. The app must be on GitHub already (Share, step 1), and the sign-in must allow pushing a workflow.
+   * followed); this job shows its steps and the link. The app must be on GitHub already (Publish, step 1), and the sign-in must allow pushing a workflow.
    */
   teamRelease(id: string): void {
     this.#toolsReady()
@@ -356,9 +358,9 @@ export class LauncherService {
     const entry = readApps(this.#ports.home).find(app => app.id === id)
     if (entry === undefined) throw new LauncherRefusal(`there is no app "${id}" in the list`)
     const view = this.#view(entry)
-    if (view.github === undefined) throw new LauncherRefusal(`${view.name} is not on GitHub yet: save it to GitHub first (Share, step 1); GitHub builds the installers in its repository`)
+    if (view.github === undefined) throw new LauncherRefusal(`${view.name} is not on GitHub yet: save it to GitHub first (Publish, step 1); GitHub builds the installers in its repository`)
     if (!canPushWorkflows(readGithub(this.#ports.home))) {
-      throw new LauncherRefusal('GitHub needs one more permission to build the installers (workflow): sign out of GitHub and sign in again (Share, step 1), then try again')
+      throw new LauncherRefusal('GitHub needs one more permission to build the installers (workflow): sign out of GitHub and sign in again (Publish, step 1), then try again')
     }
     const run = this.#ports.runner({ program: 'node', args: [TEAM_RELEASE_CLI], cwd: entry.path, env: this.#environment() })
     const job: Job = {
@@ -672,7 +674,8 @@ export class LauncherService {
     const probe = this.#ports.shareLiveAvailable
     if (probe === undefined) return false
     const now = Date.now()
-    if (this.#shareProbe !== undefined && now - this.#shareProbe.at < SHARE_PROBE_MS) return this.#shareProbe.value
+    const probe_ = this.#shareProbe
+    if (probe_ !== undefined && now - probe_.at < (probe_.value ? SHARE_PROBE_MS : SHARE_PROBE_OFF_MS)) return probe_.value
     let value = false
     try { value = await probe() } catch { value = false }
     this.#shareProbe = { at: now, value }
@@ -703,6 +706,7 @@ export class LauncherService {
       ...(approveUrl === undefined ? {} : { approveUrl }),
       ...(web === undefined ? {} : { web }),
       ...(typeof raw.gate === 'boolean' ? { gate: raw.gate } : {}),
+      ...(raw.stopUnconfirmed === true ? { stopUnconfirmed: true } : {}),
     }
   }
 

@@ -352,6 +352,8 @@ export interface ShareLiveView {
   readonly approveUrl?: string
   readonly gate?: boolean
   readonly web?: string
+  /** Stop closed the tunnel and listener here, but webboxes.ai did not answer to be told: the address is closed from here. */
+  readonly stopUnconfirmed?: boolean
   /** False when the app has no share-live plugin yet; absent when the app was not running. */
   readonly present?: boolean
 }

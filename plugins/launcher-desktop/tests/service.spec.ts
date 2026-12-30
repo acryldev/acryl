@@ -715,6 +715,8 @@ describe('Share live through the app door', () => {
     doorAnswers.set('share-live:cancel', statusOf({ phase: 'off' }))
     expect(await service.shareCancel('shop')).toMatchObject({ phase: 'off' })
     expect(doorCalls.map(call => call.verb).filter(verb => verb.startsWith('share-live:'))).toEqual(['share-live:describe', 'share-live:start', 'share-live:stop', 'share-live:cancel'])
+    doorAnswers.set('share-live:stop', statusOf({ phase: 'stopped', stopUnconfirmed: true }))
+    expect(await service.shareStop('shop')).toMatchObject({ phase: 'stopped', stopUnconfirmed: true })
     doorAnswers.set('share-live:start', { ok: false, code: 'failed', message: 'Could not reach https://webboxes.ai. Try again in a minute.' })
     await expect(service.shareStart('shop')).rejects.toThrow('Could not reach https://webboxes.ai')
   })

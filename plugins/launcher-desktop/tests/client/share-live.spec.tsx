@@ -136,6 +136,33 @@ describe('Share live in Control Center', () => {
     expect(await within(panel).findByText('Show every address')).toBeTruthy()
   })
 
+  it('keeps the Share live button, the Live mark and Stop sharing while the switch reads off during an active share, and says closed from here when the stop was not confirmed', async () => {
+    const api = fake(state([app()]), {
+      shareLive: vi.fn(async () => ({ shop: { ...LIVE, available: false } })),
+      shareStop: vi.fn(async () => ({ ...LIVE, available: false, phase: 'stopped' as const, stopUnconfirmed: true })),
+    })
+    open(api)
+    expect(await screen.findByRole('button', { name: 'Share live' })).toBeTruthy()
+    const card = document.querySelector('.acrylHomeApp:not([data-code])') as HTMLElement
+    expect(within(card).getByText('Live')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Share live' }))
+    const panel = await screen.findByRole('group', { name: 'Share shop live' })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Stop sharing' }))
+    await waitFor(() => { expect(api.shareStop).toHaveBeenCalledWith('shop') })
+    expect(await within(panel).findByText(/Sharing is off\. The address is closed from here: webboxes\.ai did not answer to be told/u)).toBeTruthy()
+    cleanup()
+    for (const phase of ['approving', 'starting', 'offline'] as const) {
+      const share = {
+        ...LIVE, available: false, phase,
+        ...(phase === 'approving' ? { code: 'ABCD-EFGH', approveUrl: 'https://webboxes.ai/share/allow?code=ABCD-EFGH' } : {}),
+      }
+      const other = fake(state([app()]), { shareLive: vi.fn(async () => ({ shop: share })) })
+      open(other)
+      expect(await screen.findByRole('button', { name: 'Share live' }), phase).toBeTruthy()
+      cleanup()
+    }
+  })
+
   it('says what happens when Control Center quits for a Desktop app that goes on running', async () => {
     const api = fake(state([app({ surface: 'desktop' })]), { shareLive: vi.fn(async () => ({ shop: LIVE })) })
     open(api)
@@ -170,10 +197,10 @@ describe('Share live in Control Center', () => {
     }
   })
 
-  it('describes both Share buttons on hover and for screen readers, and keeps Stop separate', async () => {
+  it('describes the Publish and Share live buttons on hover and for screen readers, and keeps Stop separate', async () => {
     const api = fake(state([app()]), { shareLive: vi.fn(async () => ({ shop: LIVE })) })
     open(api)
-    const share = await screen.findByRole('button', { name: 'Share' })
+    const share = await screen.findByRole('button', { name: 'Publish' })
     expect(share.getAttribute('title')).toBe('Every way to share or move this app: save it to GitHub, build an installer, deploy it to WebBoxes.ai, or publish a plugin')
     expect(document.getElementById(share.getAttribute('aria-describedby') ?? '')?.textContent).toBe(share.getAttribute('title'))
     const live = screen.getByRole('button', { name: 'Share live' })

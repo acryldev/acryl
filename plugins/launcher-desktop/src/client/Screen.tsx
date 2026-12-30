@@ -33,6 +33,9 @@ type Panel = 'none' | 'new' | 'add'
 const POLL_MS = 2000
 const message = (cause: unknown): string => cause instanceof Error ? cause.message : String(cause)
 
+/** The share has been started and has not ended: shown and stoppable whatever the switch probe says. */
+const isShareActive = (share: ShareLiveView | undefined): boolean => share !== undefined && share.present !== false && (share.phase === 'approving' || share.phase === 'starting' || share.phase === 'live' || share.phase === 'offline')
+
 /** Sharing is on (or its connection is briefly coming back): the Live mark shows on the app's card and detail. */
 const isLive = (share: ShareLiveView | undefined): share is ShareLiveView => share !== undefined && share.present !== false && (share.phase === 'live' || share.phase === 'offline' || share.phase === 'starting')
 
@@ -177,7 +180,7 @@ export function LauncherScreen({ api, visibility, openExternal, adeUnderneath = 
         {view === 'updates' && <UpdatesView apps={apps.filter(app => app.update !== undefined)} onUpdate={id => act(() => api.update(id))} />}
         {view === 'store' && <StoreView api={api} state={state} openExternal={openExternal} incoming={linkRequest} onIncomingConsumed={consumeLink} onCreate={async (request) => { const refused = await create(request); if (refused === undefined) { consumeLink(); setView('apps') } return refused }} />}
         {view === 'plugins' && <PluginStoreView api={api} apps={apps} onStart={id => act(() => api.start(id))} openExternal={openExternal} />}
-        {view === 'cloud' && <Empty title="On WebBoxes.ai" text="Put an app online at <name>.webboxes.ai: Share it to GitHub as Public (its panel, Share), then press Deploy to WebBoxes.ai beside Share. WebBoxes.ai opens with the app filled in: sign in, press Create, then Publish." />}
+        {view === 'cloud' && <Empty title="On WebBoxes.ai" text="Put an app online at <name>.webboxes.ai: Share it to GitHub as Public (its panel, Publish), then press Deploy to WebBoxes.ai beside Publish. WebBoxes.ai opens with the app filled in: sign in, press Create, then Publish." />}
         {view === 'health' && <HealthView api={api} />}
         {view === 'settings' && <SettingsView api={api} appsFolder={state?.appsFolder ?? ''} skin={skin} onSkin={(next) => { setSkin(next); saveSkin(next) }} />}
       </main>
@@ -345,7 +348,7 @@ function Detail({ api, app, share, onShare, onStart, onUpdate, onBuild, onTeamRe
   const [livePanel, setLivePanel] = useState(false)
   useEffect(() => { if (!running) setLivePanel(false) }, [running])
   const oldApp = share !== undefined && share.available && share.present === false
-  const shareLive = running && share !== undefined && share.available && share.present !== false
+  const shareLive = running && share !== undefined && share.present !== false && (share.available || isShareActive(share))
   const liveMark = isLive(share) ? <span className="acrylHomePill" data-kind="live">Live</span> : null
   const shareHelp = 'Every way to share or move this app: save it to GitHub, build an installer, deploy it to WebBoxes.ai, or publish a plugin'
   return (
@@ -363,7 +366,7 @@ function Detail({ api, app, share, onShare, onStart, onUpdate, onBuild, onTeamRe
           <button type="button" className="acrylHomeBtn" disabled={app.state === 'missing' || app.github === undefined}
             title={app.github === undefined ? 'Share it to GitHub first: WebBoxes.ai deploys an app from its GitHub repository' : `Opens WebBoxes.ai's New WebBox form with ${app.github} filled in`}
             onClick={() => { if (app.github !== undefined) openExternal(webboxesDeployUrl(app.github, app.name)) }}>Deploy to WebBoxes.ai</button>
-          <button type="button" className="acrylHomeBtn" disabled={app.state === 'missing'} aria-expanded={sharing} aria-describedby="acryl-share-desc" title={shareHelp} onClick={() => { setSharing(open => !open); setLivePanel(false) }}>Share</button>
+          <button type="button" className="acrylHomeBtn" disabled={app.state === 'missing'} aria-expanded={sharing} aria-describedby="acryl-share-desc" title={shareHelp} onClick={() => { setSharing(open => !open); setLivePanel(false) }}>Publish</button>
           <span id="acryl-share-desc" className="acrylHomeSrOnly">{shareHelp}</span>
           <button type="button" className="acrylHomeBtn" disabled={app.state === 'missing'} title={app.inApplications === true ? 'Takes the launcher out of your Applications (Spotlight, the Start menu, the app menu); the app itself stays' : 'Puts a launcher for this app where your computer looks for apps (Spotlight, the Start menu, the app menu)'}
             onClick={() => { void onApplications(app.id, app.inApplications !== true) }}>{app.inApplications === true ? 'Remove from Applications' : 'Add to Applications'}</button>
@@ -371,7 +374,7 @@ function Detail({ api, app, share, onShare, onStart, onUpdate, onBuild, onTeamRe
           <button type="button" className="acrylHomeBtn" onClick={() => { void onRemove(app.id) }} title="Takes it off this list; the folder stays">Remove from list</button>
         </div>
       </div>
-      {app.github === undefined ? <p className="acrylHomeNote">WebBoxes.ai deploys an app from GitHub: share it to GitHub first (Share, above).</p> : null}
+      {app.github === undefined ? <p className="acrylHomeNote">WebBoxes.ai deploys an app from GitHub: share it to GitHub first (Publish, above).</p> : null}
       <dl className="acrylHomeKv">
         <dt>Blend</dt><dd>{app.blend === '' ? 'none named' : `${app.blend}${app.version === undefined ? '' : ` ${app.version}`}${app.update === undefined ? '' : ` (${app.update} is out)`}`}</dd>
         <dt>Surface</dt><dd>{SURFACE_LABEL[app.surface]}</dd>
@@ -474,8 +477,8 @@ function SharePanel({ api, app, onBuild, onTeamRelease, onClose, openExternal }:
   useEffect(() => { panel.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }) }, [])
   const owner_ = owner.trim() === '' ? {} : { owner: owner.trim() }
   return (
-    <div className="acrylHomePanel" role="group" aria-label={`Share ${app.name}`} ref={panel}>
-      <div className="acrylHomePanelTop"><h3>Share {app.name}</h3><button type="button" className="acrylHomeBtn" data-small onClick={onClose}>Close</button></div>
+    <div className="acrylHomePanel" role="group" aria-label={`Publish ${app.name}`} ref={panel}>
+      <div className="acrylHomePanelTop"><h3>Publish {app.name}</h3><button type="button" className="acrylHomeBtn" data-small onClick={onClose}>Close</button></div>
       <h4 className="acrylHomeShareStep">1. Save to GitHub</h4>
       <p className="acrylHomeNote">A repository of its own, with every saved version: the way to keep it, move it to another computer, or work on it with others.</p>
       <GithubConnect api={api} openExternal={openExternal} />
@@ -679,7 +682,9 @@ function ShareLivePanel({ api, app, share, onShare, onClose, openExternal }: { a
             <button type="button" className="acrylHomeBtn" data-small data-primary disabled={busy !== undefined} onClick={() => { setNote(undefined); setPreview(true) }}>Start again</button>
           </div>
         </div>
-        <p className="acrylHomeNote">Sharing is off. Start it again without approving again: you get the same address back.</p>
+        <p className="acrylHomeNote">{share?.stopUnconfirmed === true
+          ? 'Sharing is off. The address is closed from here: webboxes.ai did not answer to be told, so it may take a few minutes to show as stopped there.'
+          : 'Sharing is off. Start it again without approving again: you get the same address back.'}</p>
       </>,
       <span className="acrylHomePill" data-kind="off">Stopped</span>,
     )
