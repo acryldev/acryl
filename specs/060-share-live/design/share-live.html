@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ACRYL Control Center: Share live (mockup)</title>
+<!--
+  Slice 3 mockup. Open with ?tone=light|dark&state=preview|approving|live|offline|stopped|limited|tooMany|blocked|removed
+  Same markup and classes as plugins/launcher-desktop/src/client/Screen.tsx and styles.ts; the theme tokens are the app's two tones.
+  Mockup-only additions are marked "mockup" below.
+-->
+<style>
+html, body { margin: 0; padding: 0; background: #0e0e10; }
+.acrylHome {
+  --h-bg: var(--dsw-alias-bg-base, #fff); --h-surface: var(--dsw-alias-bg-l1, var(--h-bg)); --h-fill: var(--dsw-alias-fill-l1, rgba(127,127,127,.09)); --h-fill2: var(--dsw-alias-fill-l2, rgba(127,127,127,.16));
+  --h-border: var(--dsw-alias-border-l1, rgba(127,127,127,.28)); --h-line: rgba(127,127,127,.35); --h-text: var(--dsw-alias-label-primary, #18181b); --h-dim: var(--dsw-alias-label-secondary, #62626b);
+  --h-accent: #4d6bfe; --h-accent-dim: rgba(77,107,254,.16); --h-ok: #22a06b; --h-ok-dim: rgba(34,160,107,.16); --h-warn: #d99a1e; --h-warn-dim: rgba(217,154,30,.16); --h-cloud: #38a0d8; --h-danger: #f87171;
+  /* mockup: the real screen fills the window; the mockup scrolls like a page so one picture holds the whole state. */
+  position: relative; min-height: 100vh; display: grid; grid-template-columns: 220px minmax(0, 1fr); background: var(--h-bg); color: var(--h-text);
+  font: 14px/22px -apple-system, system-ui, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.acrylHome[data-mock-tone="light"] { --h-bg: #f4f4f6; --h-surface: #ffffff; --h-fill: rgba(127,127,127,.09); --h-fill2: rgba(127,127,127,.16); --h-border: #dcdce2; --h-line: rgba(127,127,127,.38); --h-text: #18181b; --h-dim: #62626b; --h-accent: #4d6bfe; --h-accent-dim: rgba(77,107,254,.12); --h-ok: #047857; --h-ok-dim: rgba(4,120,87,.10); --h-warn: #b45309; --h-warn-dim: rgba(180,83,9,.10); --h-danger: #dc2626; }
+.acrylHome[data-mock-tone="dark"] { --h-bg: #0e0e10; --h-surface: #151518; --h-fill: #1d1d21; --h-fill2: #2a2a2f; --h-border: #2a2a2f; --h-line: rgba(255,255,255,.28); --h-text: #e8e8ea; --h-dim: #8b8b93; --h-accent: #4f6bfe; --h-accent-dim: rgba(79,107,254,.16); --h-ok: #34d399; --h-ok-dim: rgba(52,211,153,.12); --h-warn: #fbbf24; --h-warn-dim: rgba(251,191,36,.12); --h-danger: #f87171; }
+.acrylHome * { box-sizing: border-box; }
+.acrylHomeNav { display: flex; flex-direction: column; gap: 2px; padding: 40px 10px 14px; border-right: 1px solid var(--h-border); overflow-y: auto; background: var(--h-bg); }
+.acrylHomeBrand { padding: 0 10px 14px; font-weight: 600; font-size: 18px; line-height: 24px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.acrylHomeRailToggle { padding: 0 6px; border: 0; border-radius: 6px; background: none; color: var(--h-dim); font: 600 14px/22px inherit; }
+.acrylHomeNavItem { display: flex; justify-content: space-between; align-items: center; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--h-dim); font: inherit; text-align: left; cursor: pointer; }
+.acrylHomeNavItem[aria-current="page"] { background: var(--h-accent-dim); color: var(--h-accent); font-weight: 600; }
+.acrylHomeCount { color: var(--h-dim); font-size: 12px; font-weight: 400; }
+.acrylHomeSep { height: 1px; margin: 8px 6px; background: var(--h-border); }
+.acrylHomeMain { display: block; min-width: 0; padding: 40px 32px 40px; overflow-y: visible; }
+.acrylHomeMain > * { max-width: 1320px; margin-inline: 0; }
+.acrylHomeMain > * + * { margin-top: 20px; }
+.acrylHomeTop { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.acrylHomeSearch, .acrylHomeInput { height: 36px; padding: 0 12px; border: 1px solid var(--h-border); border-radius: 10px; background: var(--h-fill); color: inherit; font: inherit; }
+.acrylHomeSearch { flex: 1 1 240px; min-width: 0; }
+.acrylHomeBtn { display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 0 12px; border: 1px solid var(--h-line); border-radius: 99px; background: transparent; color: inherit; font: 600 12px/1 inherit; white-space: nowrap; cursor: pointer; }
+.acrylHomeBtn:disabled { opacity: .45; }
+.acrylHomeBtn[data-primary] { border-color: var(--h-accent); background: var(--h-accent); color: #fff; }
+.acrylHomeBtn[data-small] { height: 24px; padding: 0 10px; }
+.acrylHomeChips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.acrylHomeChip { height: 24px; padding: 0 11px; border: 1px solid var(--h-line); border-radius: 99px; background: none; color: var(--h-dim); font: 600 12px/1 inherit; cursor: pointer; }
+.acrylHomeChip[aria-pressed="true"] { border-color: var(--h-accent); background: var(--h-accent-dim); color: var(--h-accent); }
+.acrylHomeTiles { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.acrylHomeTile { padding: 14px 16px; border: 1px solid var(--h-border); border-radius: 12px; background: var(--h-surface); }
+.acrylHomeTile b { display: block; font-size: 22px; line-height: 28px; font-weight: 600; }
+.acrylHomeTile span { color: var(--h-dim); font-size: 12px; }
+.acrylHomeTile[data-tone="ok"] b { color: var(--h-ok); }
+.acrylHomeTile[data-tone="warn"] b { color: var(--h-warn); }
+.acrylHomeTile[data-tone="cloud"] b { color: var(--h-cloud); }
+.acrylHomeGroup { color: var(--h-dim); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.acrylHomeApps { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.acrylHomeApp { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 14px 16px; border: 1px solid var(--h-border); border-radius: 12px; background: var(--h-surface); color: inherit; font: inherit; text-align: left; }
+.acrylHomeApp[aria-pressed="true"] { box-shadow: 0 0 0 1px var(--h-accent); border-color: var(--h-accent); }
+.acrylHomeHead { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.acrylHomeIcon { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: #fff; font-weight: 600; font-size: 14px; }
+.acrylHomeName { font-weight: 600; overflow-wrap: anywhere; }
+.acrylHomeMeta { color: var(--h-dim); font: 12px/18px ui-monospace, "SF Mono", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.acrylHomeRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 20px; }
+.acrylHomePill { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 99px; background: var(--h-accent-dim); color: var(--h-accent); font-size: 11px; font-weight: 600; max-width: 100%; white-space: nowrap; }
+.acrylHomePill[data-kind="ok"] { background: var(--h-ok-dim); color: var(--h-ok); }
+.acrylHomePill[data-kind="warn"] { background: var(--h-warn-dim); color: var(--h-warn); }
+.acrylHomePill[data-kind="off"] { background: var(--h-fill); color: var(--h-dim); }
+.acrylHomePill[data-kind="agent"] { background: var(--h-warn-dim); color: var(--h-warn); }
+.acrylHomeState { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; color: var(--h-dim); }
+.acrylHomeState[data-state="running"], .acrylHomeState[data-state="starting"] { color: var(--h-ok); }
+.acrylHomeState i { width: 7px; height: 7px; border-radius: 50%; background: #71717a; }
+.acrylHomeState[data-state="running"] i, .acrylHomeState[data-state="starting"] i { background: var(--h-ok); }
+.acrylHomePanel { display: flex; flex-direction: column; gap: 14px; padding: 18px; border: 1px solid var(--h-border); border-radius: 12px; background: var(--h-surface); }
+.acrylHomePanelTop { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.acrylHomePanelTop h3 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; }
+.acrylHomePanelTop .acrylHomeRow { gap: 8px; }
+.acrylHomeActs { display: flex; flex-wrap: wrap; gap: 8px; }
+.acrylHomeKv { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 6px 14px; margin: 0; font-size: 13px; }
+.acrylHomeKv dt { color: var(--h-dim); }
+.acrylHomeKv dd { margin: 0; font: 12.5px/20px ui-monospace, "SF Mono", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.acrylHomeNote { margin: 0; color: var(--h-dim); font-size: 13px; line-height: 20px; max-width: 72ch; }
+.acrylHomeNote[data-error] { color: var(--h-danger); }
+/* mockup additions for Share live, in the same tokens */
+.acrylHomeShareWarn { display: flex; gap: 10px; align-items: flex-start; padding: 11px 12px; border: 1px solid var(--h-warn); border-radius: 10px; background: var(--h-warn-dim); color: var(--h-text); font-size: 13px; line-height: 20px; }
+.acrylHomeShareWarn > span:first-child { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; background: var(--h-warn); color: #111; font: 700 12px/1 inherit; }
+.acrylHomeShareWarn b { display: block; font-weight: 600; }
+.acrylHomeShareWarn div > span { display: block; margin-top: 2px; }
+.acrylHomeRoutes { display: flex; flex-direction: column; border: 1px solid var(--h-border); border-radius: 10px; overflow: hidden; background: var(--h-bg); }
+.acrylHomeRoute { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--h-border); }
+.acrylHomeRoute:first-child { border-top: 0; }
+.acrylHomeMethod { display: inline-flex; justify-content: center; align-items: center; height: 20px; padding: 0 6px; border-radius: 5px; background: var(--h-fill); color: var(--h-dim); font: 600 10px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .03em; }
+.acrylHomeRoutePath { font: 12.5px/20px ui-monospace, "SF Mono", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.acrylHomeRoute small { display: block; color: var(--h-dim); font: 12px/18px -apple-system, system-ui, "Segoe UI", sans-serif; }
+.acrylHomeShareAddr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--h-border); border-radius: 10px; background: var(--h-bg); }
+.acrylHomeShareAddr code { flex: 1 1 220px; min-width: 0; font: 600 13px/20px ui-monospace, "SF Mono", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.acrylHomeShareAddr .acrylHomeActs { gap: 6px; }
+.acrylHomeCode { font: 600 26px/34px ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .14em; padding: 10px 14px; border: 1px solid var(--h-border); border-radius: 10px; background: var(--h-bg); align-self: flex-start; }
+.acrylHomeWait { display: inline-flex; align-items: center; gap: 8px; color: var(--h-dim); font-size: 13px; }
+.acrylHomeWait i { width: 7px; height: 7px; border-radius: 50%; background: var(--h-accent); }
+.acrylHomeShareMsg { display: flex; gap: 10px; align-items: flex-start; padding: 11px 12px; border: 1px solid var(--h-border); border-radius: 10px; background: var(--h-bg); color: var(--h-text); font-size: 13px; line-height: 20px; }
+.acrylHomeShareMsg[data-error] { border-color: var(--h-danger); }
+.acrylHomeShareMsg b { display: block; font-weight: 600; }
+@media (max-width: 760px) { .acrylHomeMain { padding: 20px 16px; } }
+@media (max-width: 480px) { .acrylHome { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } .acrylHomeNav { flex-direction: row; flex-wrap: wrap; padding-top: 14px; padding-bottom: 10px; border-right: 0; border-bottom: 1px solid var(--h-border); } .acrylHomeBrand, .acrylHomeSep { display: none; } .acrylHomeMain { padding: 20px 16px; } .acrylHomeRoute { grid-template-columns: 56px minmax(0, 1fr); } .acrylHomeRoute .acrylHomePill { grid-column: 2; justify-self: start; } }
+</style>
+</head>
+<body>
+<div class="acrylHome" id="app" data-mock-tone="dark" data-tone="dark" data-nav="full" role="dialog" aria-label="ACRYL">
+  <nav class="acrylHomeNav" aria-label="ACRYL sections">
+    <div class="acrylHomeBrand"><span>ACRYL</span><button class="acrylHomeRailToggle" aria-label="Collapse the sidebar">«</button></div>
+    <button class="acrylHomeNavItem" aria-current="page"><span>My apps</span><span class="acrylHomeCount">3</span></button>
+    <button class="acrylHomeNavItem"><span>Running</span><span class="acrylHomeCount">2</span></button>
+    <button class="acrylHomeNavItem"><span>Made by agents</span><span class="acrylHomeCount">1</span></button>
+    <button class="acrylHomeNavItem"><span>Updates</span><span class="acrylHomeCount">0</span></button>
+    <div class="acrylHomeSep"></div>
+    <button class="acrylHomeNavItem"><span>Blends store</span></button>
+    <button class="acrylHomeNavItem"><span>Plugin catalog</span></button>
+    <button class="acrylHomeNavItem"><span>WebBoxes.ai</span></button>
+    <div class="acrylHomeSep"></div>
+    <button class="acrylHomeNavItem"><span>Health</span></button>
+    <button class="acrylHomeNavItem"><span>Settings</span></button>
+  </nav>
+  <main class="acrylHomeMain">
+    <div style="display:flex;flex-direction:column;gap:18px">
+      <div class="acrylHomeTop">
+        <input class="acrylHomeSearch" type="search" placeholder="Search apps, Blends, folders..." aria-label="Search apps" value="">
+        <button class="acrylHomeBtn" data-primary>+ New app</button>
+        <button class="acrylHomeBtn">Add a folder</button>
+      </div>
+      <div class="acrylHomeChips" role="group" aria-label="Surface">
+        <button class="acrylHomeChip" aria-pressed="true">All</button>
+        <button class="acrylHomeChip">Web</button>
+        <button class="acrylHomeChip">Desktop</button>
+        <button class="acrylHomeChip" disabled>CLI (coming)</button>
+      </div>
+      <div class="acrylHomeTiles">
+        <div class="acrylHomeTile"><b>3</b><span>apps on this machine</span></div>
+        <div class="acrylHomeTile" data-tone="ok"><b>2</b><span>running now</span></div>
+        <div class="acrylHomeTile" data-tone="warn"><b>0</b><span>updates waiting</span></div>
+        <div class="acrylHomeTile" data-tone="cloud"><b>0</b><span>on WebBoxes.ai</span></div>
+      </div>
+      <div class="acrylHomeGroup">Recent</div>
+      <div class="acrylHomeApps">
+        <button class="acrylHomeApp" aria-pressed="true">
+          <div class="acrylHomeHead"><div class="acrylHomeIcon" style="background:#0f766e">S</div><div style="min-width:0"><div class="acrylHomeName">Support chat</div><div class="acrylHomeMeta">acrylblends.chat</div></div></div>
+          <div class="acrylHomeRow"><span class="acrylHomeState" data-state="running"><i></i>running · <span class="acrylHomeMeta">http://127.0.0.1:3103</span></span></div>
+          <div class="acrylHomeRow"><span class="acrylHomePill">Web</span></div>
+        </button>
+        <button class="acrylHomeApp">
+          <div class="acrylHomeHead"><div class="acrylHomeIcon" style="background:#7c3aed">S</div><div style="min-width:0"><div class="acrylHomeName">Small CRM</div><div class="acrylHomeMeta">acrylblends.crm</div></div></div>
+          <div class="acrylHomeRow"><span class="acrylHomeState" data-state="running"><i></i>running · <span class="acrylHomeMeta">http://127.0.0.1:3108</span></span></div>
+          <div class="acrylHomeRow"><span class="acrylHomePill">Web</span></div>
+        </button>
+        <button class="acrylHomeApp">
+          <div class="acrylHomeHead"><div class="acrylHomeIcon" style="background:#b45309">I</div><div style="min-width:0"><div class="acrylHomeName">Invoices</div><div class="acrylHomeMeta">acrylblends.blank</div></div></div>
+          <div class="acrylHomeRow"><span class="acrylHomeState"><i></i>stopped</span></div>
+          <div class="acrylHomeRow"><span class="acrylHomePill">Web</span><span class="acrylHomePill" data-kind="agent">by agent</span></div>
+        </button>
+      </div>
+      <div class="acrylHomePanel" aria-live="polite">
+        <div class="acrylHomePanelTop">
+          <h3>Support chat</h3>
+          <div class="acrylHomeActs">
+            <button class="acrylHomeBtn" data-primary>Open in browser</button>
+            <button class="acrylHomeBtn" title="Put this running app at a webboxes.ai address that anyone with the link can open">Share live</button>
+            <button class="acrylHomeBtn">Stop</button>
+            <button class="acrylHomeBtn">Deploy to WebBoxes.ai</button>
+            <button class="acrylHomeBtn">Share</button>
+            <button class="acrylHomeBtn">Add to Applications</button>
+            <button class="acrylHomeBtn" disabled>Open folder</button>
+            <button class="acrylHomeBtn">Remove from list</button>
+          </div>
+        </div>
+        <dl class="acrylHomeKv">
+          <dt>Blend</dt><dd>acrylblends.chat 0.1.0</dd>
+          <dt>Surface</dt><dd>Web</dd>
+          <dt>Folder</dt><dd>/Users/you/apps/support-chat</dd>
+          <dt>Made by</dt><dd>you</dd>
+          <dt>Address</dt><dd><a href="#" style="color:inherit">http://127.0.0.1:3103</a></dd>
+          <dt>Runs</dt><dd>npm run dev</dd>
+        </dl>
+
+        <!-- preview -->
+        <div class="acrylHomePanel" role="group" aria-label="Share Support chat live" data-panel="preview" style="display:none">
+          <div class="acrylHomePanelTop"><h3>Share Support chat live</h3><button class="acrylHomeBtn" data-small>Close</button></div>
+          <p class="acrylHomeNote">Anyone with the link can open these pages and use Support chat. ACRYL's agent, editor, terminal, files and settings stay private.</p>
+          <div class="acrylHomeShareWarn" role="note">
+            <span>!</span>
+            <div><b>Some routes spend your AI key or act as you.</b><span>Anyone with the link can use them. Check the marked routes below before you share.</span></div>
+          </div>
+          <div class="acrylHomeGroup">What becomes public</div>
+          <div class="acrylHomeRoutes" aria-label="Public routes">
+            <div class="acrylHomeRoute"><span class="acrylHomeMethod">GET</span><span class="acrylHomeRoutePath">/</span></div>
+            <div class="acrylHomeRoute"><span class="acrylHomeMethod">POST</span><span class="acrylHomeRoutePath">/api/chat<small>Spends your AI key each time someone sends a message.</small></span><span class="acrylHomePill" data-kind="warn">uses your AI key</span></div>
+            <div class="acrylHomeRoute"><span class="acrylHomeMethod">GET</span><span class="acrylHomeRoutePath">/api/conversations</span></div>
+            <div class="acrylHomeRoute"><span class="acrylHomeMethod">GET</span><span class="acrylHomeRoutePath">/api/conversations/:id</span></div>
+            <div class="acrylHomeRoute"><span class="acrylHomeMethod">DELETE</span><span class="acrylHomeRoutePath">/api/conversations/:id</span></div>
+            <div class="acrylHomeRoute"><span class="acrylHomeMethod">GET</span><span class="acrylHomeRoutePath">/health</span></div>
+            <div class="acrylHomeRoute"><span class="acrylHomeMethod">GET</span><span class="acrylHomeRoutePath">/api/state<small>The app's own saved data.</small></span><span class="acrylHomePill" data-kind="off">app data</span></div>
+          </div>
+          <div class="acrylHomeActs">
+            <button class="acrylHomeBtn" data-primary>Share live</button>
+            <button class="acrylHomeBtn">Not now</button>
+          </div>
+        </div>
+
+        <!-- approving -->
+        <div class="acrylHomePanel" role="group" aria-label="Share Support chat live" data-panel="approving" style="display:none">
+          <div class="acrylHomePanelTop"><h3>Share Support chat live</h3><button class="acrylHomeBtn" data-small>Close</button></div>
+          <p class="acrylHomeNote">On the webboxes.ai page that just opened, sign in and press <b>Allow</b>. Check that the page shows this code:</p>
+          <div class="acrylHomeCode" aria-label="Code shown on webboxes.ai">K7QM-2RXD</div>
+          <p class="acrylHomeNote">Press Allow only if Control Center shows this same code right now. The code works once, for 10 minutes.</p>
+          <div class="acrylHomeActs">
+            <button class="acrylHomeBtn" data-primary>Open webboxes.ai to allow</button>
+            <button class="acrylHomeBtn">Cancel</button>
+          </div>
+          <div class="acrylHomeWait" role="status"><i></i>Waiting for your approval...</div>
+        </div>
+
+        <!-- live -->
+        <div class="acrylHomePanel" role="group" aria-label="Share Support chat live" data-panel="live" style="display:none">
+          <div class="acrylHomePanelTop">
+            <div class="acrylHomeRow"><h3>Share Support chat live</h3><span class="acrylHomePill" data-kind="ok">Live</span></div>
+            <button class="acrylHomeBtn" data-small>Close</button>
+          </div>
+          <div class="acrylHomeShareAddr">
+            <code>https://support-chat.webboxes.ai</code>
+            <div class="acrylHomeActs">
+              <button class="acrylHomeBtn" data-small>Copy</button>
+              <button class="acrylHomeBtn" data-small>Open</button>
+              <button class="acrylHomeBtn" data-small>Stop</button>
+            </div>
+          </div>
+          <p class="acrylHomeNote">Anyone with the link can open and use Support chat. Closing Support chat stops sharing.</p>
+        </div>
+
+        <!-- offline -->
+        <div class="acrylHomePanel" role="group" aria-label="Share Support chat live" data-panel="offline" style="display:none">
+          <div class="acrylHomePanelTop">
+            <div class="acrylHomeRow"><h3>Share Support chat live</h3><span class="acrylHomePill" data-kind="warn">Offline</span></div>
+            <button class="acrylHomeBtn" data-small>Close</button>
+          </div>
+          <div class="acrylHomeShareAddr">
+            <code>https://support-chat.webboxes.ai</code>
+            <div class="acrylHomeActs">
+              <button class="acrylHomeBtn" data-small>Copy</button>
+              <button class="acrylHomeBtn" data-small>Stop</button>
+            </div>
+          </div>
+          <p class="acrylHomeNote">Connection lost. Trying again... Visitors see a page that says the app is offline until it is back.</p>
+        </div>
+
+        <!-- stopped -->
+        <div class="acrylHomePanel" role="group" aria-label="Share Support chat live" data-panel="stopped" style="display:none">
+          <div class="acrylHomePanelTop">
+            <div class="acrylHomeRow"><h3>Share Support chat live</h3><span class="acrylHomePill" data-kind="off">Stopped</span></div>
+            <button class="acrylHomeBtn" data-small>Close</button>
+          </div>
+          <div class="acrylHomeShareAddr">
+            <code>https://support-chat.webboxes.ai</code>
+            <div class="acrylHomeActs">
+              <button class="acrylHomeBtn" data-small>Copy</button>
+              <button class="acrylHomeBtn" data-small data-primary>Start again</button>
+            </div>
+          </div>
+          <p class="acrylHomeNote">Sharing is off. Start it again without approving again: you get the same address back.</p>
+        </div>
+
+        <!-- limited / too many / blocked / removed -->
+        <div class="acrylHomePanel" role="group" aria-label="Share Support chat live" data-panel="limited" style="display:none">
+          <div class="acrylHomePanelTop"><h3>Share Support chat live</h3><button class="acrylHomeBtn" data-small>Close</button></div>
+          <div class="acrylHomeShareMsg" role="alert"><div><b>This month's traffic limit is reached.</b>Sharing starts again next month. Nothing was charged.</div></div>
+          <div class="acrylHomeActs"><button class="acrylHomeBtn">Close</button></div>
+        </div>
+        <div class="acrylHomePanel" role="group" aria-label="Share Support chat live" data-panel="tooMany" style="display:none">
+          <div class="acrylHomePanelTop"><h3>Share Support chat live</h3><button class="acrylHomeBtn" data-small>Close</button></div>
+          <div class="acrylHomeShareMsg" role="alert"><div><b>You already share as many apps as your plan allows.</b>Stop one of your shared apps on webboxes.ai, then try again.</div></div>
+          <div class="acrylHomeActs"><button class="acrylHomeBtn" data-primary>Try again</button><button class="acrylHomeBtn">Open webboxes.ai</button><button class="acrylHomeBtn">Close</button></div>
+        </div>
+        <div class="acrylHomePanel" role="group" aria-label="Share Support chat live" data-panel="blocked" style="display:none">
+          <div class="acrylHomePanelTop"><h3>Share Support chat live</h3><button class="acrylHomeBtn" data-small>Close</button></div>
+          <div class="acrylHomeShareMsg" role="alert"><div><b>Sharing is blocked for this app.</b>Contact support on webboxes.ai if you think this is a mistake.</div></div>
+          <div class="acrylHomeActs"><button class="acrylHomeBtn">Close</button></div>
+        </div>
+        <div class="acrylHomePanel" role="group" aria-label="Share Support chat live" data-panel="removed" style="display:none">
+          <div class="acrylHomePanelTop"><h3>Share Support chat live</h3><button class="acrylHomeBtn" data-small>Close</button></div>
+          <div class="acrylHomeShareMsg" role="alert"><div><b>This share was removed on webboxes.ai.</b>Share the app again to get a new address; you will approve it once more.</div></div>
+          <div class="acrylHomeActs"><button class="acrylHomeBtn" data-primary>Share live</button><button class="acrylHomeBtn">Close</button></div>
+        </div>
+
+      </div>
+      <div class="acrylHomePanel" style="padding:0;background:none;border:0">
+        <div class="acrylHomeGroup">Plugins</div>
+        <p class="acrylHomeNote">The app is running; its plugins show here.</p>
+      </div>
+    </div>
+  </main>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const tone = q.get('tone') === 'light' ? 'light' : 'dark';
+  const state = q.get('state') || 'preview';
+  const app = document.getElementById('app');
+  app.dataset.mockTone = tone;
+  app.dataset.tone = tone;
+  for (const panel of document.querySelectorAll('[data-panel]')) {
+    panel.style.display = panel.dataset.panel === state ? '' : 'none';
+  }
+</script>
+</body>
+</html>
