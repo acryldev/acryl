@@ -7,9 +7,9 @@
  * The framework plugins are not packages in an app (they are source under `plugins/`), so `aliases` names the files a framework specifier such as
  * `@acryldev/router` stands for (and the ports and providers beside it: `@acryldev/kv`, `@acryldev/kv-json`, `@acryldev/db`, ..., and each as `#acryl-kv` ... the name the app's `package.json` "imports" gives them). A staged plugin then imports the same module the app itself runs, so `App` is the very class the router mounts.
  */
-import { existsSync, mkdirSync, readdirSync, realpathSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { registerHooks } from 'node:module'
-import { join } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const PACKAGE = 'acrylblends'
@@ -141,6 +141,61 @@ export function routerAliases(): Record<string, string> {
     if (existsSync(suite)) aliases[`${key}/conformance`] = suite
   }
   return aliases
+}
+
+const SOURCE = /\.(?:[cm]?[jt]s|[jt]sx)$/u
+const IMPORT =
+  /(?:^|[\s;{}()])(?:import\s*(?:type\s+)?(?:[\w*${},\s]*?\s*from\s*)?|export\s*(?:type\s+)?[\w*${},\s]*?\s*from\s*|import\s*\(\s*|require\s*\(\s*)(['"])([^'"\n]+)\1/gu
+
+function sourceFiles(dir: string): string[] {
+  const out: string[] = []
+  const walk = (current: string): void => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue
+      const path = join(current, entry.name)
+      if (entry.isDirectory()) walk(path)
+      else if (SOURCE.test(entry.name) && !entry.name.endsWith('.d.ts') && statSync(path).isFile())
+        out.push(path)
+    }
+  }
+  if (existsSync(dir)) walk(dir)
+  return out.sort()
+}
+
+export interface RelativeFrameworkImport {
+  readonly file: string
+  readonly specifier: string
+  /** The package import the plugin should use instead, e.g. `@acryldev/blends`. */
+  readonly packageImport: string
+}
+
+/** A relative import in a plugin that reaches the framework's vendored source under the app's plugins/: the package import to use instead. */
+export function relativeFrameworkImport(
+  appRoot: string,
+  dir: string,
+): RelativeFrameworkImport | undefined {
+  const root = resolve(appRoot)
+  for (const file of sourceFiles(dir)) {
+    for (const match of readFileSync(file, 'utf8').matchAll(IMPORT)) {
+      const specifier = match[2] ?? ''
+      if (!specifier.startsWith('.')) continue
+      const target = resolve(dirname(file), specifier)
+      const rel = relative(root, target).split(sep).join('/')
+      const inside = /^plugins\/([^/]+)\//u.exec(rel)
+      let folder =
+        inside !== null && FRAMEWORK_PLUGIN_FOLDERS.has(inside[1] ?? '') ? inside[1] : undefined
+      if (folder === undefined) {
+        const hint = /(?:^|\/)(?:plugins\/)?([a-z0-9-]+)\/src(?:\/|$)/u.exec(
+          specifier.replaceAll('\\', '/'),
+        )
+        if (hint !== null && FRAMEWORK_PLUGIN_FOLDERS.has(hint[1] ?? '')) folder = hint[1]
+      }
+      if (folder === undefined) continue
+      const packageImport = folder === 'router' ? '@acryldev/blends' : `@acryldev/${folder}`
+      return { file: relative(dir, file).split(sep).join('/'), specifier, packageImport }
+    }
+  }
+  return undefined
 }
 
 export function resolveFromApp(

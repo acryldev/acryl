@@ -404,6 +404,23 @@ export function apply(ctx: Context) {
   assert.equal(result.state, 'active')
 })
 
+test('refuses a plugin that imports the framework by a relative path, naming the package import to use', async () => {
+  const { root, folder } = await boot()
+  const dir = join(folder, 'relative-framework')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(
+    join(dir, 'index.ts'),
+    "import { Acryl } from '../router/src/index.ts'\nexport const name = 'relative-framework'\nexport function apply() { void Acryl }\n",
+  )
+  const refused = await root.extensions.install(dir)
+  assert.equal(refused.ok, false)
+  assert.equal(!refused.ok && refused.stage, 'import')
+  const said = !refused.ok ? refused.errors.join(' ') : ''
+  assert.match(said, /relative path/u)
+  assert.match(said, /@acryldev\/blends/u)
+  assert.match(said, /\.\.\/router\/src\/index\.ts/u)
+})
+
 test('a restart after a refused update runs the version that worked, from its staged copy', async () => {
   const home = mkdtempSync(join(tmpdir(), 'extensions-test-'))
   cleanup.unshift(() => rmSync(home, { recursive: true, force: true }))

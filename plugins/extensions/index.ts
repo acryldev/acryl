@@ -33,6 +33,7 @@ import { type Context, type Fiber, Service } from '@deepseek-ai/cordis'
 import { attachBrowserHalf } from './browser.ts'
 import { appendLedger, type LedgerEntry, readLedger } from './ledger.ts'
 import { type PluginStore, pluginVersion } from './plugin-store.ts'
+import { relativeFrameworkImport } from './resolve.ts'
 import {
   addedRoutes,
   type FiberRoutesView,
@@ -624,8 +625,18 @@ export class Extensions extends Service {
     const tool = this.toolModule(dir, name)
     if (tool) return tool
     const entry = ENTRIES.map((file) => join(dir, file)).find((path) => existsSync(path)) as string
-    const module = (await import(pathToFileURL(entry).href)) as Partial<PluginModule> & {
-      default?: Partial<PluginModule>
+    let module: Partial<PluginModule> & { default?: Partial<PluginModule> }
+    try {
+      module = (await import(pathToFileURL(entry).href)) as Partial<PluginModule> & {
+        default?: Partial<PluginModule>
+      }
+    } catch (error) {
+      const relative = relativeFrameworkImport(this.appRoot, dir)
+      if (relative !== undefined)
+        throw new Error(
+          `the plugin imports the framework by a relative path (${JSON.stringify(relative.specifier)}); import it by its package name instead: ${relative.packageImport}`,
+        )
+      throw error
     }
     const plugin = typeof module.apply === 'function' ? module : module.default
     if (!plugin || typeof plugin.apply !== 'function') {
