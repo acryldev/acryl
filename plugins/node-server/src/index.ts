@@ -12,7 +12,7 @@
  */
 
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { isIP, type AddressInfo } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
@@ -66,6 +66,15 @@ export interface RawUpgradeRoute {
  * the peer and the real port.
  */
 export type RequestGate = (request: Request, connection: ConnectionInfo) => Response | Promise<Response> | undefined
+
+/** Whether a socket peer is loopback (IPv4 127/8, IPv6 ::1, or IPv4-mapped loopback). */
+function loopbackPeer(address: string | undefined): boolean {
+  if (address === undefined) return false
+  const clean = address.replace(/^::ffff:/iu, '')
+  const family = isIP(clean)
+  if (family === 4) return clean.startsWith('127.')
+  return family === 6 && clean === '::1'
+}
 
 /** The pathname of a request target, for raw matching: a malformed one matches nothing (`'/'` matches only itself). */
 function pathnameOf(target: string | undefined): string {
@@ -184,6 +193,11 @@ export class NodeServer extends Service {
             status: websocket ? 503 : 400,
             headers: { connection: 'close' },
           })
+        }
+        // A full ACRYL app answers a small loopback-only marker so the `share <port>` command can refuse to tunnel it instead of exposing a full app.
+        if ((incoming.method ?? 'GET') === 'GET' && pathnameOf(incoming.url) === '/__acryl/share') {
+          if (!loopbackPeer(incoming.socket.remoteAddress)) return new Response('Not Found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } })
+          return new Response('{"acryl":true}', { status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } })
         }
         // Who is attached (a gate in front of a hosted box tells it in headers, person.ts) is decided here, once, for every request: the gate asks whether levels
         // are enforced, and a watcher's change is refused before any gate, raw route or the router sees it. Everything after runs as that person.

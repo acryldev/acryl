@@ -140,3 +140,10 @@ hostile paths, traversal, absolute-form targets and spoofed Host/forwarded heade
   `sharedPlugins`.
 - **Templates**: template route registrations pass `{ app: true }`, and a test scans `plugins/` and `runtime/` source for that option so only app
   code (not a library plugin) can set it.
+
+## Full-app marker for the `share <port>` command
+
+The normal listener (not the shared one) answers `GET /__acryl/share` from a loopback peer with `200 application/json` and the exact body
+`{"acryl":true}` (cache-control no-store); any non-loopback peer gets 404. Nothing else is exposed and there is no way to start or stop
+sharing through it. The `share <port>` command uses it to refuse a full ACRYL app and tell the person to share from the app itself.
+

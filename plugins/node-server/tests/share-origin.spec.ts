@@ -280,4 +280,14 @@ describe('shared visitor listener review points', () => {
     walk(join(root, 'runtime'))
     expect(hits).toEqual([])
   })
+
+  it('answers the loopback-only full-app marker on the normal port and not on the shared listener', async () => {
+    const ctx = await boot()
+    const normal = await fetch(`${ctx.nodeServer.url}/__acryl/share`)
+    expect(normal.status).toBe(200)
+    expect(normal.headers.get('content-type')).toContain('application/json')
+    expect(await normal.json()).toEqual({ acryl: true })
+    const port = await ctx.sharedApp.start()
+    expect((await fetch(`http://127.0.0.1:${String(port)}/__acryl/share`)).status).toBe(404)
+  })
 })
