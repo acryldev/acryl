@@ -84,6 +84,12 @@ overrides:
   '@earendil-works/pi-ai': 1.9.0
   # 2026-12-17 Dependabot: @deepseek-ai/libreoffice-kit@0.1.5 pins fflate 0.8.2 exactly; ^0.8.3 fixes the ZIP64 infinite loop (GHSA-px8p-9vwx-vf98).
   fflate: ^0.8.3
+  # 2026-12-30 Dependabot: @deepseek-ai/dsh-upstream-skills@0.3.0-rc.4 pins tar ^7.5.22; ^8.0.2 fixes the parser and extraction advisories (#200-#221). patches/@deepseek-ai__dsh-upstream-skills@0.3.0-rc.4.patch moves it to tar 8's streaming Parser.
+  tar: ^8.0.2
+  # 2026-12-30 Dependabot: jsdom@29.1.1 pins parse5 8.0.1; ^8.1.1 fixes the 8.x advisory (GHSA-wp8c-jm64-5g84) and leaves jsdom 22's parse5 7.3.0 alone.
+  'parse5@8': ^8.1.1
+  # 2026-12-30 Dependabot: cacheable-request@13.0.19 pins http-cache-semantics 4.2.0; ^4.3.0 fixes GHSA-f27v-pv5m-c5g6.
+  http-cache-semantics: ^4.3.0
 
 # Published DSH client packages declare React types in generated public APIs but
 # omit the type package from their manifests. The web client plugins and the
