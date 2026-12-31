@@ -41,7 +41,7 @@ describe('community market client API', () => {
   })
 
   it('marks only an explicit catalog refresh as a forced index rescan', async () => {
-    const fetch = vi.fn(async (_input: RequestInfo | URL) => ({
+    const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => ({
       ok: true,
       json: async () => ({ query: {}, results: [], categories: [], fetchedAt: '2026-08-18T00:00:00Z' }),
     } as Response))
@@ -162,7 +162,7 @@ describe('community market client API', () => {
   })
 
   it('reads the independent verified index and sends refresh only for an explicit rescan', async () => {
-    const fetch = vi.fn(async (_input: RequestInfo | URL) => ({
+    const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => ({
       ok: true,
       json: async () => ({
         source: {},
