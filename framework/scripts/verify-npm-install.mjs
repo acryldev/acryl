@@ -22,6 +22,8 @@ import { pinWorkspaceTarballs } from './lib/local-packages.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const repo = resolve(root, '..')
+// Published from another repository, so an app takes it from npm, never from a tarball of this checkout.
+const PUBLISHED_ELSEWHERE = new Set(['@acryldev/share'])
 const keep = process.argv.includes('--keep')
 const scratch = mkdtempSync(join(tmpdir(), 'verify-npm-install-'))
 const log = (message) => console.log(`verify-npm-install: ${message}`)
@@ -140,7 +142,11 @@ try {
   const manifest = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8'))
   for (const field of ['dependencies', 'devDependencies', 'optionalDependencies'])
     for (const [name, spec] of Object.entries(manifest[field] ?? {}))
-      if (name.startsWith('@acryldev/') && !String(spec).startsWith('file:'))
+      if (
+        name.startsWith('@acryldev/') &&
+        !PUBLISHED_ELSEWHERE.has(name) &&
+        !String(spec).startsWith('file:')
+      )
         fail(`${name} is ${String(spec)}, not a packed tarball`)
   run('npm', ['install', '--no-audit', '--no-fund'], app)
 
