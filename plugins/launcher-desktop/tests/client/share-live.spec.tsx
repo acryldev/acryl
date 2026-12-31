@@ -60,6 +60,14 @@ describe('Share live in Control Center', () => {
     open(old)
     fireEvent.click(await screen.findByRole('button', { name: 'Update this app to share it live' }))
     await waitFor(() => { expect(old.update).toHaveBeenCalledWith('shop') })
+    cleanup()
+
+    // No newer release to bring in: a sentence, never a button that can only fail.
+    const stuck = fake(state([app()]), { shareLive: vi.fn(async () => ({ shop: { available: true, phase: 'off' as const, present: false } })) })
+    open(stuck)
+    expect(await screen.findByText(/Made before Share live/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Update this app to share it live' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Share live' })).toBeNull()
   })
 
   it('previews in plain words with the route list folded under Show every address, and warns about a declared key route', async () => {

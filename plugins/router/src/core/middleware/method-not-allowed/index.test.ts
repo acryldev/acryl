@@ -290,3 +290,19 @@ describe('Method Not Allowed Middleware', () => {
     expect(await res.text()).toBe('Missing')
   })
 })
+
+describe('A request made by another copy of the router', () => {
+  it('keeps the 404: the match result is found under a registered symbol', async () => {
+    // A framed app answers with @acryldev/blends' router while the door's middleware comes from the app's own plugins/router.
+    vi.resetModules()
+    const other = (await import('../../app.ts')) as typeof import('../../app.ts')
+    const inner = new Acryl()
+    inner.use('*', methodNotAllowed({ app: inner }))
+    inner.post('/door', (c) => c.json({ ok: false }, 404))
+    const outer = new other.Acryl()
+    outer.route('/', inner as never)
+    const res = await outer.request('/door', { method: 'POST' })
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ ok: false })
+  })
+})

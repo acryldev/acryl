@@ -27,6 +27,9 @@ describe('fileDoor', () => {
     expect(JSON.parse(seen[0]?.init?.body ?? '')).toEqual({ op: 'status' })
     const old = fileDoor(async () => ({ status: 404, json: async () => ({ error: 'Not Found' }) }), file('http://127.0.0.1:3539/'))
     expect(await old.shareLive('/apps/shop', { op: 'status' })).toMatchObject({ ok: false, code: 'unavailable' })
+    // A framed app of 1.7.63 or older answers 500 for the route it does not have (seen on a real one).
+    const oldFramed = fileDoor(async () => ({ status: 500, json: async () => { throw new SyntaxError('Internal Server Error') } }), file('http://127.0.0.1:3539/'))
+    expect(await oldFramed.shareLive('/apps/shop', { op: 'status' })).toMatchObject({ ok: false, code: 'unavailable' })
     const missing = fileDoor(answering({}), () => { throw new Error('ENOENT') })
     await expect(missing.shareLive('/apps/shop', { op: 'status' })).rejects.toBeInstanceOf(DoorUnavailable)
   })

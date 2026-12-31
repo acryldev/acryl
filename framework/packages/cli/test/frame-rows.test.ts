@@ -121,4 +121,24 @@ describe("the app-plugins row isolates only the services of the app's own plugin
       rmSync(app, { recursive: true, force: true })
     }
   })
+
+  it('leaves shareLive out: the host door reads it for Control Center (the Share live button)', () => {
+    const app = mkdtempSync(join(tmpdir(), 'frame-rows-'))
+    try {
+      const template = join(import.meta.dirname, '..', 'templates', 'todo')
+      writeFileSync(join(app, 'blend.yaml'), readFileSync(join(template, 'blend.yaml'), 'utf8'))
+      mkdirSync(join(app, 'plugins', 'share-live'), { recursive: true })
+      writeFileSync(
+        join(app, 'plugins', 'share-live', 'index.ts'),
+        "ctx.provide('shareLive', controller)",
+      )
+      const { rows } = appFrameRows(app, {
+        appTs: 'export async function composeInto() {}',
+        hasFrame: true,
+      })
+      expect(rows.find((row) => row.id === 'app-plugins')?.isolate).toBeUndefined()
+    } finally {
+      rmSync(app, { recursive: true, force: true })
+    }
+  })
 })

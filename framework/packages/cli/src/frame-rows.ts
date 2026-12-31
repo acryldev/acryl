@@ -31,10 +31,10 @@ export const HOST_PROVIDED_IDS: ReadonlySet<string> = new Set([
 ])
 
 /**
- * Services the app's rows provide that the host's own rows call: the door and the frame reach `pluginShare`, and no host row provides that name. Left out of
- * the isolate list, so they find it; every other service stays in the app's realm.
+ * Services the app's rows provide that the host's own rows call: the door and the frame reach `pluginShare`, the door reaches `shareLive` for Control
+ * Center, and no host row provides those names. Left out of the isolate list, so they find them; every other service stays in the app's realm.
  */
-const REACHED_FROM_HOST: ReadonlySet<string> = new Set(['pluginShare'])
+const REACHED_FROM_HOST: ReadonlySet<string> = new Set(['pluginShare', 'shareLive'])
 
 /** One row of the generated layer. `isolate` is the Loader's entry option: the services this row's whole subtree provides in its own realm. */
 export interface FrameRow {

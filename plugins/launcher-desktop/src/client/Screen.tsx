@@ -357,7 +357,7 @@ function Detail({ api, app, share, onShare, onStart, onUpdate, onBuild, onTeamRe
         <div className="acrylHomeRow"><h3>{app.name}</h3>{liveMark}</div>
         <div className="acrylHomeActs">
           {running
-            ? <><button type="button" className="acrylHomeBtn" data-primary={app.surface === 'desktop' ? undefined : ''} disabled={app.address === undefined} onClick={() => { if (app.address !== undefined) openExternal(app.address) }}>Open in the browser</button>{oldApp
+            ? <><button type="button" className="acrylHomeBtn" data-primary={app.surface === 'desktop' ? undefined : ''} disabled={app.address === undefined} onClick={() => { if (app.address !== undefined) openExternal(app.address) }}>Open in the browser</button>{oldApp && app.update !== undefined
                 ? <button type="button" className="acrylHomeBtn" title="A newer release of this app's Blend adds Share live: bring it in, then try again" onClick={() => { void onUpdate(app.id) }}>Update this app to share it live</button>
                 : shareLive ? <button type="button" className="acrylHomeBtn" aria-expanded={livePanel} aria-describedby="acryl-share-live-desc" title="Share this running app live at a webboxes.ai address anyone with the link can open" onClick={() => { setLivePanel(open => !open); setSharing(false) }}>Share live</button> : null}<button type="button" className="acrylHomeBtn" onClick={() => { void onStop(app.id) }}>Stop</button></>
             : <button type="button" className="acrylHomeBtn" data-primary disabled={app.state === 'missing'} onClick={() => { void onStart(app.id) }}>Start</button>}
@@ -374,6 +374,7 @@ function Detail({ api, app, share, onShare, onStart, onUpdate, onBuild, onTeamRe
           <button type="button" className="acrylHomeBtn" onClick={() => { void onRemove(app.id) }} title="Takes it off this list; the folder stays">Remove from list</button>
         </div>
       </div>
+      {running && oldApp && app.update === undefined ? <p className="acrylHomeNote">Made before Share live: this app can be shared live once a newer release of its Blend is out. New apps can be shared right away.</p> : null}
       {app.github === undefined ? <p className="acrylHomeNote">WebBoxes.ai deploys an app from GitHub: share it to GitHub first (Publish, above).</p> : null}
       <dl className="acrylHomeKv">
         <dt>Blend</dt><dd>{app.blend === '' ? 'none named' : `${app.blend}${app.version === undefined ? '' : ` ${app.version}`}${app.update === undefined ? '' : ` (${app.update} is out)`}`}</dd>

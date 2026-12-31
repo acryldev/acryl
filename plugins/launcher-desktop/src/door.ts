@@ -74,7 +74,8 @@ export function fileDoor(fetchImpl: Fetch = (input, init) => fetch(input, init),
       const response = await fetchImpl(`${file.url}/api/acryl-door/share-live`, {
         method: 'POST', headers: { authorization: `Bearer ${file.secret}`, 'content-type': 'application/json' }, body: JSON.stringify(call), signal: AbortSignal.timeout(TIMEOUT_MS),
       })
-      if (response.status === 404) return { ok: false, code: 'unavailable', message: 'This app was made before Share live: update it to share it live.' }
+      // 500 too: a framed app made before Share live (1.7.63 and older) fails on its own 404 instead of sending it.
+      if (response.status === 404 || response.status === 500) return { ok: false, code: 'unavailable', message: 'This app was made before Share live: update it to share it live.' }
       if (response.status === 403) return { ok: false, code: 'forbidden', message: 'the app refused' }
       const answer = await response.json() as DoorAnswer | null
       if (answer === null || typeof answer !== 'object') throw new DoorUnavailable('the app answered with nothing readable')
