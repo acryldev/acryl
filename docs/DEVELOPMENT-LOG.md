@@ -1,3 +1,11 @@
+## 2026-12-31 - Share live in Control Center, and apps are safe by default (spec 060, release 1.7.64)
+
+- `b31fe76a6bbec66ed6fae90f3ee4b9c97b6e5720`, `a8c4a51bf168416cfaa1686366796b91ce9b7d4f`, `e8926b56188c5f823f1885728f22de1ecdb3fb4d`: a running app gets a Share live button in Control Center. It says what visitors can do, a person approves once at webboxes.ai by comparing a code, and the app has a public address until Stop sharing. The key stays in the app's Host; the new plugin is `@acryldev/share-live`.
+- `1756b777366c4521e2ec9e57ae896f254f50f2d3`, `973d9676089b1704614067e0c149b4d3c3472c9b`: an app answers only its own address on this computer. Other websites, other host names and other machines are refused in plain words; a route meant for others says so where it is registered, with a reason. Any other address needs its exact name in `ACRYL_ALLOWED_HOSTS`.
+- `e51e7c810f3da3ef12b1642893b292e1e7a2a7ae`: found by using the packed release on real apps, while every automated check was green. The generated `app-plugins` row isolated `shareLive`, so the host's door never saw it and the button was missing in every new app; and `methodNotAllowed` turned a 404 into a 500 when it read a request made by the other copy of the router. An app of 1.7.63 or older gets a sentence instead of a button that can only fail.
+- `95ec936a0a86690120b17e8d9b3c802bd31c7eef`: a framed app's plugin note in Control Center is a note; it no longer blames the app's age in red.
+- `6506dbe8d8a80ba01cbaee72890c43f95a7c45c3`: 28 packages get new versions. Not tried in this release's packed form: a person pressing Allow (it was tried with the same relay before), and a WebSocket through a shared address.
+
 ## 2026-12-30 - Share live: an app's own second port for visitors (spec 060)
 
 - `faaefa174f91830071398a3fbe6d8e5d40ed66a0`, `df24aead45b534ed05223fc3a9ec55d12092e3f4`, `3c166a9535c27b317f0f115e67ea1d46c0b79119`, `3f0896ab15090fab0abd4974bda64df297568b3d`: while somebody shares an app, the Host opens a second loopback listener that serves only the app's own routes, pages and live state. The frame, chats, terminals, settings, plugin administration and the agent door are not on it: a route counts as the app's own by the plugin that registered it (per Fiber), not by its path. Visitors have level 0 and nobody's identity.
