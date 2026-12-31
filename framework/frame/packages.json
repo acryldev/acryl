@@ -62,7 +62,7 @@
       "path": "../plugins/plugin-admin"
     },
     "@acryldev/agent-control": {
-      "version": "0.3.0",
+      "version": "0.4.0",
       "path": "../plugins/agent-control"
     },
     "@acryldev/support": {
@@ -78,7 +78,7 @@
       "path": "../runtime/web"
     },
     "@acryldev/system-prompt": {
-      "version": "0.5.0",
+      "version": "0.6.0",
       "path": "../plugins/system-prompt"
     },
     "@acryldev/app-context": {
@@ -90,7 +90,7 @@
       "path": "../plugins/versions"
     },
     "@acryldev/blends-frame": {
-      "version": "0.12.0",
+      "version": "0.13.0",
       "path": "../plugins/blends-frame"
     },
     "@acryldev/cloud-sessions": {
