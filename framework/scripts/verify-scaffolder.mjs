@@ -218,6 +218,8 @@ try {
       '@acryldev/instance',
       // The builder packs a plugin and plugin-share pulls and publishes one; both are development rows, and the app's lists are one list.
       '@acryldev/plugin-hub-core',
+      // Share live: the plugin row every template mounts calls the share client package.
+      '@acryldev/share',
       // The state plugin follows keys in a page over a WebSocket (1.1.0); a production app has it.
       'ws',
       'yaml',
