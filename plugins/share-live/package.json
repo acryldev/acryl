@@ -40,7 +40,7 @@
     "prepack": "pnpm run check"
   },
   "dependencies": {
-    "@acryldev/share": "0.1.0"
+    "@acryldev/share": "0.1.1"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.2.1"

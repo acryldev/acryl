@@ -58,6 +58,7 @@ export const FRAMEWORK_PLUGINS = new Set([
   '@acryldev/plugin-share',
   '@acryldev/sandbox',
   '@acryldev/save',
+  '@acryldev/share-live',
   '@acryldev/showcase',
   '@acryldev/tasks',
 ])

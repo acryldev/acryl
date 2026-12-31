@@ -59,7 +59,7 @@
     "@acryldev/blends": "workspace:^",
     "@acryldev/control": "workspace:*",
     "@acryldev/launcher": "workspace:*",
-    "@acryldev/share": "0.1.0",
+    "@acryldev/share": "0.1.1",
     "@acryldev/loopback-http": "workspace:*"
   },
   "peerDependencies": {

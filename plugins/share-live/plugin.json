@@ -6,7 +6,7 @@
   "provides": ["shareLive"],
   "dependencies": {
     "@deepseek-ai/cordis": "4.2.1",
-    "@acryldev/share": "0.1.0"
+    "@acryldev/share": "0.1.1"
   },
   "mount": "a row `- id: share-live` / `name: share-live` after the server and the door in blend.yaml; Control Center calls it through the door's operator route",
   "omit": ["**/*.test.*", "**/*.case.ts"],

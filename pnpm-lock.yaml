@@ -1832,8 +1832,8 @@ importers:
         specifier: workspace:*
         version: link:../../runtime/loopback-http
       '@acryldev/share':
-        specifier: 0.1.0
-        version: 0.1.0
+        specifier: 0.1.1
+        version: 0.1.1
     devDependencies:
       '@acryldev/ui':
         specifier: workspace:*
@@ -2359,8 +2359,8 @@ importers:
   plugins/share-live:
     dependencies:
       '@acryldev/share':
-        specifier: 0.1.0
-        version: 0.1.0
+        specifier: 0.1.1
+        version: 0.1.1
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: 4.2.1
@@ -3680,8 +3680,8 @@ importers:
 
 packages:
 
-  '@acryldev/share@0.1.0':
-    resolution: {integrity: sha512-SoVIzWcC4xGVPT+6hu7RCVAoHTqKgHpGi1TVTcTr5FrYZQrP7KNam1gVGH9bdsgelVqmpczQ7i7olvH0J541ag==}
+  '@acryldev/share@0.1.1':
+    resolution: {integrity: sha512-Gg1dO3iRKgc+KqHmtzrxaELqiLnGydyqlVPhLJ8Q3S56RqYH8BFV6qZR2sijBPJZLXz9dVNYC9X6mXSeOlr3RA==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -10748,7 +10748,7 @@ packages:
 
 snapshots:
 
-  '@acryldev/share@0.1.0': {}
+  '@acryldev/share@0.1.1': {}
 
   '@agentclientprotocol/sdk@1.4.0(zod@4.6.6)':
     dependencies:
