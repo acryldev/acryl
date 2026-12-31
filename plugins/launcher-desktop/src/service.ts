@@ -14,7 +14,7 @@ import type {
   GithubPollView, GithubStartView, GithubView,
   AppSharePlanRequest, AppSharePlanView, AppShareRequest, AppShareResponse, AppRunState, AppView, BlendView, HealthView, IncomingLink, InstallerView, JobView, NewAppRequest, PluginCatalogView, PluginPullResponse, PluginView, PublishPlanRequest, PublishPlanView, PublishRequest, PublishResponse, ShareLiveDescriptionView, ShareLivePhase, ShareLiveView, ShareRouteView, StateResponse, Surface,
 } from './contract.ts'
-import { ACCOUNT_NAME, BLEND_ID, BLEND_SOURCE, LICENSE_ID, MAKEABLE_SURFACES, PLUGIN_NAME } from './contract.ts'
+import { ACCOUNT_NAME, BLEND_ID, BLEND_SOURCE, LICENSE_ID, MAKEABLE_SURFACES, OWN_PLUGINS_PAGE, PLUGIN_NAME } from './contract.ts'
 import { DoorUnavailable, type Door, type DoorAnswer } from './door.ts'
 import { parseBlendLink, REGISTRY_UNREADABLE_PROBLEM, unknownBlendProblem } from './link.ts'
 import { appEnvironment, type Command, type Run, type Runner } from './runner.ts'
@@ -567,9 +567,9 @@ export class LauncherService {
     try {
       answer = await this.#door(id, (door, folder) => door.call(folder, 'plugin-list', {}))
     } catch (cause) {
-      // An app from an older Blueprint has neither plugin-share nor extensions: its door says so in words meant for an agent. Say it for a person.
+      // A framed app manages its plugins in its own page: its door says so in words meant for an agent. Say it for a person.
       if (cause instanceof LauncherRefusal && /no extensions plugin to drive/u.test(cause.message)) {
-        throw new LauncherRefusal('This app keeps its plugins in its own page: open it, then Settings > Plugins. Pulling a plugin from here needs an app made with a newer Blueprint.')
+        throw new LauncherRefusal(OWN_PLUGINS_PAGE)
       }
       throw cause
     }

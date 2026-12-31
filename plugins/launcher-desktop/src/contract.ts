@@ -343,6 +343,9 @@ export interface ShareLiveDescriptionView {
   readonly web: string
 }
 
+/** What the plugin list says for a framed app: normal, not a failure, so the screen shows it as a note. */
+export const OWN_PLUGINS_PAGE = 'This app keeps its plugins in its own page: open it, then Settings > Plugins.'
+
 /** One app's Share live state; never holds the key. `present` is false for an app made before the share-live plugin: update it to share. */
 export interface ShareLiveView {
   readonly available: boolean

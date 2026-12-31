@@ -3,7 +3,7 @@
  * lists and sends what a person asks for; the rules (what an app is, what a name may be, how an app starts) are the Host's.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { MAKEABLE_SURFACES, SURFACES, type AppSharePlanView, type AppShareResponse, type AppView, type BlendView, type IncomingLink, type NewAppRequest, type PluginView, type PublishPlanView, type PublishResponse, type ShareLiveDescriptionView, type ShareLivePhase, type ShareLiveView, type ShareRouteView, type StateResponse, type Surface } from '../contract.ts'
+import { MAKEABLE_SURFACES, OWN_PLUGINS_PAGE, SURFACES, type AppSharePlanView, type AppShareResponse, type AppView, type BlendView, type IncomingLink, type NewAppRequest, type PluginView, type PublishPlanView, type PublishResponse, type ShareLiveDescriptionView, type ShareLivePhase, type ShareLiveView, type ShareRouteView, type StateResponse, type Surface } from '../contract.ts'
 import { webboxesBoxesUrl, webboxesDeployBlendUrl, webboxesDeployUrl } from '../webboxes.ts'
 import type { HealthResponse, LauncherApi } from './api.ts'
 import { blendAppName, folderName, iconColor, storeCategories, initial, runsLine, SURFACE_LABEL, surfaceNote, tilesOf, visibleApps, type SurfaceFilter } from './model.ts'
@@ -727,7 +727,7 @@ function PluginsPanel({ api, app, openExternal }: { api: LauncherApi, app: AppVi
     if (!ready) return undefined
     let live = true
     setPlugins(undefined)
-    api.plugins(app.id).then((list) => { if (live) setPlugins(list) }, (cause: unknown) => { if (live) setNote({ text: message(cause), error: true }) })
+    api.plugins(app.id).then((list) => { if (live) setPlugins(list) }, (cause: unknown) => { if (live) setNote({ text: message(cause), error: message(cause) !== OWN_PLUGINS_PAGE }) })
     return () => { live = false }
   }, [api, app.id, ready])
 
@@ -755,7 +755,7 @@ function PluginsPanel({ api, app, openExternal }: { api: LauncherApi, app: AppVi
           ))}
         </div>
       ) : null}
-      <form className="acrylHomeRow" onSubmit={(event) => {
+      {plugins === undefined ? null : <form className="acrylHomeRow" onSubmit={(event) => {
         event.preventDefault()
         void run(`Pulling ${source.trim()}: downloading it, checking its digest and installing it into ${app.name}...`, async () => {
           const result = await api.pullPlugin(app.id, source.trim())
@@ -766,7 +766,7 @@ function PluginsPanel({ api, app, openExternal }: { api: LauncherApi, app: AppVi
       }}>
         <input className="acrylHomeInput" data-mono style={{ flex: '1 1 280px' }} value={source} placeholder="github:owner/repo@version" aria-label="Plugin to pull" disabled={!ready} onChange={(event) => { setSource(event.target.value) }} />
         <button type="submit" className="acrylHomeBtn" data-primary disabled={busy || !ready || source.trim() === ''}>Pull a plugin</button>
-      </form>
+      </form>}
       {sharing === undefined ? null : (
         <div className="acrylHomePanel" role="group" aria-label={`Share ${sharing}`}>
           <div className="acrylHomePanelTop"><h3>Share {sharing}</h3><button type="button" className="acrylHomeBtn" data-small onClick={() => { setSharing(undefined); setPlan(undefined); setDone(undefined) }}>Close</button></div>

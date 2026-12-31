@@ -2,7 +2,7 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AppView, StateResponse } from '../../src/contract.ts'
+import { OWN_PLUGINS_PAGE, type AppView, type StateResponse } from '../../src/contract.ts'
 import type { LauncherApi } from '../../src/client/api.ts'
 import { CHECK_UPDATES_EVENT, LauncherScreen } from '../../src/client/Screen.tsx'
 import { LauncherVisibility } from '../../src/client/store.ts'
@@ -393,6 +393,13 @@ describe('the plugins of a running app', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Publish' }))
     fireEvent.click(screen.getByRole('button', { name: 'Review what would be sent' }))
     expect((await screen.findByRole('alert')).textContent).toBe('Not shared: you are not signed in to GitHub on this computer')
+  })
+
+  it('tells a framed app\'s owner where its plugins are, as a note and without a pull field that can only fail', async () => {
+    open(fake(state([running]), { plugins: vi.fn(async () => { throw new Error(OWN_PLUGINS_PAGE) }) }))
+    fireEvent.click(await screen.findByRole('button', { name: /shop/u }))
+    expect((await screen.findByText(OWN_PLUGINS_PAGE)).getAttribute('role')).toBe('status')
+    expect(screen.queryByRole('textbox', { name: 'Plugin to pull' })).toBeNull()
   })
 
   it('says why when the app cannot list its plugins, and shows no plugin tools for an app that is stopped', async () => {
